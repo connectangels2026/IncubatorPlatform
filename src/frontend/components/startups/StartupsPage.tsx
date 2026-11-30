@@ -599,7 +599,7 @@ export const StartupsPage: React.FC = () => {
             : sectionFilter
           : undefined;
 
-      const currentKey = `${orgId}_${page}_${limit}_${debouncedSearch}_${selectedIndustry}_${selectedStage}_${selectedDashboard}_${sectionFilter}_${selectedQuarter}_${selectedYear}`;
+      const currentKey = `${orgId}_${page}_${limit}_${debouncedSearch}_${selectedIndustry}_${selectedStage}_${selectedDashboard}_${selectedMerch}_${sectionFilter}_${selectedQuarter}_${selectedYear}`;
 
       // Prevent unnecessary auto-reloading if data for this exact query was already fetched recently (within 5 mins)
       if (
@@ -625,6 +625,7 @@ export const StartupsPage: React.FC = () => {
             stage: selectedStage !== "ALL" ? selectedStage : undefined,
             status: statusParam,
             dashboard: selectedDashboard !== "all" ? selectedDashboard : undefined,
+            merch: selectedMerch !== "all" ? selectedMerch : undefined,
             quarter: selectedQuarter !== "ALL" ? selectedQuarter : undefined,
             year: selectedYear !== "ALL" ? selectedYear : undefined,
           },
@@ -770,7 +771,7 @@ export const StartupsPage: React.FC = () => {
       }
     };
     loadStartups();
-  }, [organization?.id, userOrgId, userId, page, limit, debouncedSearch, selectedIndustry, selectedStage, selectedDashboard, sectionFilter, selectedQuarter, selectedYear, reloadTick]);
+  }, [organization?.id, userOrgId, userId, page, limit, debouncedSearch, selectedIndustry, selectedStage, selectedDashboard, selectedMerch, sectionFilter, selectedQuarter, selectedYear, reloadTick]);
 
   useEffect(() => {
     const orgId = organization?.id || userOrgId;
@@ -1325,6 +1326,7 @@ export const StartupsPage: React.FC = () => {
               stage: selectedStage !== "ALL" ? selectedStage : undefined,
               status: statusParam,
               dashboard: selectedDashboard !== "all" ? selectedDashboard : undefined,
+              merch: selectedMerch !== "all" ? selectedMerch : undefined,
               quarter: selectedQuarter !== "ALL" ? selectedQuarter : undefined,
               year: selectedYear !== "ALL" ? selectedYear : undefined,
             },

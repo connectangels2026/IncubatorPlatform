@@ -12,6 +12,7 @@ export interface GetStartupsFilter {
   limit?: number;
   offset?: number;
   dashboard?: string;
+  merch?: string;
   quarter?: string;
   year?: string;
 }
@@ -166,7 +167,7 @@ export class StartupService {
 
     let orgQuery = supabaseAdmin
       .from('startups')
-      .select('id, startup_name, founder_name, founder_email, sector, stage, status, incubation_start_date');
+      .select('id, startup_name, founder_name, founder_email, sector, stage, status, incubation_start_date, has_tshirt, has_waistcoat');
     if (orgId !== 'all' && realOrgId) {
       orgQuery = orgQuery.eq('organization_id', realOrgId);
     }
@@ -196,6 +197,10 @@ export class StartupService {
       ) return;
       if (filter.dashboard === 'assigned' && !isAssignedRow(s)) return;
       if (filter.dashboard === 'unassigned' && isAssignedRow(s)) return;
+      if (filter.merch === 'has_tshirt' && !s.has_tshirt) return;
+      if (filter.merch === 'no_tshirt' && s.has_tshirt) return;
+      if (filter.merch === 'has_waistcoat' && !s.has_waistcoat) return;
+      if (filter.merch === 'no_waistcoat' && s.has_waistcoat) return;
       const incubationDate = String(s.incubation_start_date || '').slice(0, 10);
       if (filter.year && filter.year !== 'ALL' && !incubationDate.startsWith(filter.year)) return;
       if (filter.quarter && filter.quarter !== 'ALL') {
@@ -261,6 +266,10 @@ export class StartupService {
     if (filter.sector && filter.sector !== 'ALL') query = query.ilike('sector', `%${filter.sector}%`);
     if (filter.stage && filter.stage !== 'ALL') query = query.ilike('stage', `%${filter.stage}%`);
     if (filter.status && filter.status !== 'all') query = query.ilike('status', `%${filter.status}%`);
+    if (filter.merch === 'has_tshirt') query = query.eq('has_tshirt', true);
+    else if (filter.merch === 'no_tshirt') query = query.or('has_tshirt.is.null,has_tshirt.eq.false');
+    else if (filter.merch === 'has_waistcoat') query = query.eq('has_waistcoat', true);
+    else if (filter.merch === 'no_waistcoat') query = query.or('has_waistcoat.is.null,has_waistcoat.eq.false');
 
     // Search
     if (filter.search && filter.search.trim()) {

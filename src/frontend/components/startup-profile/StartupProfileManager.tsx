@@ -143,6 +143,8 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
         payload.website = formData.website;
         payload.sector = formData.sector;
         payload.founded_date = formData.founded_date || null;
+        payload.has_tshirt = Boolean(formData.has_tshirt);
+        payload.has_waistcoat = Boolean(formData.has_waistcoat);
       } else if (section === 'team') {
         payload.founder_name = formData.founder_name;
         payload.founder_email = formData.founder_email;

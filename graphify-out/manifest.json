@@ -678,9 +678,9 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/startups/route.ts": {
-    "mtime": 1796014161.512201,
-    "seen": 1796017610.1735284,
-    "ast_hash": "f72a3e5edb8089d77d8721224c6a26fa",
+    "mtime": 1796035958.992543,
+    "seen": 1796036107.477877,
+    "ast_hash": "7872d7ffdcb7a38074f79e204fdb398e",
     "semantic_hash": ""
   },
   "src/app/api/v1/super-admin/dashboard/route.ts": {
@@ -1200,9 +1200,9 @@
     "semantic_hash": ""
   },
   "src/modules/startups/services/index.ts": {
-    "mtime": 1796034798.2687328,
-    "seen": 1796034981.1482525,
-    "ast_hash": "44726efb416e7aaa970aae2d64c94bc4",
+    "mtime": 1796035980.9185593,
+    "seen": 1796036107.6946003,
+    "ast_hash": "84eae0ce2e522e5ca566d986af13a4c1",
     "semantic_hash": ""
   },
   "src/services/apiClient.ts": {
@@ -1908,9 +1908,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/StartupsPage.tsx": {
-    "mtime": 1796034886.1704085,
-    "seen": 1796034981.0875683,
-    "ast_hash": "fd713f2729625123f246f82e8f66cc2c",
+    "mtime": 1796036003.455881,
+    "seen": 1796036107.6240232,
+    "ast_hash": "9a1503aa589bfe91ae71c24baccb75c3",
     "semantic_hash": ""
   },
   "src/frontend/components/startups/profile/BasicInfo.tsx": {
@@ -2220,8 +2220,8 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/profile/StartupProfilePreview.tsx": {
-    "mtime": 1796034825.051802,
-    "seen": 1796034981.1008494,
+    "mtime": 1796035016.651993,
+    "seen": 1796035670.5916572,
     "ast_hash": "00710fcefc23b0ca063660595631673f",
     "semantic_hash": ""
   },
@@ -2304,9 +2304,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startup-profile/StartupProfileManager.tsx": {
-    "mtime": 1796034809.6817455,
-    "seen": 1796034981.0795567,
-    "ast_hash": "5fc733714bdf14a061637a8dc37384cf",
+    "mtime": 1796035567.8068135,
+    "seen": 1796035670.5741239,
+    "ast_hash": "e308b090e972c70bb5651dfc54fa988b",
     "semantic_hash": ""
   },
   "src/frontend/components/startup-profile/LogoImageUploader.tsx": {
