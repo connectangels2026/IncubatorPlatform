@@ -2610,15 +2610,15 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/incubator/legal/route.ts": {
-    "mtime": 1796019670.1093462,
-    "seen": 1796019852.1297088,
-    "ast_hash": "406a031b421d800878fe74c695bfdb64",
+    "mtime": 1796019968.2728643,
+    "seen": 1796020069.51718,
+    "ast_hash": "107219571e54e6e3ff7ba38b11083df9",
     "semantic_hash": ""
   },
   "src/app/incubator/legal/page.tsx": {
-    "mtime": 1796019675.9666297,
-    "seen": 1796019852.2232118,
-    "ast_hash": "deab9b5d55709cb08d4b3c90978cd49f",
+    "mtime": 1796020313.926572,
+    "seen": 1796020352.5271068,
+    "ast_hash": "709e6734ed7538af48d0152bbe393152",
     "semantic_hash": ""
   }
 }

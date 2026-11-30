@@ -72,10 +72,11 @@ function getStatusBadge(status: string) {
   if (s === 'expired') {
     return 'bg-rose-50 text-rose-700 border-rose-200';
   }
-  if (s === 'applied' || s === 'draft') {
+  if (s === 'applied') {
     return 'bg-amber-50 text-amber-700 border-amber-200';
   }
-  return 'bg-slate-100 text-slate-600 border-slate-200';
+  // Draft / Not filed
+  return 'bg-slate-100 text-slate-700 border-slate-200';
 }
 
 function formatDate(raw?: string | null) {
@@ -240,7 +241,7 @@ function LegalPageContent() {
         'Content-Type': 'multipart/form-data',
       },
     });
-    return res.data?.file_url || null;
+    return res.data?.file_path || res.data?.file_url || null;
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -368,19 +369,14 @@ function LegalPageContent() {
 
   return (
     <DashboardLayout breadcrumbs={[{ label: 'Legal' }]}>
-      <div className="space-y-6">
+      <div className="space-y-6 w-full font-sans">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200/80 flex items-center justify-center text-blue-600">
-              <Scale className="w-4.5 h-4.5" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-semibold text-slate-900">Legal &amp; Compliance</h1>
-              <p className="text-sm text-slate-500">
-                Manage MOUs, incubator policies, and intellectual property records.
-              </p>
-            </div>
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Legal</h1>
+            <p className="text-sm text-slate-500 mt-1">
+              Manage MOUs, incubator policies, and intellectual property records.
+            </p>
           </div>
 
           <button
@@ -389,102 +385,89 @@ function LegalPageContent() {
               resetForm(activeTab);
               setIsAddOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-xs hover:shadow-md transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs hover:shadow-md transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{addButtonLabel}</span>
           </button>
         </div>
 
-        {/* Modern Tabs */}
-        <div className="inline-flex items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200/90 shadow-2xs overflow-x-auto max-w-full">
-          {TABS.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => handleTabChange(tab.id)}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                  isActive
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-              >
-                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Controls: Tabs & Search Bar (matching Co-incubations) */}
+        <div className="bg-white p-2.5 rounded-xl border border-slate-200/90 shadow-2xs flex flex-col md:flex-row gap-3 justify-between items-center">
+          <div className="flex items-center gap-1.5 w-full md:w-auto overflow-x-auto">
+            {TABS.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => handleTabChange(tab.id)}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                    isActive
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
 
-        {/* Shared Search & Status Filter Bar */}
-        <div className="bg-white p-3 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <div className="relative w-full md:w-72">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={`Search ${TABS.find((t) => t.id === activeTab)?.label.toLowerCase()}...`}
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/50 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-white border border-slate-200 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
             />
           </div>
+        </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            {STATUS_FILTERS[activeTab].map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium transition cursor-pointer ${
-                  statusFilter === st
-                    ? 'bg-blue-600 text-white shadow-2xs'
-                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                {st === 'all' ? 'All' : st}
-              </button>
-            ))}
-          </div>
+        {/* Status Filter Pills */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {STATUS_FILTERS[activeTab].map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+                statusFilter === st
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {st === 'all' ? 'All' : st}
+            </button>
+          ))}
         </div>
 
         {/* Content List / Cards / Empty State */}
         {loading ? (
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-12 flex items-center justify-center gap-2 text-xs text-slate-500">
-            <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+          <div className="bg-white rounded-xl border border-slate-200/90 p-12 flex items-center justify-center gap-2 text-xs text-slate-500">
+            <Loader2 className="w-4 h-4 animate-spin text-slate-600" />
             <span>Loading records...</span>
           </div>
         ) : docs.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-12 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto text-slate-400 mb-3">
+          <div className="bg-white rounded-xl border border-dashed border-slate-300 p-12 text-center">
+            <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200 text-slate-400 flex items-center justify-center mx-auto mb-3">
               {(() => {
                 const Icon = TABS.find((t) => t.id === activeTab)?.icon || FileText;
                 return <Icon className="w-6 h-6" />;
               })()}
             </div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h3 className="text-sm font-semibold text-slate-800">
               No {TABS.find((t) => t.id === activeTab)?.label.toLowerCase()} found
-            </h2>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1.5">
+            </h3>
+            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
               {searchQuery || statusFilter !== 'all'
                 ? 'Try adjusting your search or status filter.'
                 : `Get started by adding your first ${activeTab === 'mou' ? 'MOU' : activeTab}.`}
             </p>
-            {!searchQuery && statusFilter === 'all' && (
-              <button
-                type="button"
-                onClick={() => {
-                  resetForm(activeTab);
-                  setIsAddOpen(true);
-                }}
-                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{addButtonLabel}</span>
-              </button>
-            )}
           </div>
         ) : activeTab === 'policy' ? (
           /* Policies Cards Grid */
@@ -494,12 +477,12 @@ function LegalPageContent() {
               return (
                 <div
                   key={doc.id}
-                  className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 flex flex-col justify-between gap-4 hover:border-blue-200 transition-colors"
+                  className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-5 flex flex-col justify-between gap-4 hover:border-slate-300 transition-colors"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                        <ShieldCheck className="w-4.5 h-4.5" />
+                      <div className="w-9 h-9 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-600 flex items-center justify-center shrink-0">
+                        <ShieldCheck className="w-4 h-4" />
                       </div>
                       <div>
                         <h3 className="text-sm font-semibold text-slate-900">{doc.title}</h3>
@@ -529,12 +512,12 @@ function LegalPageContent() {
                     >
                       <span
                         className={`w-8 h-4.5 rounded-full transition-colors p-0.5 flex items-center ${
-                          isPublic ? 'bg-blue-600 justify-end' : 'bg-slate-200 justify-start'
+                          isPublic ? 'bg-slate-900 justify-end' : 'bg-slate-200 justify-start'
                         }`}
                       >
                         <span className="w-3.5 h-3.5 rounded-full bg-white shadow-xs" />
                       </span>
-                      <Globe className={`w-3.5 h-3.5 ${isPublic ? 'text-blue-600' : 'text-slate-400'}`} />
+                      <Globe className={`w-3.5 h-3.5 ${isPublic ? 'text-slate-900' : 'text-slate-400'}`} />
                       <span>Show on public website</span>
                     </button>
 
@@ -546,7 +529,7 @@ function LegalPageContent() {
                             target="_blank"
                             rel="noopener noreferrer"
                             title="View"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
                           >
                             <Eye className="w-4 h-4" />
                           </a>
@@ -554,7 +537,7 @@ function LegalPageContent() {
                             href={doc.file_url}
                             download
                             title="Download"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
                           >
                             <Download className="w-4 h-4" />
                           </a>
@@ -581,7 +564,7 @@ function LegalPageContent() {
           </div>
         ) : (
           /* MOUs / Copyright / Trademark Unified Table */
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+          <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>

@@ -4,13 +4,54 @@ import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
 
 export const dynamic = 'force-dynamic';
 
-function resolveIncubatorId(req: NextRequest, user: any): string | null {
-  return (
-    req.headers.get('x-org-id') ||
-    req.nextUrl.searchParams.get('org_id') ||
-    user?.organization_id ||
-    null
-  );
+const LEGAL_BUCKET = 'legal-docs';
+const SIGNED_URL_EXPIRES_IN = 3600; // 1 hour
+
+async function resolveSessionIncubatorId(user: any): Promise<string | null> {
+  if (user?.organization_id) {
+    return user.organization_id;
+  }
+  if (user?.id) {
+    const { data: org } = await supabaseAdmin
+      .from('organizations')
+      .select('id')
+      .eq('auth_user_id', user.id)
+      .maybeSingle();
+    if (org?.id) return org.id;
+  }
+  if (user?.email) {
+    const { data: uRec } = await supabaseAdmin
+      .from('users')
+      .select('organization_id')
+      .ilike('email', user.email)
+      .maybeSingle();
+    if (uRec?.organization_id) return uRec.organization_id;
+  }
+  return null;
+}
+
+function extractLegalBucketPath(fileUrl?: string | null): string | null {
+  if (!fileUrl) return null;
+  if (fileUrl.startsWith('data:') || fileUrl.startsWith('blob:')) return null;
+  const marker = `/${LEGAL_BUCKET}/`;
+  const idx = fileUrl.indexOf(marker);
+  if (idx !== -1) {
+    return decodeURIComponent(fileUrl.slice(idx + marker.length).split('?')[0]);
+  }
+  if (!fileUrl.startsWith('http://') && !fileUrl.startsWith('https://')) {
+    return fileUrl.split('?')[0];
+  }
+  return null;
+}
+
+async function signLegalFileUrl(fileUrl?: string | null, expiresIn = SIGNED_URL_EXPIRES_IN): Promise<string | null> {
+  if (!fileUrl) return null;
+  const storagePath = extractLegalBucketPath(fileUrl);
+  if (!storagePath) return fileUrl;
+  const { data } = await supabaseAdmin.storage
+    .from(LEGAL_BUCKET)
+    .createSignedUrl(storagePath, expiresIn);
+  return data?.signedUrl || fileUrl;
 }
 
 export async function GET(req: NextRequest) {
@@ -18,9 +59,9 @@ export async function GET(req: NextRequest) {
     const { user, errorResponse } = await verifyAuth(req);
     if (errorResponse) return errorResponse;
 
-    const incubatorId = resolveIncubatorId(req, user);
+    const incubatorId = await resolveSessionIncubatorId(user);
     if (!incubatorId) {
-      return NextResponse.json({ error: 'Organization ID is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Organization ID not found in session' }, { status: 403 });
     }
 
     const type = req.nextUrl.searchParams.get('type');
@@ -44,7 +85,30 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true, data: data || [] });
+    const signedRows = await Promise.all(
+      (data || []).map(async (row: any) => {
+        const signedFileUrl = await signLegalFileUrl(row.file_url);
+        let partyName = row.party_name;
+        if (row.type === 'trademark' && typeof partyName === 'string' && partyName.startsWith('{')) {
+          try {
+            const parsed = JSON.parse(partyName);
+            if (parsed.logoUrl) {
+              parsed.logoUrl = await signLegalFileUrl(parsed.logoUrl);
+              partyName = JSON.stringify(parsed);
+            }
+          } catch {
+            // Keep original party_name
+          }
+        }
+        return {
+          ...row,
+          file_url: signedFileUrl,
+          party_name: partyName,
+        };
+      })
+    );
+
+    return NextResponse.json({ success: true, data: signedRows });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Internal server error' }, { status: 500 });
   }
@@ -55,9 +119,9 @@ export async function POST(req: NextRequest) {
     const { user, errorResponse } = await verifyAuth(req);
     if (errorResponse) return errorResponse;
 
-    const incubatorId = resolveIncubatorId(req, user);
+    const incubatorId = await resolveSessionIncubatorId(user);
     if (!incubatorId) {
-      return NextResponse.json({ error: 'Organization ID is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Organization ID not found in session' }, { status: 403 });
     }
 
     const contentType = req.headers.get('content-type') || '';
@@ -69,7 +133,7 @@ export async function POST(req: NextRequest) {
     let expiryDate: string | null = null;
     let regNumber: string | null = null;
     let startupId: string | null = null;
-    let fileUrl: string | null = null;
+    let storedPathOrUrl: string | null = null;
     let uploadOnly = false;
     let file: File | null = null;
 
@@ -98,7 +162,7 @@ export async function POST(req: NextRequest) {
       expiryDate = body.expiry_date || null;
       regNumber = body.reg_number || null;
       startupId = body.startup_id || null;
-      fileUrl = body.file_url || null;
+      storedPathOrUrl = body.file_url || null;
     }
 
     if (file) {
@@ -107,7 +171,7 @@ export async function POST(req: NextRequest) {
       const buffer = Buffer.from(await file.arrayBuffer());
 
       const { error: uploadErr } = await supabaseAdmin.storage
-        .from('legal-docs')
+        .from(LEGAL_BUCKET)
         .upload(path, buffer, {
           contentType: file.type || 'application/pdf',
           upsert: false,
@@ -120,14 +184,16 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const { data: pubData } = supabaseAdmin.storage
-        .from('legal-docs')
-        .getPublicUrl(path);
-      fileUrl = pubData?.publicUrl || null;
+      storedPathOrUrl = path;
     }
 
     if (uploadOnly) {
-      return NextResponse.json({ success: true, file_url: fileUrl });
+      const signedUrl = await signLegalFileUrl(storedPathOrUrl, 60 * 60 * 24 * 7);
+      return NextResponse.json({
+        success: true,
+        file_url: signedUrl,
+        file_path: storedPathOrUrl,
+      });
     }
 
     if (!title) {
@@ -143,7 +209,7 @@ export async function POST(req: NextRequest) {
         title,
         party_name: partyName || null,
         status,
-        file_url: fileUrl,
+        file_url: storedPathOrUrl,
         start_date: startDate || null,
         expiry_date: expiryDate || null,
         reg_number: regNumber || null,
@@ -155,7 +221,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: insertErr.message }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true, data: inserted }, { status: 201 });
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          ...inserted,
+          file_url: await signLegalFileUrl(inserted.file_url),
+        },
+      },
+      { status: 201 }
+    );
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Internal server error' }, { status: 500 });
   }
@@ -166,9 +241,9 @@ export async function PATCH(req: NextRequest) {
     const { user, errorResponse } = await verifyAuth(req);
     if (errorResponse) return errorResponse;
 
-    const incubatorId = resolveIncubatorId(req, user);
+    const incubatorId = await resolveSessionIncubatorId(user);
     if (!incubatorId) {
-      return NextResponse.json({ error: 'Organization ID is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Organization ID not found in session' }, { status: 403 });
     }
 
     const body = await req.json();
@@ -196,7 +271,13 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true, data });
+    return NextResponse.json({
+      success: true,
+      data: {
+        ...data,
+        file_url: await signLegalFileUrl(data.file_url),
+      },
+    });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Internal server error' }, { status: 500 });
   }
@@ -207,9 +288,9 @@ export async function DELETE(req: NextRequest) {
     const { user, errorResponse } = await verifyAuth(req);
     if (errorResponse) return errorResponse;
 
-    const incubatorId = resolveIncubatorId(req, user);
+    const incubatorId = await resolveSessionIncubatorId(user);
     if (!incubatorId) {
-      return NextResponse.json({ error: 'Organization ID is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Organization ID not found in session' }, { status: 403 });
     }
 
     const id = req.nextUrl.searchParams.get('id');

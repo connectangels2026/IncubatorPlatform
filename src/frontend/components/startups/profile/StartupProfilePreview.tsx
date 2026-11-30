@@ -401,7 +401,7 @@ export function StartupProfilePreview({
                     >
                       <option value="Pvt Ltd">Pvt Ltd</option>
                       <option value="LLP">LLP</option>
-                      <option value="Propriorship">Propriorship</option>
+                      <option value="Proprietorship">Proprietorship</option>
                       <option value="Other">Other</option>
                     </select>
                   </div>
