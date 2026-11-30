@@ -180,6 +180,15 @@ export const StartupCard: React.FC<StartupCardProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+            {startup.is_registered && (
+              <span
+                title={startup.entity_type ? `Legally Registered (${startup.entity_type})` : "Legally Registered"}
+                className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200"
+              >
+                <CheckCircle className="w-2.5 h-2.5 text-blue-600" />
+                Registered
+              </span>
+            )}
             <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${getStageBadgeColor(startup.stage)}`}>
               {startup.stage}
             </span>

@@ -256,6 +256,9 @@ export const StartupDetailModal: React.FC<StartupDetailModalProps> = ({
         is_active: s.is_active !== false,
         incubation_start_date: s.incubation_start_date || '',
         incubation_end_date: s.incubation_end_date || '',
+        is_registered: Boolean(s.is_registered),
+        entity_type: s.entity_type || 'Pvt Ltd',
+        reg_doc_url: s.reg_doc_url || '',
       });
     } else if (section === 'milestones') {
       setDraftForm({

@@ -21,6 +21,7 @@ import {
   Video,
   Lock,
   Loader2,
+  Upload,
 } from 'lucide-react';
 import { StartupItem } from '../types';
 import { apiClient } from '@/services/apiClient';
@@ -371,6 +372,85 @@ export function StartupProfilePreview({
                 className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
             </div>
+
+            {/* Legal Registration */}
+            <div className="sm:col-span-2 pt-3 border-t border-indigo-100 space-y-3">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(draftForm.is_registered)}
+                  onChange={(e) => {
+                    onDraftChange('is_registered', e.target.checked);
+                    if (e.target.checked && !draftForm.entity_type) {
+                      onDraftChange('entity_type', 'Pvt Ltd');
+                    }
+                  }}
+                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span>Legally registered</span>
+              </label>
+
+              {draftForm.is_registered && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Entity type</label>
+                    <select
+                      value={draftForm.entity_type || 'Pvt Ltd'}
+                      onChange={(e) => onDraftChange('entity_type', e.target.value)}
+                      className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-2 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    >
+                      <option value="Pvt Ltd">Pvt Ltd</option>
+                      <option value="LLP">LLP</option>
+                      <option value="Propriorship">Propriorship</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+
+                  {draftForm.entity_type === 'Pvt Ltd' && (
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Certificate of Incorporation (optional)
+                      </label>
+                      <label className="flex items-center gap-2 w-full text-xs border border-dashed border-slate-300 hover:border-blue-400 rounded-lg px-2.5 py-2 bg-white text-slate-600 cursor-pointer">
+                        <Upload className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                        <span className="truncate">
+                          {draftForm.reg_doc_url ? 'Certificate uploaded (replace)' : 'Upload PDF / Image'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="application/pdf,.pdf,image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const orgId =
+                              startup.organization_id ||
+                              (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null);
+                            if (!orgId) return;
+                            try {
+                              const fd = new FormData();
+                              fd.append('upload_only', 'true');
+                              fd.append('file', file);
+                              const res = await apiClient.post('/incubator/legal', fd, {
+                                headers: {
+                                  'x-org-id': orgId,
+                                  'Content-Type': 'multipart/form-data',
+                                },
+                              });
+                              if (res.data?.file_url) {
+                                onDraftChange('reg_doc_url', res.data.file_url);
+                              }
+                            } catch (err) {
+                              console.error('Failed to upload certificate:', err);
+                            }
+                          }}
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -409,6 +489,32 @@ export function StartupProfilePreview({
               <p className="text-sm font-medium text-slate-900 mt-0.5">
                 {startup.incubation_end_date ? startup.incubation_end_date.split('T')[0] : <span className="text-slate-400 font-normal">Not provided</span>}
               </p>
+            </div>
+            <div className="col-span-2">
+              <span className="block text-xs font-medium text-slate-500">Legal registration</span>
+              <div className="mt-0.5 flex items-center gap-2 flex-wrap">
+                {startup.is_registered ? (
+                  <>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                      <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
+                      Registered{startup.entity_type ? ` • ${startup.entity_type}` : ''}
+                    </span>
+                    {startup.reg_doc_url && (
+                      <a
+                        href={startup.reg_doc_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Certificate
+                      </a>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-sm text-slate-400 font-normal">Not registered</span>
+                )}
+              </div>
             </div>
             <div className="col-span-2 sm:col-span-4 pt-2 border-t border-slate-100">
               <span className="block text-xs font-medium text-slate-500">Co-incubators</span>

@@ -89,6 +89,9 @@ export interface StartupFinancials {
 export interface StartupItem {
   founder_registered?: boolean;
   admission_status?: string;
+  is_registered?: boolean;
+  entity_type?: string | null;
+  reg_doc_url?: string | null;
   id: string;
   name: string;
   startup_name?: string;

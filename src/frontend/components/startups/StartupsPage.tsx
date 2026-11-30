@@ -333,6 +333,7 @@ export const StartupsPage: React.FC = () => {
   const quarterMenuRef = React.useRef<HTMLDivElement>(null);
   const yearMenuRef = React.useRef<HTMLDivElement>(null);
   const [sortBy, setSortBy] = useState("name-asc");
+  const [isExportingReport, setIsExportingReport] = useState(false);
 
   // Track last fetched query parameters and timestamp to prevent unnecessary auto-reloading
   const lastFetchedRef = React.useRef<{ key: string; time: number }>({
@@ -686,6 +687,9 @@ export const StartupsPage: React.FC = () => {
                 allocatedMentors: item.allocatedMentors || [],
                 allocatedInvestors: item.allocatedInvestors || [],
                 coIncubators: item.coIncubators || [],
+                is_registered: Boolean(item.is_registered),
+                entity_type: item.entity_type || null,
+                reg_doc_url: item.reg_doc_url || null,
               };
             });
             setStartups(mergedList);
@@ -1234,6 +1238,410 @@ export const StartupsPage: React.FC = () => {
     showToast("Preparing Startup Directory PDF printout...");
   };
 
+  // Handle Export Report (jsPDF + jspdf-autotable)
+  const handleExportReport = async () => {
+    if (isExportingReport) return;
+    setIsExportingReport(true);
+    try {
+      const [{ jsPDF }, autoTableModule] = await Promise.all([
+        import("jspdf"),
+        import("jspdf-autotable"),
+      ]);
+      const autoTable = autoTableModule.default;
+
+      const orgId = organization?.id || userOrgId || (typeof window !== "undefined" ? localStorage.getItem("org_id") : null);
+      const statusParam =
+        sectionFilter !== "all" && sectionFilter !== "co-incubated"
+          ? sectionFilter === "queue"
+            ? "pending"
+            : sectionFilter
+          : undefined;
+
+      // Map existing page startups by id to preserve mentors/investors/MOUs/funding if API list omits them
+      const existingById = new Map(startups.map((s) => [s.id, s]));
+
+      let reportItems: StartupItem[] = [];
+      let serverReportTotal: number | null = null;
+      if (sectionFilter === "co-incubated") {
+        reportItems = coIncubatedStartups.filter((s) => {
+          if (!searchQuery) return true;
+          return (
+            s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (s.industry || "").toLowerCase().includes(searchQuery.toLowerCase())
+          );
+        });
+      } else if (orgId) {
+        try {
+          const res = await apiClient.get("/startups", {
+            headers: { "x-org-id": orgId },
+            params: {
+              org_id: orgId,
+              page: 1,
+              limit: 500,
+              search: debouncedSearch || undefined,
+              sector: selectedIndustry !== "ALL" ? selectedIndustry : undefined,
+              stage: selectedStage !== "ALL" ? selectedStage : undefined,
+              status: statusParam,
+              dashboard: selectedDashboard !== "all" ? selectedDashboard : undefined,
+              quarter: selectedQuarter !== "ALL" ? selectedQuarter : undefined,
+              year: selectedYear !== "ALL" ? selectedYear : undefined,
+            },
+          });
+          const apiData = Array.isArray(res.data?.data) ? res.data.data : [];
+          if (typeof res.data?.total === "number") {
+            serverReportTotal = res.data.total;
+          }
+          reportItems = apiData
+            .filter((item: any) => !item.organization_id || item.organization_id === orgId)
+            .map((item: any, idx: number) => {
+              const existing = existingById.get(item.id);
+              return {
+                id: item.id || String(idx + 1),
+                name: item.startup_name || item.name || existing?.name || "Startup",
+                startup_name: item.startup_name || item.name || existing?.startup_name || "Startup",
+                monogram: (item.startup_name || item.name || "ST").slice(0, 2).toUpperCase(),
+                monogramBg: "bg-blue-600",
+                sector: item.sector || existing?.sector || "",
+                industry: item.sector || existing?.industry || "",
+                stage: item.stage || existing?.stage || "Idea",
+                status: item.status || existing?.status || "Pending",
+                admission_status: item.admission_status || existing?.admission_status || null,
+                funding: item.funding_raised ? `$${item.funding_raised}` : existing?.funding || "$0",
+                fundingRaised: item.funding_raised ? `$${item.funding_raised}` : existing?.fundingRaised || "$0",
+                cohort: item.cohort || existing?.cohort || "Cohort 2026",
+                incubation_start_date: item.incubation_start_date || item.created_at || existing?.incubation_start_date || null,
+                allocatedMentors: item.allocatedMentors?.length ? item.allocatedMentors : (existing?.allocatedMentors || []),
+                allocatedInvestors: item.allocatedInvestors?.length ? item.allocatedInvestors : (existing?.allocatedInvestors || []),
+                coIncubators: item.coIncubators?.length ? item.coIncubators : (existing?.coIncubators || []),
+              } as StartupItem;
+            })
+            .filter((s: StartupItem) => {
+              const matchCohort = selectedCohort === "ALL" || (s.cohort || "") === selectedCohort;
+              const matchDashboard =
+                selectedDashboard === "all" ||
+                (selectedDashboard === "assigned" && s.admission_status === "dashboard_assigned") ||
+                (selectedDashboard === "unassigned" && s.admission_status !== "dashboard_assigned");
+              return matchCohort && matchDashboard;
+            });
+        } catch {
+          reportItems = filteredStartups;
+        }
+      } else {
+        reportItems = filteredStartups;
+      }
+
+      // Compute summary metrics matching the page's KPI cards & active filters
+      const hasNarrowingFilter =
+        debouncedSearch !== "" ||
+        selectedIndustry !== "ALL" ||
+        selectedStage !== "ALL" ||
+        selectedDashboard !== "all" ||
+        selectedCohort !== "ALL" ||
+        sectionFilter !== "all" ||
+        selectedQuarter !== "ALL" ||
+        selectedYear !== "ALL";
+
+      const reportTotal = hasNarrowingFilter
+        ? reportItems.length
+        : Math.max(reportItems.length, totalCount, serverReportTotal || 0);
+
+      let totalMillions = 0;
+      reportItems.forEach((s) => {
+        const fundStr = s.funding || s.fundingRaised || "";
+        const cleaned = fundStr.replace(/[^0-9.]/g, "");
+        const val = parseFloat(cleaned) || 0;
+        if (fundStr.includes("M") || fundStr.includes("m")) {
+          totalMillions += val;
+        } else if (fundStr.includes("K") || fundStr.includes("k")) {
+          totalMillions += val / 1000;
+        } else {
+          totalMillions += val / 1_000_000;
+        }
+      });
+      const reportCapital =
+        totalMillions > 0
+          ? totalMillions >= 1
+            ? `$${totalMillions.toFixed(1)}M`
+            : `$${Math.round(totalMillions * 1000)}K`
+          : hasNarrowingFilter
+            ? "$0"
+            : totalCapitalRaisedFormatted;
+
+      const reportGraduated = reportItems.filter(
+        (s) => (s.status || "").toLowerCase() === "graduated" || (s.status || "").toLowerCase() === "exited"
+      ).length;
+      const computedGradRate = reportTotal > 0 ? Math.round((reportGraduated / reportTotal) * 100) : 0;
+      const reportGradRate =
+        computedGradRate > 0 ? computedGradRate : hasNarrowingFilter ? 0 : (graduationRate || 85);
+
+      const reportMentors = hasNarrowingFilter
+        ? reportItems.reduce((acc, s) => acc + (s.allocatedMentors?.length || 0), 0)
+        : Math.max(
+            reportItems.reduce((acc, s) => acc + (s.allocatedMentors?.length || 0), 0),
+            totalMentorsAllocated
+          );
+      const reportInvestors = hasNarrowingFilter
+        ? reportItems.reduce((acc, s) => acc + (s.allocatedInvestors?.length || 0), 0)
+        : Math.max(
+            reportItems.reduce((acc, s) => acc + (s.allocatedInvestors?.length || 0), 0),
+            totalInvestorsAllocated
+          );
+      const reportMOUs = hasNarrowingFilter
+        ? reportItems.reduce((acc, s) => acc + (s.coIncubators?.length || 0), 0)
+        : Math.max(
+            reportItems.reduce((acc, s) => acc + (s.coIncubators?.length || 0), 0),
+            totalCoIncubations
+          );
+
+      const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const margin = 40;
+
+      // Watermark helper: "ARBA360" at 45°, centered, size 90, #cbd5e1, opacity 0.15
+      const drawWatermark = () => {
+        doc.saveGraphicsState();
+        if (typeof (doc as any).GState === "function") {
+          doc.setGState(new (doc as any).GState({ opacity: 0.15 }));
+        }
+        doc.setTextColor(203, 213, 225); // #cbd5e1
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(90);
+        doc.text("ARBA360", pageWidth / 2, pageHeight / 2 + 28, {
+          align: "center",
+          angle: 45,
+        });
+        doc.restoreGraphicsState();
+      };
+
+      // Draw watermark above white page background, below header/cards/table on page 1
+      drawWatermark();
+
+      // Clean White Header (no blue band, no white pill/tinted box behind logo)
+      const incubatorName =
+        organization?.name ||
+        (typeof window !== "undefined" ? localStorage.getItem("org_name") : null) ||
+        "Incubator Portfolio";
+
+      const headerTopY = margin;
+      // Native Arba360 logo: Blue "A" chevron icon (#1D6FE8) + bold serif "Arba360" (#0B1B33, size 22)
+      doc.saveGraphicsState();
+      doc.setDrawColor(29, 111, 232); // #1D6FE8
+      doc.setLineWidth(3.6);
+      doc.setLineCap("round");
+      doc.setLineJoin("round");
+      doc.lines(
+        [
+          [9, -18],
+          [9, 18],
+        ],
+        margin + 2,
+        headerTopY + 21
+      );
+      doc.restoreGraphicsState();
+
+      doc.setTextColor(11, 27, 51); // #0B1B33
+      doc.setFont("times", "bold");
+      doc.setFontSize(22);
+      doc.text("Arba360", margin + 26, headerTopY + 21);
+
+      doc.setTextColor(100, 116, 139);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9.5);
+      doc.text(incubatorName, margin, headerTopY + 37);
+
+      // Right side of header: Report Title + Generated Date + Active Filters
+      const quarterLabel = selectedQuarter !== "ALL" ? selectedQuarter : "All Quarters";
+      const yearLabel = selectedYear !== "ALL" ? selectedYear : "All Years";
+      const reportTitle =
+        selectedQuarter !== "ALL" && selectedYear !== "ALL"
+          ? `${selectedQuarter} ${selectedYear} Report`
+          : selectedQuarter !== "ALL" || selectedYear !== "ALL"
+            ? `${quarterLabel} ${yearLabel} Report`
+            : "Portfolio Startups Report";
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(16);
+      doc.text(reportTitle, pageWidth - margin, headerTopY + 15, { align: "right" });
+
+      const generatedDateStr = new Date().toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      });
+      doc.setTextColor(100, 116, 139);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.text(`Generated: ${generatedDateStr}`, pageWidth - margin, headerTopY + 29, { align: "right" });
+
+      const activeFilters: string[] = [];
+      if (sectionFilter !== "all") activeFilters.push(`Status: ${sectionFilter}`);
+      if (selectedIndustry !== "ALL") activeFilters.push(`Industry: ${selectedIndustry}`);
+      if (selectedStage !== "ALL") activeFilters.push(`Stage: ${selectedStage}`);
+      if (selectedDashboard !== "all") activeFilters.push(`Dashboard: ${selectedDashboard}`);
+      if (activeFilters.length > 0) {
+        doc.setFontSize(8.5);
+        doc.setTextColor(37, 99, 235);
+        doc.text(activeFilters.join("  •  "), pageWidth - margin, headerTopY + 42, { align: "right" });
+      }
+
+      // Thin blue line under header
+      const dividerY = headerTopY + 52;
+      doc.setDrawColor(37, 99, 235); // #2563EB
+      doc.setLineWidth(1.5);
+      doc.line(margin, dividerY, pageWidth - margin, dividerY);
+
+      // Rounded Summary Cards (6 equal-width cards in one row, small blue accent on the LEFT)
+      const cardsY = dividerY + 16;
+      const cardGap = 10;
+      const usableWidth = pageWidth - margin * 2;
+      const cardWidth = (usableWidth - cardGap * 5) / 6;
+      const cardHeight = 52;
+
+      const summaryCards = [
+        { label: "Total Startups", value: String(reportTotal) },
+        { label: "Capital Raised", value: reportCapital },
+        { label: "Graduation Rate", value: `${reportGradRate}%` },
+        { label: "Mentors", value: String(reportMentors) },
+        { label: "Investors", value: String(reportInvestors) },
+        { label: "MOUs", value: String(reportMOUs) },
+      ];
+
+      summaryCards.forEach((card, i) => {
+        const x = margin + i * (cardWidth + cardGap);
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.75);
+        doc.roundedRect(x, cardsY, cardWidth, cardHeight, 6, 6, "FD");
+
+        // Small blue accent on the LEFT
+        doc.setFillColor(37, 99, 235);
+        doc.roundedRect(x + 2, cardsY + 9, 3, cardHeight - 18, 1.5, 1.5, "F");
+
+        doc.setTextColor(100, 116, 139);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.text(card.label, x + 12, cardsY + 19);
+
+        doc.setTextColor(15, 23, 42);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(14);
+        doc.text(card.value, x + 12, cardsY + 39);
+      });
+
+      // Startups Table or Empty State
+      const tableStartY = cardsY + cardHeight + 18;
+      if (reportItems.length === 0) {
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.75);
+        doc.roundedRect(margin, tableStartY, usableWidth, 72, 8, 8, "FD");
+        doc.setTextColor(100, 116, 139);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(11);
+        doc.text("No startups for this period", pageWidth / 2, tableStartY + 40, { align: "center" });
+      } else {
+        const formatRegDate = (raw?: string | null) => {
+          if (!raw) return "—";
+          const d = new Date(raw);
+          if (Number.isNaN(d.getTime())) return "—";
+          return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+        };
+
+        const tableRows = reportItems.map((s) => [
+          s.name || s.startup_name || "—",
+          s.industry || s.sector || "—",
+          s.stage || "—",
+          s.status ? s.status.charAt(0).toUpperCase() + s.status.slice(1).toLowerCase() : "—",
+          s.cohort || "—",
+          s.funding || s.fundingRaised || "$0",
+          formatRegDate(s.incubation_start_date),
+        ]);
+
+        autoTable(doc, {
+          startY: tableStartY,
+          margin: { left: margin, right: margin, bottom: 48 },
+          head: [["Startup Name", "Industry", "Stage", "Status", "Cohort", "Funding", "Registered Date"]],
+          body: tableRows,
+          showHead: "everyPage",
+          theme: "grid",
+          styles: {
+            font: "helvetica",
+            fontSize: 8.5,
+            cellPadding: { top: 8, right: 10, bottom: 8, left: 10 },
+            textColor: [30, 41, 59],
+            lineColor: [226, 232, 240],
+            lineWidth: 0.5,
+          },
+          headStyles: {
+            fillColor: [30, 58, 138], // Slim dark-blue header (#1e3a8a)
+            textColor: [255, 255, 255],
+            fontStyle: "bold",
+            fontSize: 8.5,
+            cellPadding: { top: 7, right: 10, bottom: 7, left: 10 },
+          },
+          alternateRowStyles: {
+            fillColor: [248, 250, 252],
+          },
+          columnStyles: {
+            5: { halign: "right" }, // Right-align Funding
+          },
+          didParseCell: (data) => {
+            // Right-align Funding header as well
+            if (data.section === "head" && data.column.index === 5) {
+              data.cell.styles.halign = "right";
+            }
+            // Status as colored pill text (Active green, Pending amber, Inactive gray)
+            if (data.section === "body" && data.column.index === 3) {
+              const val = String(data.cell.raw || "").toLowerCase();
+              data.cell.styles.fontStyle = "bold";
+              if (val === "active") {
+                data.cell.styles.textColor = [22, 163, 74]; // green
+              } else if (val === "pending") {
+                data.cell.styles.textColor = [217, 119, 6]; // amber
+              } else if (val === "graduated" || val === "exited") {
+                data.cell.styles.textColor = [29, 78, 216]; // blue
+              } else {
+                data.cell.styles.textColor = [100, 116, 139]; // gray
+              }
+            }
+          },
+          willDrawPage: (data) => {
+            // Draw watermark behind table on subsequent pages before cells render
+            if (data.pageNumber > 1) {
+              drawWatermark();
+            }
+          },
+        });
+      }
+
+      // Footer with thin line above on every page: "Arba360 • incubator name" left, "Page X of Y" right
+      const totalPages = doc.getNumberOfPages();
+      for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.75);
+        doc.line(margin, pageHeight - 34, pageWidth - margin, pageHeight - 34);
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`Arba360  •  ${incubatorName}`, margin, pageHeight - 19);
+        doc.text(`Page ${i} of ${totalPages}`, pageWidth - margin, pageHeight - 19, { align: "right" });
+      }
+
+      const fileSlug = `${selectedQuarter !== "ALL" ? selectedQuarter : "All"}-${selectedYear !== "ALL" ? selectedYear : "All"}`;
+      doc.save(`Arba360-Startups-Report-${fileSlug}.pdf`);
+      showToast("Report exported successfully!");
+    } catch (err: any) {
+      console.error("Failed to generate PDF report:", err);
+      showToast(err?.message || "Failed to export PDF report.", "error");
+    } finally {
+      setIsExportingReport(false);
+    }
+  };
+
   // Handle in-place dashboard assignment confirm via Modal
   const handleConfirmAssignDashboard = async () => {
     if (!assignModalStartup || isAssigningDashboard) return;
@@ -1566,6 +1974,19 @@ export const StartupsPage: React.FC = () => {
                 )}
               </div>
             </div>
+            <button
+              type="button"
+              onClick={handleExportReport}
+              disabled={isExportingReport}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg shadow-2xs transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {isExportingReport ? (
+                <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+              ) : (
+                <Download className="w-4 h-4 text-slate-500" />
+              )}
+              <span>{isExportingReport ? "Generating..." : "Export report"}</span>
+            </button>
             <button
               onClick={() => {
                 setOnboardError(null);

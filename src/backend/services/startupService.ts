@@ -62,6 +62,9 @@ export const INCUBATOR_MUTABLE_FIELDS = [
   'is_active',
   'milestones',
   'lab_equipment',
+  'is_registered',
+  'entity_type',
+  'reg_doc_url',
 ] as const;
 
 const normalizeStage = (val?: string): string => {
