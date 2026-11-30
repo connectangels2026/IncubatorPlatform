@@ -11,6 +11,7 @@ import { OverviewTab } from './OverviewTab';
 import { PitchPrototypeTab } from './PitchPrototypeTab';
 import { SoftwareHardwareTab } from './SoftwareHardwareTab';
 import { ActivityLogTab } from './ActivityLogTab';
+import { SurveysTab } from './SurveysTab';
 import { DashboardTab, StartupProfile } from './types';
 import { StartupDetailModal } from './StartupDetailModal';
 import StartupLogo from '@/frontend/components/ui/StartupLogo';
@@ -33,6 +34,7 @@ import {
   Check,
   AlertCircle,
   ArrowLeftRight,
+  ClipboardList,
 } from 'lucide-react';
 import Link from 'next/link';
 import Logo from '@/frontend/components/ui/Logo';
@@ -652,6 +654,18 @@ export default function StartupDashboard({
             <MessageSquare className="w-4 h-4" />
             <span>Activity Log</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('surveys')}
+            className={`h-full inline-flex items-center gap-2 text-sm font-medium border-b-2 transition-colors cursor-pointer shrink-0 ${activeTab === 'surveys'
+              ? 'border-blue-600 text-blue-600 font-semibold'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+          >
+            <ClipboardList className="w-4 h-4" />
+            <span>Surveys</span>
+          </button>
         </div>
       </nav>
 
@@ -683,6 +697,7 @@ export default function StartupDashboard({
             />
           )}
           {activeTab === 'activity' && <ActivityLogTab startup={rawStartup} readOnly={readOnly} />}
+          {activeTab === 'surveys' && <SurveysTab readOnly={readOnly} />}
         </div>
       </main>
 

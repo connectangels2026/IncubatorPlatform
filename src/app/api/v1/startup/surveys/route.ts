@@ -1,0 +1,187 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { verifyAuth } from '@/backend/middleware/auth';
+import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
+
+export const dynamic = 'force-dynamic';
+
+async function resolveSessionStartupId(req: NextRequest, user: any): Promise<string | null> {
+  if (!user?.id && !user?.email) return null;
+
+  const emailLower = (user.email || '').trim().toLowerCase();
+  const selectedCookieId = req.cookies.get('selected_startup_id')?.value;
+
+  const ownerFilter =
+    user.id && emailLower
+      ? `founder_id.eq.${user.id},founder_email.ilike.${emailLower}`
+      : user.id
+        ? `founder_id.eq.${user.id}`
+        : `founder_email.ilike.${emailLower}`;
+
+  if (selectedCookieId) {
+    const { data: selected } = await supabaseAdmin
+      .from('startups')
+      .select('id')
+      .eq('id', selectedCookieId)
+      .or(ownerFilter)
+      .is('deleted_at', null)
+      .maybeSingle();
+
+    if (selected?.id) return selected.id;
+  }
+
+  const { data: fallback } = await supabaseAdmin
+    .from('startups')
+    .select('id')
+    .or(ownerFilter)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  return fallback?.id || null;
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const { user, errorResponse } = await verifyAuth(req);
+    if (errorResponse) return errorResponse;
+
+    const startupId = await resolveSessionStartupId(req, user);
+    if (!startupId) {
+      return NextResponse.json({ error: 'Startup not found for authenticated founder' }, { status: 404 });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('startup_surveys')
+      .select('*')
+      .eq('startup_id', startupId)
+      .order('survey_no', { ascending: true });
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true, data: data || [] });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || 'Internal server error' }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const { user, errorResponse } = await verifyAuth(req);
+    if (errorResponse) return errorResponse;
+
+    const startupId = await resolveSessionStartupId(req, user);
+    if (!startupId) {
+      return NextResponse.json({ error: 'Startup not found for authenticated founder' }, { status: 404 });
+    }
+
+    const body = await req.json().catch(() => ({}));
+
+    const { data: latest } = await supabaseAdmin
+      .from('startup_surveys')
+      .select('survey_no')
+      .eq('startup_id', startupId)
+      .order('survey_no', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const nextNo = (latest?.survey_no || 0) + 1;
+    const status = body.status === 'submitted' ? 'submitted' : 'pending';
+
+    const { data: created, error } = await supabaseAdmin
+      .from('startup_surveys')
+      .insert({
+        startup_id: startupId,
+        survey_no: nextNo,
+        status,
+        revenue: Number(body.revenue) || 0,
+        funding_raised: Number(body.funding_raised) || 0,
+        customers: Number(body.customers) || 0,
+        team_size: Number(body.team_size) || 0,
+        jobs_created: Number(body.jobs_created) || 0,
+        milestones: body.milestones || null,
+        challenges: body.challenges || null,
+        support_needed: body.support_needed || null,
+        is_locked: false,
+        submitted_at: status === 'submitted' ? new Date().toISOString() : null,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true, data: created }, { status: 201 });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || 'Internal server error' }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const { user, errorResponse } = await verifyAuth(req);
+    if (errorResponse) return errorResponse;
+
+    const startupId = await resolveSessionStartupId(req, user);
+    if (!startupId) {
+      return NextResponse.json({ error: 'Startup not found for authenticated founder' }, { status: 404 });
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const id = body.id;
+    if (!id) {
+      return NextResponse.json({ error: 'Survey ID is required' }, { status: 400 });
+    }
+
+    const { data: existing, error: fetchErr } = await supabaseAdmin
+      .from('startup_surveys')
+      .select('id, is_locked, status, submitted_at')
+      .eq('id', id)
+      .eq('startup_id', startupId)
+      .maybeSingle();
+
+    if (fetchErr || !existing) {
+      return NextResponse.json({ error: 'Survey not found' }, { status: 404 });
+    }
+
+    if (existing.is_locked) {
+      return NextResponse.json({ error: 'Survey is locked and cannot be edited' }, { status: 403 });
+    }
+
+    const nextStatus = body.status === 'submitted' ? 'submitted' : 'pending';
+    const patch: Record<string, any> = {
+      status: nextStatus,
+      revenue: Number(body.revenue) || 0,
+      funding_raised: Number(body.funding_raised) || 0,
+      customers: Number(body.customers) || 0,
+      team_size: Number(body.team_size) || 0,
+      jobs_created: Number(body.jobs_created) || 0,
+      milestones: body.milestones ?? null,
+      challenges: body.challenges ?? null,
+      support_needed: body.support_needed ?? null,
+      submitted_at:
+        nextStatus === 'submitted'
+          ? existing.submitted_at || new Date().toISOString()
+          : existing.submitted_at,
+    };
+
+    const { data: updated, error } = await supabaseAdmin
+      .from('startup_surveys')
+      .update(patch)
+      .eq('id', id)
+      .eq('startup_id', startupId)
+      .select()
+      .single();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true, data: updated });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || 'Internal server error' }, { status: 500 });
+  }
+}

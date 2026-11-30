@@ -334,6 +334,7 @@ export const StartupsPage: React.FC = () => {
   const yearMenuRef = React.useRef<HTMLDivElement>(null);
   const [sortBy, setSortBy] = useState("name-asc");
   const [isExportingReport, setIsExportingReport] = useState(false);
+  const [latestSurveyByStartup, setLatestSurveyByStartup] = useState<Record<string, any>>({});
 
   // Track last fetched query parameters and timestamp to prevent unnecessary auto-reloading
   const lastFetchedRef = React.useRef<{ key: string; time: number }>({
@@ -767,6 +768,19 @@ export const StartupsPage: React.FC = () => {
     };
     loadStartups();
   }, [organization?.id, userOrgId, userId, page, limit, debouncedSearch, selectedIndustry, selectedStage, selectedDashboard, sectionFilter, selectedQuarter, selectedYear, reloadTick]);
+
+  useEffect(() => {
+    const orgId = organization?.id || userOrgId;
+    if (!orgId) return;
+    apiClient
+      .get("/incubator/surveys/summary")
+      .then((res) => {
+        if (res.data?.latestByStartup && typeof res.data.latestByStartup === "object") {
+          setLatestSurveyByStartup(res.data.latestByStartup);
+        }
+      })
+      .catch(() => {});
+  }, [organization?.id, userOrgId, reloadTick]);
 
   // Filtered & Sorted startups
   const filteredStartups = useMemo(() => {
@@ -1204,7 +1218,10 @@ export const StartupsPage: React.FC = () => {
   const activeCount = typeof statusCounts.active === "number"
     ? statusCounts.active
     : startups.filter((s) => s.status.toLowerCase() === "active").length;
-  const graduatedCount = startups.filter((s) => s.status.toLowerCase() === "graduated").length;
+  const graduatedCount = startups.filter((s) => {
+    const st = s.status.toLowerCase();
+    return st === "graduated" || st === "exited";
+  }).length;
   const graduationRate = totalCount > 0 ? Math.round((graduatedCount / totalCount) * 100) : 0;
   const totalMentorsAllocated = startups.reduce((acc, s) => acc + (s.allocatedMentors?.length || 0), 0);
   const totalInvestorsAllocated = startups.reduce((acc, s) => acc + (s.allocatedInvestors?.length || 0), 0);
@@ -1216,21 +1233,37 @@ export const StartupsPage: React.FC = () => {
     return Math.max(dashboardsAssignedCount, assignedInList);
   }, [startups, dashboardsAssignedCount]);
 
-  // Parse total capital raised (e.g. $1.2M + $4.5M)
+  // Parse total capital raised using latest submitted survey funding_raised per startup
   const totalCapitalRaisedFormatted = useMemo(() => {
-    let totalMillions = 0;
+    let totalDollars = 0;
+    const countedIds = new Set<string>();
     startups.forEach((s) => {
+      countedIds.add(s.id);
+      const surveyFunding = Number(latestSurveyByStartup[s.id]?.funding_raised) || 0;
+      if (surveyFunding > 0) {
+        totalDollars += surveyFunding;
+        return;
+      }
       const fundStr = s.funding || s.fundingRaised || "";
       const cleaned = fundStr.replace(/[^0-9.]/g, "");
       const val = parseFloat(cleaned) || 0;
       if (fundStr.includes("M") || fundStr.includes("m")) {
-        totalMillions += val;
+        totalDollars += val * 1_000_000;
       } else if (fundStr.includes("K") || fundStr.includes("k")) {
-        totalMillions += val / 1000;
+        totalDollars += val * 1_000;
+      } else {
+        totalDollars += val;
       }
     });
-    return totalMillions > 0 ? `$${totalMillions.toFixed(1)}M` : "$9.4M";
-  }, [startups]);
+    Object.entries(latestSurveyByStartup).forEach(([sid, sv]) => {
+      if (!countedIds.has(sid)) {
+        totalDollars += Number(sv?.funding_raised) || 0;
+      }
+    });
+    if (totalDollars >= 1_000_000) return `$${(totalDollars / 1_000_000).toFixed(1)}M`;
+    if (totalDollars >= 1_000) return `$${Math.round(totalDollars / 1_000)}K`;
+    return totalDollars > 0 ? `$${totalDollars.toLocaleString()}` : "$0";
+  }, [startups, latestSurveyByStartup]);
 
   // Handle Export PDF
   const handleExportPDF = () => {
@@ -1347,6 +1380,11 @@ export const StartupsPage: React.FC = () => {
 
       let totalMillions = 0;
       reportItems.forEach((s) => {
+        const surveyFunding = Number(latestSurveyByStartup[s.id]?.funding_raised) || 0;
+        if (surveyFunding > 0) {
+          totalMillions += surveyFunding / 1_000_000;
+          return;
+        }
         const fundStr = s.funding || s.fundingRaised || "";
         const cleaned = fundStr.replace(/[^0-9.]/g, "");
         const val = parseFloat(cleaned) || 0;
@@ -1549,15 +1587,26 @@ export const StartupsPage: React.FC = () => {
           return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
         };
 
-        const tableRows = reportItems.map((s) => [
-          s.name || s.startup_name || "—",
-          s.industry || s.sector || "—",
-          s.stage || "—",
-          s.status ? s.status.charAt(0).toUpperCase() + s.status.slice(1).toLowerCase() : "—",
-          s.cohort || "—",
-          s.funding || s.fundingRaised || "$0",
-          formatRegDate(s.incubation_start_date),
-        ]);
+        const tableRows = reportItems.map((s) => {
+          const surveyFunding = Number(latestSurveyByStartup[s.id]?.funding_raised) || 0;
+          const rowFunding =
+            surveyFunding > 0
+              ? surveyFunding >= 1_000_000
+                ? `$${(surveyFunding / 1_000_000).toFixed(1)}M`
+                : surveyFunding >= 1_000
+                  ? `$${Math.round(surveyFunding / 1_000)}K`
+                  : `$${surveyFunding.toLocaleString()}`
+              : s.funding || s.fundingRaised || "$0";
+          return [
+            s.name || s.startup_name || "—",
+            s.industry || s.sector || "—",
+            s.stage || "—",
+            s.status ? s.status.charAt(0).toUpperCase() + s.status.slice(1).toLowerCase() : "—",
+            s.cohort || "—",
+            rowFunding,
+            formatRegDate(s.incubation_start_date),
+          ];
+        });
 
         autoTable(doc, {
           startY: tableStartY,

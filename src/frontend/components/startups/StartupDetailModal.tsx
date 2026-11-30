@@ -22,6 +22,7 @@ import { StartupProfilePreview } from './profile/StartupProfilePreview';
 import { TeamContactSection } from './profile/TeamContactSection';
 import { NetworkTabSection } from './profile/NetworkTabSection';
 import { ActivityTabSection } from './profile/ActivityTabSection';
+import { IncubatorSurveysSection } from './profile/IncubatorSurveysSection';
 import { RequestChangeModal } from './profile/RequestChangeModal';
 import StartupLogo from '@/frontend/components/ui/StartupLogo';
 import { apiClient } from '@/services/apiClient';
@@ -74,7 +75,7 @@ export const StartupDetailModal: React.FC<StartupDetailModalProps> = ({
   onUpdateStartup,
   isReadOnly = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'team' | 'network' | 'activity'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'team' | 'network' | 'activity' | 'surveys'>('overview');
   const [fullStartup, setFullStartup] = useState<StartupItem | null>(null);
   const [liveMentors, setLiveMentors] = useState<AllocatedMentor[]>([]);
   const [liveInvestors, setLiveInvestors] = useState<AllocatedInvestor[]>([]);
@@ -601,6 +602,18 @@ export const StartupDetailModal: React.FC<StartupDetailModalProps> = ({
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('surveys')}
+            className={`py-3 border-b-2 transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              activeTab === 'surveys'
+                ? 'border-indigo-600 text-indigo-600 font-semibold'
+                : 'border-transparent text-slate-500 hover:text-slate-800 font-medium'
+            }`}
+          >
+            Surveys
+          </button>
         </div>
 
         {/* 4. Tab Content Body */}
@@ -671,6 +684,10 @@ export const StartupDetailModal: React.FC<StartupDetailModalProps> = ({
               startup={activeStartup}
               onRequestChange={handleOpenRequestChange}
             />
+          )}
+
+          {activeTab === 'surveys' && (
+            <IncubatorSurveysSection startup={activeStartup} />
           )}
         </div>
 
