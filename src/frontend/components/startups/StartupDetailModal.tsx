@@ -260,6 +260,8 @@ export const StartupDetailModal: React.FC<StartupDetailModalProps> = ({
         is_registered: Boolean(s.is_registered),
         entity_type: s.entity_type || 'Pvt Ltd',
         reg_doc_url: s.reg_doc_url || '',
+        has_tshirt: Boolean(s.has_tshirt),
+        has_waistcoat: Boolean(s.has_waistcoat),
       });
     } else if (section === 'milestones') {
       setDraftForm({

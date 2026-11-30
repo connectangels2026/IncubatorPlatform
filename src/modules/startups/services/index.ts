@@ -579,6 +579,8 @@ export class StartupService {
     if ((data as any).track !== undefined) updatePayload.track = (data as any).track;
     if ((data as any).lifecycle_stage !== undefined) updatePayload.lifecycle_stage = (data as any).lifecycle_stage;
     if ((data as any).is_active !== undefined) updatePayload.is_active = (data as any).is_active;
+    if ((data as any).has_tshirt !== undefined) updatePayload.has_tshirt = Boolean((data as any).has_tshirt);
+    if ((data as any).has_waistcoat !== undefined) updatePayload.has_waistcoat = Boolean((data as any).has_waistcoat);
     if ((data as any).milestones !== undefined) updatePayload.milestones = (data as any).milestones;
     if (data.description !== undefined) updatePayload.description = data.description;
     if (data.website !== undefined) updatePayload.website = data.website;

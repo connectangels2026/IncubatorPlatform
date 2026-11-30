@@ -373,22 +373,44 @@ export function StartupProfilePreview({
               />
             </div>
 
-            {/* Legal Registration */}
+            {/* Legal Registration & Merch */}
             <div className="sm:col-span-2 pt-3 border-t border-indigo-100 space-y-3">
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(draftForm.is_registered)}
-                  onChange={(e) => {
-                    onDraftChange('is_registered', e.target.checked);
-                    if (e.target.checked && !draftForm.entity_type) {
-                      onDraftChange('entity_type', 'Pvt Ltd');
-                    }
-                  }}
-                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                />
-                <span>Legally registered</span>
-              </label>
+              <div className="flex flex-wrap items-center gap-6">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draftForm.is_registered)}
+                    onChange={(e) => {
+                      onDraftChange('is_registered', e.target.checked);
+                      if (e.target.checked && !draftForm.entity_type) {
+                        onDraftChange('entity_type', 'Pvt Ltd');
+                      }
+                    }}
+                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>Legally registered</span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draftForm.has_tshirt)}
+                    onChange={(e) => onDraftChange('has_tshirt', e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>T-shirt received</span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draftForm.has_waistcoat)}
+                    onChange={(e) => onDraftChange('has_waistcoat', e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>Waistcoat received</span>
+                </label>
+              </div>
 
               {draftForm.is_registered && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

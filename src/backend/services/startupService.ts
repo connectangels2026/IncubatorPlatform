@@ -47,6 +47,8 @@ export const FOUNDER_MUTABLE_FIELDS = [
   'milestones',
   'hardware_bom',
   'fabrication_pipeline',
+  'has_tshirt',
+  'has_waistcoat',
 ] as const;
 
 export const INCUBATOR_MUTABLE_FIELDS = [
@@ -65,6 +67,8 @@ export const INCUBATOR_MUTABLE_FIELDS = [
   'is_registered',
   'entity_type',
   'reg_doc_url',
+  'has_tshirt',
+  'has_waistcoat',
 ] as const;
 
 const normalizeStage = (val?: string): string => {

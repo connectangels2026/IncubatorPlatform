@@ -241,6 +241,28 @@ export const StartupCard: React.FC<StartupCardProps> = ({
           </div>
         </div>
 
+        {/* Merch Badges */}
+        <div className="flex items-center gap-1.5 flex-wrap mb-3">
+          <span
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+              startup.has_tshirt
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : "bg-slate-100 text-slate-500 border-slate-200"
+            }`}
+          >
+            {startup.has_tshirt ? "T-shirt ✓" : "No T-shirt"}
+          </span>
+          <span
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+              startup.has_waistcoat
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : "bg-slate-100 text-slate-500 border-slate-200"
+            }`}
+          >
+            {startup.has_waistcoat ? "Waistcoat ✓" : "No Waistcoat"}
+          </span>
+        </div>
+
         {/* Allocations summary counters */}
         <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
           <div className="flex items-center gap-3">

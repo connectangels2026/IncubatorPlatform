@@ -324,6 +324,7 @@ export const StartupsPage: React.FC = () => {
   const [selectedIndustry, setSelectedIndustry] = useState("ALL");
   const [selectedStage, setSelectedStage] = useState("ALL");
   const [selectedDashboard, setSelectedDashboard] = useState<string>("all");
+  const [selectedMerch, setSelectedMerch] = useState<string>("all");
   const [dashboardsAssignedCount, setDashboardsAssignedCount] = useState<number>(() => startupsMemoryCache?.dashboardsAssignedCount || 0);
   const [selectedCohort, setSelectedCohort] = useState("ALL");
   const [selectedQuarter, setSelectedQuarter] = useState("ALL");
@@ -691,6 +692,8 @@ export const StartupsPage: React.FC = () => {
                 is_registered: Boolean(item.is_registered),
                 entity_type: item.entity_type || null,
                 reg_doc_url: item.reg_doc_url || null,
+                has_tshirt: Boolean(item.has_tshirt),
+                has_waistcoat: Boolean(item.has_waistcoat),
               };
             });
             setStartups(mergedList);
@@ -799,14 +802,20 @@ export const StartupsPage: React.FC = () => {
         selectedDashboard === "all" ||
         (selectedDashboard === "assigned" && s.admission_status === "dashboard_assigned") ||
         (selectedDashboard === "unassigned" && s.admission_status !== "dashboard_assigned");
+      const matchMerch =
+        selectedMerch === "all" ||
+        (selectedMerch === "has_tshirt" && Boolean(s.has_tshirt)) ||
+        (selectedMerch === "no_tshirt" && !s.has_tshirt) ||
+        (selectedMerch === "has_waistcoat" && Boolean(s.has_waistcoat)) ||
+        (selectedMerch === "no_waistcoat" && !s.has_waistcoat);
 
-      return matchSearch && matchIndustry && matchStage && matchCohort && matchDashboard;
+      return matchSearch && matchIndustry && matchStage && matchCohort && matchDashboard && matchMerch;
     }).sort((a, b) => {
       if (sortBy === "name-asc") return a.name.localeCompare(b.name);
       if (sortBy === "name-desc") return b.name.localeCompare(a.name);
       return 0;
     });
-  }, [startups, debouncedSearch, selectedIndustry, selectedStage, selectedCohort, selectedDashboard, sortBy]);
+  }, [startups, debouncedSearch, selectedIndustry, selectedStage, selectedCohort, selectedDashboard, selectedMerch, sortBy]);
 
   // Status Partitioning (Queue = Pending, Active = Active, Inactive = Inactive, Exited = Exited)
   const queueStartups = useMemo(() => {
@@ -1346,6 +1355,8 @@ export const StartupsPage: React.FC = () => {
                 allocatedMentors: item.allocatedMentors?.length ? item.allocatedMentors : (existing?.allocatedMentors || []),
                 allocatedInvestors: item.allocatedInvestors?.length ? item.allocatedInvestors : (existing?.allocatedInvestors || []),
                 coIncubators: item.coIncubators?.length ? item.coIncubators : (existing?.coIncubators || []),
+                has_tshirt: item.has_tshirt !== undefined ? Boolean(item.has_tshirt) : Boolean(existing?.has_tshirt),
+                has_waistcoat: item.has_waistcoat !== undefined ? Boolean(item.has_waistcoat) : Boolean(existing?.has_waistcoat),
               } as StartupItem;
             })
             .filter((s: StartupItem) => {
@@ -1354,7 +1365,13 @@ export const StartupsPage: React.FC = () => {
                 selectedDashboard === "all" ||
                 (selectedDashboard === "assigned" && s.admission_status === "dashboard_assigned") ||
                 (selectedDashboard === "unassigned" && s.admission_status !== "dashboard_assigned");
-              return matchCohort && matchDashboard;
+              const matchMerch =
+                selectedMerch === "all" ||
+                (selectedMerch === "has_tshirt" && Boolean(s.has_tshirt)) ||
+                (selectedMerch === "no_tshirt" && !s.has_tshirt) ||
+                (selectedMerch === "has_waistcoat" && Boolean(s.has_waistcoat)) ||
+                (selectedMerch === "no_waistcoat" && !s.has_waistcoat);
+              return matchCohort && matchDashboard && matchMerch;
             });
         } catch {
           reportItems = filteredStartups;
@@ -1605,13 +1622,15 @@ export const StartupsPage: React.FC = () => {
             s.cohort || "—",
             rowFunding,
             formatRegDate(s.incubation_start_date),
+            s.has_tshirt ? "Yes" : "No",
+            s.has_waistcoat ? "Yes" : "No",
           ];
         });
 
         autoTable(doc, {
           startY: tableStartY,
           margin: { left: margin, right: margin, bottom: 48 },
-          head: [["Startup Name", "Industry", "Stage", "Status", "Cohort", "Funding", "Registered Date"]],
+          head: [["Startup Name", "Industry", "Stage", "Status", "Cohort", "Funding", "Registered Date", "T-shirt", "Waistcoat"]],
           body: tableRows,
           showHead: "everyPage",
           theme: "grid",
@@ -2274,6 +2293,21 @@ export const StartupsPage: React.FC = () => {
               <option value="all">All dashboards ({totalCount})</option>
               <option value="assigned">Assigned ({liveDashboardsAssignedCount})</option>
               <option value="unassigned">Not assigned ({Math.max(0, totalCount - liveDashboardsAssignedCount)})</option>
+            </select>
+
+            <select
+              value={selectedMerch}
+              onChange={(e) => {
+                setSelectedMerch(e.target.value);
+                setPage(1);
+              }}
+              className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            >
+              <option value="all">Merch: All</option>
+              <option value="has_tshirt">Has T-shirt</option>
+              <option value="no_tshirt">No T-shirt</option>
+              <option value="has_waistcoat">Has Waistcoat</option>
+              <option value="no_waistcoat">No Waistcoat</option>
             </select>
 
             <div className="border-l border-slate-200 pl-2 flex items-center gap-1">

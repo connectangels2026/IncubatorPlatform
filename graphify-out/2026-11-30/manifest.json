@@ -1890,9 +1890,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/StartupDetailModal.tsx": {
-    "mtime": 1796019721.7891567,
-    "seen": 1796019852.321114,
-    "ast_hash": "6ed7f8964ea60657297f1f367e54f659",
+    "mtime": 1796034617.8805358,
+    "seen": 1796034621.7800157,
+    "ast_hash": "6cd2b59a4ca0a84e8fb3c004f39e981f",
     "semantic_hash": ""
   },
   "src/frontend/components/startups/StartupGrid.tsx": {
@@ -1908,9 +1908,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/StartupsPage.tsx": {
-    "mtime": 1796019664.282832,
-    "seen": 1796019852.323115,
-    "ast_hash": "4e130f4dc9bbb039ecb4ce5e87edaa40",
+    "mtime": 1796034618.3234613,
+    "seen": 1796034621.7820196,
+    "ast_hash": "13fc741839e925f5bfcc12df3bdeb94a",
     "semantic_hash": ""
   },
   "src/frontend/components/startups/profile/BasicInfo.tsx": {
@@ -2202,8 +2202,8 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/types.ts": {
-    "mtime": 1796034105.8729064,
-    "seen": 1796034227.2131867,
+    "mtime": 1796034257.3822012,
+    "seen": 1796034621.7740064,
     "ast_hash": "669c3b93d1a5e80079569744373c46da",
     "semantic_hash": ""
   },
@@ -2637,6 +2637,24 @@
     "mtime": 1796034091.5072422,
     "seen": 1796034227.2131867,
     "ast_hash": "c9b68630f4fef9e047afbbc06294ed1d",
+    "semantic_hash": ""
+  },
+  "src/app/api/v1/incubator/startups/[id]/surveys/route.ts": {
+    "mtime": 1796034420.6804123,
+    "seen": 1796034621.643483,
+    "ast_hash": "680447f612923d8bc4bc2ba2ad286ad5",
+    "semantic_hash": ""
+  },
+  "src/app/api/v1/incubator/surveys/summary/route.ts": {
+    "mtime": 1796034426.9056132,
+    "seen": 1796034621.6448617,
+    "ast_hash": "fcc1decb1f4f70646b9f02f318c539d4",
+    "semantic_hash": ""
+  },
+  "src/frontend/components/startups/profile/IncubatorSurveysSection.tsx": {
+    "mtime": 1796034433.1090517,
+    "seen": 1796034621.785016,
+    "ast_hash": "1353e12cae1a8f7bc18c81dbd4be9ba8",
     "semantic_hash": ""
   }
 }

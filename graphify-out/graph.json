@@ -300,7 +300,7 @@
       "file_type": "code",
       "norm_label": "startupservice",
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L81"
+      "source_location": "L85"
     },
     {
       "id": "agents_skills_ui_styling_scripts_shadcn_add_shadcninstaller",
@@ -3285,7 +3285,7 @@
       "file_type": "code",
       "norm_label": "normalizestage()",
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L70"
+      "source_location": "L74"
     },
     {
       "id": "src_backend_services_startupservice_startupservice_buildstartuppayloadfromapplication",
@@ -3297,7 +3297,7 @@
       "file_type": "code",
       "norm_label": ".buildstartuppayloadfromapplication()",
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L639"
+      "source_location": "L643"
     },
     {
       "id": "src_backend_services_startupservice_startupservice_getstartup",
@@ -3309,7 +3309,7 @@
       "file_type": "code",
       "norm_label": ".getstartup()",
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L85"
+      "source_location": "L89"
     },
     {
       "id": "src_backend_services_startupservice_startupservice_updatestartup",
@@ -3321,7 +3321,7 @@
       "file_type": "code",
       "norm_label": ".updatestartup()",
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L450"
+      "source_location": "L454"
     },
     {
       "id": "agents_skills_design_scripts_cip_render_html_generate_html",
@@ -8397,7 +8397,7 @@
       "file_type": "code",
       "norm_label": ".addteammember()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L686"
+      "source_location": "L688"
     },
     {
       "id": "src_modules_startups_services_index_startupservice_allocateinvestor",
@@ -8409,7 +8409,7 @@
       "file_type": "code",
       "norm_label": ".allocateinvestor()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L964"
+      "source_location": "L966"
     },
     {
       "id": "src_modules_startups_services_index_startupservice_allocatementor",
@@ -8421,7 +8421,7 @@
       "file_type": "code",
       "norm_label": ".allocatementor()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L809"
+      "source_location": "L811"
     },
     {
       "id": "src_modules_startups_services_index_startupservice_createstartup",
@@ -8445,7 +8445,7 @@
       "file_type": "code",
       "norm_label": ".deallocateinvestor()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L974"
+      "source_location": "L976"
     },
     {
       "id": "src_modules_startups_services_index_startupservice_deallocatementor",
@@ -8457,7 +8457,7 @@
       "file_type": "code",
       "norm_label": ".deallocatementor()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L954"
+      "source_location": "L956"
     },
     {
       "id": "src_modules_startups_services_index_startupservice_getcoincubations",
@@ -8469,7 +8469,7 @@
       "file_type": "code",
       "norm_label": ".getcoincubations()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L977"
+      "source_location": "L979"
     },
     {
       "id": "src_modules_startups_services_index_startupservice_getinvestors",
@@ -8481,7 +8481,7 @@
       "file_type": "code",
       "norm_label": ".getinvestors()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L963"
+      "source_location": "L965"
     },
     {
       "id": "src_modules_startups_services_index_startupservice_getmentors",
@@ -8493,7 +8493,7 @@
       "file_type": "code",
       "norm_label": ".getmentors()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L742"
+      "source_location": "L744"
     },
     {
       "id": "src_modules_startups_services_index_startupservice_getstartupbyid",
@@ -8529,7 +8529,7 @@
       "file_type": "code",
       "norm_label": ".getteammembers()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L662"
+      "source_location": "L664"
     },
     {
       "id": "src_modules_startups_services_index_startupservice_removeteammember",
@@ -8541,7 +8541,7 @@
       "file_type": "code",
       "norm_label": ".removeteammember()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L726"
+      "source_location": "L728"
     },
     {
       "id": "src_modules_startups_services_index_startupservice_softdeletestartup",
@@ -8553,7 +8553,7 @@
       "file_type": "code",
       "norm_label": ".softdeletestartup()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L637"
+      "source_location": "L639"
     },
     {
       "id": "src_modules_startups_services_index_startupservice_updateinvestorallocation",
@@ -8565,7 +8565,7 @@
       "file_type": "code",
       "norm_label": ".updateinvestorallocation()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L965"
+      "source_location": "L967"
     },
     {
       "id": "src_modules_startups_services_index_startupservice_updatementorallocation",
@@ -8577,7 +8577,7 @@
       "file_type": "code",
       "norm_label": ".updatementorallocation()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L938"
+      "source_location": "L940"
     },
     {
       "id": "src_modules_startups_services_index_startupservice_updatestartup",
@@ -8601,7 +8601,7 @@
       "file_type": "code",
       "norm_label": ".updateteammember()",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L709"
+      "source_location": "L711"
     },
     {
       "id": "agents_skills_ui_styling_scripts_tests_test_tailwind_config_gen_testtailwindconfiggenerator_test_validate_config_valid",
@@ -12657,7 +12657,7 @@
       "file_type": "code",
       "norm_label": "handleclickoutside()",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L382"
+      "source_location": "L383"
     },
     {
       "id": "src_frontend_lib_apiclient_apiclient",
@@ -14725,7 +14725,7 @@
       "file_type": "code",
       "norm_label": "incubator_mutable_fields",
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L52"
+      "source_location": "L54"
     },
     {
       "id": "agents_skills_ui_ux_pro_max_skill",
@@ -57475,7 +57475,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L688",
+      "source_location": "L692",
       "weight": 1.0
     },
     {
@@ -57487,7 +57487,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L181",
+      "source_location": "L185",
       "weight": 1.0
     },
     {
@@ -57499,7 +57499,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L456",
+      "source_location": "L460",
       "weight": 1.0
     },
     {
@@ -57511,7 +57511,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L537",
+      "source_location": "L541",
       "weight": 1.0
     },
     {
@@ -58327,7 +58327,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startup-profile/StartupProfileManager.tsx",
-      "source_location": "L1499",
+      "source_location": "L1520",
       "weight": 1.0
     },
     {
@@ -58339,7 +58339,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startup-profile/StartupProfileManager.tsx",
-      "source_location": "L1585",
+      "source_location": "L1606",
       "weight": 1.0
     },
     {
@@ -58351,7 +58351,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startup-profile/StartupProfileManager.tsx",
-      "source_location": "L1854",
+      "source_location": "L1875",
       "weight": 1.0
     },
     {
@@ -58459,7 +58459,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/profile/StartupProfilePreview.tsx",
-      "source_location": "L1068",
+      "source_location": "L1090",
       "weight": 1.0
     },
     {
@@ -58495,7 +58495,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupDetailModal.tsx",
-      "source_location": "L350",
+      "source_location": "L352",
       "weight": 1.0
     },
     {
@@ -58507,7 +58507,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupDetailModal.tsx",
-      "source_location": "L622",
+      "source_location": "L624",
       "weight": 1.0
     },
     {
@@ -58519,7 +58519,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupDetailModal.tsx",
-      "source_location": "L633",
+      "source_location": "L635",
       "weight": 1.0
     },
     {
@@ -58531,7 +58531,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupDetailModal.tsx",
-      "source_location": "L640",
+      "source_location": "L642",
       "weight": 1.0
     },
     {
@@ -58543,7 +58543,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupDetailModal.tsx",
-      "source_location": "L683",
+      "source_location": "L685",
       "weight": 1.0
     },
     {
@@ -58555,7 +58555,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupDetailModal.tsx",
-      "source_location": "L690",
+      "source_location": "L692",
       "weight": 1.0
     },
     {
@@ -58567,7 +58567,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupDetailModal.tsx",
-      "source_location": "L769",
+      "source_location": "L771",
       "weight": 1.0
     },
     {
@@ -58603,7 +58603,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L1898",
+      "source_location": "L1917",
       "weight": 1.0
     },
     {
@@ -58615,7 +58615,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2422",
+      "source_location": "L2456",
       "weight": 1.0
     },
     {
@@ -58627,7 +58627,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2432",
+      "source_location": "L2466",
       "weight": 1.0
     },
     {
@@ -58639,7 +58639,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2522",
+      "source_location": "L2556",
       "weight": 1.0
     },
     {
@@ -58651,7 +58651,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2539",
+      "source_location": "L2573",
       "weight": 1.0
     },
     {
@@ -58663,7 +58663,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2546",
+      "source_location": "L2580",
       "weight": 1.0
     },
     {
@@ -58675,7 +58675,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2553",
+      "source_location": "L2587",
       "weight": 1.0
     },
     {
@@ -58687,7 +58687,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2575",
+      "source_location": "L2609",
       "weight": 1.0
     },
     {
@@ -58699,7 +58699,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2584",
+      "source_location": "L2618",
       "weight": 1.0
     },
     {
@@ -59119,7 +59119,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L687",
+      "source_location": "L689",
       "weight": 1.0
     },
     {
@@ -59131,7 +59131,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L699",
+      "source_location": "L701",
       "weight": 1.0
     },
     {
@@ -59143,7 +59143,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L815",
+      "source_location": "L817",
       "weight": 1.0
     },
     {
@@ -59155,7 +59155,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L904",
+      "source_location": "L906",
       "weight": 1.0
     },
     {
@@ -59203,7 +59203,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L955",
+      "source_location": "L957",
       "weight": 1.0
     },
     {
@@ -59215,7 +59215,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L978",
+      "source_location": "L980",
       "weight": 1.0
     },
     {
@@ -59227,7 +59227,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L743",
+      "source_location": "L745",
       "weight": 1.0
     },
     {
@@ -59311,7 +59311,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L663",
+      "source_location": "L665",
       "weight": 1.0
     },
     {
@@ -59323,7 +59323,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L727",
+      "source_location": "L729",
       "weight": 1.0
     },
     {
@@ -59335,7 +59335,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L731",
+      "source_location": "L733",
       "weight": 1.0
     },
     {
@@ -59347,7 +59347,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L638",
+      "source_location": "L640",
       "weight": 1.0
     },
     {
@@ -59359,7 +59359,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L640",
+      "source_location": "L642",
       "weight": 1.0
     },
     {
@@ -59371,7 +59371,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L943",
+      "source_location": "L945",
       "weight": 1.0
     },
     {
@@ -59395,7 +59395,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L613",
+      "source_location": "L615",
       "weight": 1.0
     },
     {
@@ -59407,7 +59407,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L623",
+      "source_location": "L625",
       "weight": 1.0
     },
     {
@@ -59419,7 +59419,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L710",
+      "source_location": "L712",
       "weight": 1.0
     },
     {
@@ -59431,7 +59431,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L716",
+      "source_location": "L718",
       "weight": 1.0
     },
     {
@@ -60547,7 +60547,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L686",
+      "source_location": "L688",
       "weight": 1.0
     },
     {
@@ -60571,7 +60571,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L963",
+      "source_location": "L965",
       "weight": 1.0
     },
     {
@@ -60607,7 +60607,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L662",
+      "source_location": "L664",
       "weight": 1.0
     },
     {
@@ -60619,7 +60619,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L965",
+      "source_location": "L967",
       "weight": 1.0
     },
     {
@@ -60631,7 +60631,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L938",
+      "source_location": "L940",
       "weight": 1.0
     },
     {
@@ -60655,7 +60655,7 @@
       "confidence_score": 1.0,
       "context": "generic_arg",
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L709",
+      "source_location": "L711",
       "weight": 1.0
     },
     {
@@ -60707,7 +60707,7 @@
       "context": "import",
       "deferred": true,
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L1280",
+      "source_location": "L1289",
       "weight": 1.0
     },
     {
@@ -60720,7 +60720,7 @@
       "context": "import",
       "deferred": true,
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L1281",
+      "source_location": "L1290",
       "weight": 1.0
     },
     {
@@ -111009,7 +111009,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L52",
+      "source_location": "L54",
       "weight": 1.0
     },
     {
@@ -111020,7 +111020,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L70",
+      "source_location": "L74",
       "weight": 1.0
     },
     {
@@ -111031,7 +111031,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L81",
+      "source_location": "L85",
       "weight": 1.0
     },
     {
@@ -116858,7 +116858,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L450",
+      "source_location": "L454",
       "weight": 1.0
     },
     {
@@ -116869,7 +116869,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L639",
+      "source_location": "L643",
       "weight": 1.0
     },
     {
@@ -116880,7 +116880,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/backend/services/startupService.ts",
-      "source_location": "L85",
+      "source_location": "L89",
       "weight": 1.0
     },
     {
@@ -117265,7 +117265,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L637",
+      "source_location": "L639",
       "weight": 1.0
     },
     {
@@ -117276,7 +117276,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L662",
+      "source_location": "L664",
       "weight": 1.0
     },
     {
@@ -117287,7 +117287,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L686",
+      "source_location": "L688",
       "weight": 1.0
     },
     {
@@ -117298,7 +117298,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L709",
+      "source_location": "L711",
       "weight": 1.0
     },
     {
@@ -117309,7 +117309,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L726",
+      "source_location": "L728",
       "weight": 1.0
     },
     {
@@ -117320,7 +117320,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L742",
+      "source_location": "L744",
       "weight": 1.0
     },
     {
@@ -117331,7 +117331,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L809",
+      "source_location": "L811",
       "weight": 1.0
     },
     {
@@ -117342,7 +117342,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L938",
+      "source_location": "L940",
       "weight": 1.0
     },
     {
@@ -117353,7 +117353,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L954",
+      "source_location": "L956",
       "weight": 1.0
     },
     {
@@ -117364,7 +117364,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L963",
+      "source_location": "L965",
       "weight": 1.0
     },
     {
@@ -117375,7 +117375,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L964",
+      "source_location": "L966",
       "weight": 1.0
     },
     {
@@ -117386,7 +117386,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L965",
+      "source_location": "L967",
       "weight": 1.0
     },
     {
@@ -117397,7 +117397,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L974",
+      "source_location": "L976",
       "weight": 1.0
     },
     {
@@ -117408,7 +117408,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/modules/startups/services/index.ts",
-      "source_location": "L977",
+      "source_location": "L979",
       "weight": 1.0
     },
     {
@@ -120280,7 +120280,7 @@
       "confidence_score": 0.85,
       "context": "argument",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L387",
+      "source_location": "L388",
       "weight": 1.0
     },
     {
@@ -120582,5 +120582,5 @@
     }
   ],
   "hyperedges": [],
-  "built_at_commit": "9182aa1542253e28cb2164404a5626f8621d4df2"
+  "built_at_commit": "7526a62021619439b189945cbfbd46afcb23846f"
 }

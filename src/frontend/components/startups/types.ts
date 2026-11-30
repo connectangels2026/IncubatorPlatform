@@ -92,6 +92,8 @@ export interface StartupItem {
   is_registered?: boolean;
   entity_type?: string | null;
   reg_doc_url?: string | null;
+  has_tshirt?: boolean;
+  has_waistcoat?: boolean;
   id: string;
   name: string;
   startup_name?: string;

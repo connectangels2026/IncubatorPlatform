@@ -1200,9 +1200,9 @@
     "semantic_hash": ""
   },
   "src/modules/startups/services/index.ts": {
-    "mtime": 1796014161.532141,
-    "seen": 1796017610.2921672,
-    "ast_hash": "f1081cb31f528ac814b1cf0bd2f8b151",
+    "mtime": 1796034798.2687328,
+    "seen": 1796034981.1482525,
+    "ast_hash": "44726efb416e7aaa970aae2d64c94bc4",
     "semantic_hash": ""
   },
   "src/services/apiClient.ts": {
@@ -1884,15 +1884,15 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/StartupCard.tsx": {
-    "mtime": 1796019716.2339394,
-    "seen": 1796019852.321114,
-    "ast_hash": "6608d68ecfc68de56dcf2a5c70f7c655",
+    "mtime": 1796034814.6426437,
+    "seen": 1796034981.084569,
+    "ast_hash": "70bf7cc300ecf57e1158ed3fe00cc603",
     "semantic_hash": ""
   },
   "src/frontend/components/startups/StartupDetailModal.tsx": {
-    "mtime": 1796034617.8805358,
-    "seen": 1796034621.7800157,
-    "ast_hash": "6cd2b59a4ca0a84e8fb3c004f39e981f",
+    "mtime": 1796034819.5174053,
+    "seen": 1796034981.084569,
+    "ast_hash": "380337de863efb3bfc92d568421407c4",
     "semantic_hash": ""
   },
   "src/frontend/components/startups/StartupGrid.tsx": {
@@ -1908,9 +1908,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/StartupsPage.tsx": {
-    "mtime": 1796034618.3234613,
-    "seen": 1796034621.7820196,
-    "ast_hash": "13fc741839e925f5bfcc12df3bdeb94a",
+    "mtime": 1796034886.1704085,
+    "seen": 1796034981.0875683,
+    "ast_hash": "fd713f2729625123f246f82e8f66cc2c",
     "semantic_hash": ""
   },
   "src/frontend/components/startups/profile/BasicInfo.tsx": {
@@ -1950,9 +1950,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/types.ts": {
-    "mtime": 1796019613.1860826,
-    "seen": 1796019852.3333974,
-    "ast_hash": "e04a487b763fb499c294d79caeabb35a",
+    "mtime": 1796034804.0413532,
+    "seen": 1796034981.1030176,
+    "ast_hash": "39f01f14de9974b3f2e2d0664e59b57a",
     "semantic_hash": ""
   },
   "src/app/api/v1/incubators/route.ts": {
@@ -2220,9 +2220,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/profile/StartupProfilePreview.tsx": {
-    "mtime": 1796020509.4294555,
-    "seen": 1796020520.4473357,
-    "ast_hash": "1853e9dd0295aefa435a0c58141caf56",
+    "mtime": 1796034825.051802,
+    "seen": 1796034981.1008494,
+    "ast_hash": "00710fcefc23b0ca063660595631673f",
     "semantic_hash": ""
   },
   "src/app/incubator/applications/page.tsx": {
@@ -2304,9 +2304,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startup-profile/StartupProfileManager.tsx": {
-    "mtime": 1795269889.5560422,
-    "seen": 1795274974.798551,
-    "ast_hash": "76a48a7af743f2c1174fe7bf147a726e",
+    "mtime": 1796034809.6817455,
+    "seen": 1796034981.0795567,
+    "ast_hash": "5fc733714bdf14a061637a8dc37384cf",
     "semantic_hash": ""
   },
   "src/frontend/components/startup-profile/LogoImageUploader.tsx": {
@@ -2400,9 +2400,9 @@
     "semantic_hash": ""
   },
   "src/backend/services/startupService.ts": {
-    "mtime": 1796019618.5648615,
-    "seen": 1796019852.2784753,
-    "ast_hash": "fc4aca600f249e928d04542ec6d7586d",
+    "mtime": 1796034792.6802833,
+    "seen": 1796034981.0353634,
+    "ast_hash": "be0c67306fe6811858e53469ee2f1be6",
     "semantic_hash": ""
   },
   "src/frontend/hooks/useStartup.ts": {
