@@ -58615,7 +58615,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2458",
+      "source_location": "L2416",
       "weight": 1.0
     },
     {
@@ -58627,7 +58627,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2468",
+      "source_location": "L2426",
       "weight": 1.0
     },
     {
@@ -58639,7 +58639,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2558",
+      "source_location": "L2516",
       "weight": 1.0
     },
     {
@@ -58651,7 +58651,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2575",
+      "source_location": "L2533",
       "weight": 1.0
     },
     {
@@ -58663,7 +58663,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2582",
+      "source_location": "L2540",
       "weight": 1.0
     },
     {
@@ -58675,7 +58675,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2589",
+      "source_location": "L2547",
       "weight": 1.0
     },
     {
@@ -58687,7 +58687,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2611",
+      "source_location": "L2569",
       "weight": 1.0
     },
     {
@@ -58699,7 +58699,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/frontend/components/startups/StartupsPage.tsx",
-      "source_location": "L2620",
+      "source_location": "L2578",
       "weight": 1.0
     },
     {
@@ -120582,5 +120582,5 @@
     }
   ],
   "hyperedges": [],
-  "built_at_commit": "66ea59800409506be9297f5f84a74a07ee1815a8"
+  "built_at_commit": "dca48ccbc07f4e111d36012d22524f81a17a0052"
 }

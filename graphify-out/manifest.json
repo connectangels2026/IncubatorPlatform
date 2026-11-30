@@ -1908,9 +1908,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/StartupsPage.tsx": {
-    "mtime": 1796036596.5177064,
-    "seen": 1796036687.4811213,
-    "ast_hash": "091a7b05aa2d981e1c2523a003b79874",
+    "mtime": 1796037152.742153,
+    "seen": 1796037181.3824575,
+    "ast_hash": "0751198835fac2040147e228a98235b9",
     "semantic_hash": ""
   },
   "src/frontend/components/startups/profile/BasicInfo.tsx": {
@@ -2655,6 +2655,12 @@
     "mtime": 1796034433.1090517,
     "seen": 1796034621.785016,
     "ast_hash": "1353e12cae1a8f7bc18c81dbd4be9ba8",
+    "semantic_hash": ""
+  },
+  "src/app/api/v1/incubator/startups/stats/route.ts": {
+    "mtime": 1796037077.1291063,
+    "seen": 1796037181.225079,
+    "ast_hash": "c87ecadc65f62b5eaeb22cdfa043f37a",
     "semantic_hash": ""
   }
 }

@@ -1200,8 +1200,8 @@
     "semantic_hash": ""
   },
   "src/modules/startups/services/index.ts": {
-    "mtime": 1796035980.9185593,
-    "seen": 1796036107.6946003,
+    "mtime": 1796036412.5792973,
+    "seen": 1796036687.5436475,
     "ast_hash": "84eae0ce2e522e5ca566d986af13a4c1",
     "semantic_hash": ""
   },
@@ -1908,9 +1908,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/StartupsPage.tsx": {
-    "mtime": 1796036003.455881,
-    "seen": 1796036107.6240232,
-    "ast_hash": "9a1503aa589bfe91ae71c24baccb75c3",
+    "mtime": 1796036596.5177064,
+    "seen": 1796036687.4811213,
+    "ast_hash": "091a7b05aa2d981e1c2523a003b79874",
     "semantic_hash": ""
   },
   "src/frontend/components/startups/profile/BasicInfo.tsx": {

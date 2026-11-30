@@ -336,6 +336,16 @@ export const StartupsPage: React.FC = () => {
   const [sortBy, setSortBy] = useState("name-asc");
   const [isExportingReport, setIsExportingReport] = useState(false);
   const [latestSurveyByStartup, setLatestSurveyByStartup] = useState<Record<string, any>>({});
+  const [serverStats, setServerStats] = useState<{
+    total_startups: number;
+    active_startups: number;
+    dashboards_assigned: number;
+    capital_raised: number;
+    graduation_rate: number;
+    mentors_allocated: number;
+    investors_allocated: number;
+    co_incubation_mous: number;
+  } | null>(null);
 
   // Track last fetched query parameters and timestamp to prevent unnecessary auto-reloading
   const lastFetchedRef = React.useRef<{ key: string; time: number }>({
@@ -786,6 +796,25 @@ export const StartupsPage: React.FC = () => {
       .catch(() => {});
   }, [organization?.id, userOrgId, reloadTick]);
 
+  // Fetch aggregate stat cards from server (ignores status/industry/stage/merch/search/pagination; only Q/year applies)
+  useEffect(() => {
+    const orgId = organization?.id || userOrgId;
+    if (!orgId) return;
+    apiClient
+      .get("/incubator/startups/stats", {
+        params: {
+          quarter: selectedQuarter !== "ALL" ? selectedQuarter : undefined,
+          year: selectedYear !== "ALL" ? selectedYear : undefined,
+        },
+      })
+      .then((res) => {
+        if (res.data?.data) {
+          setServerStats(res.data.data);
+        }
+      })
+      .catch(() => {});
+  }, [organization?.id, userOrgId, selectedQuarter, selectedYear, reloadTick]);
+
   // Filtered & Sorted startups
   const filteredStartups = useMemo(() => {
     return startups.filter((s) => {
@@ -1223,28 +1252,45 @@ export const StartupsPage: React.FC = () => {
     }
   };
 
-  // Aggregates for KPI banner
-  const totalCount = overallTotal || serverTotalCount || startups.length;
-  const activeCount = typeof statusCounts.active === "number"
-    ? statusCounts.active
-    : startups.filter((s) => s.status.toLowerCase() === "active").length;
+  // Aggregates for KPI banner (driven by server aggregate query; only Q/year changes them)
+  const totalCount = serverStats ? serverStats.total_startups : (overallTotal || serverTotalCount || startups.length);
+  const activeCount = serverStats
+    ? serverStats.active_startups
+    : (typeof statusCounts.active === "number"
+        ? statusCounts.active
+        : startups.filter((s) => s.status.toLowerCase() === "active").length);
   const graduatedCount = startups.filter((s) => {
     const st = s.status.toLowerCase();
     return st === "graduated" || st === "exited";
   }).length;
-  const graduationRate = totalCount > 0 ? Math.round((graduatedCount / totalCount) * 100) : 0;
-  const totalMentorsAllocated = startups.reduce((acc, s) => acc + (s.allocatedMentors?.length || 0), 0);
-  const totalInvestorsAllocated = startups.reduce((acc, s) => acc + (s.allocatedInvestors?.length || 0), 0);
-  const totalCoIncubations = startups.reduce((acc, s) => acc + (s.coIncubators?.length || 0), 0);
+  const graduationRate = serverStats
+    ? serverStats.graduation_rate
+    : (totalCount > 0 ? Math.round((graduatedCount / totalCount) * 100) : 0);
+  const totalMentorsAllocated = serverStats
+    ? serverStats.mentors_allocated
+    : startups.reduce((acc, s) => acc + (s.allocatedMentors?.length || 0), 0);
+  const totalInvestorsAllocated = serverStats
+    ? serverStats.investors_allocated
+    : startups.reduce((acc, s) => acc + (s.allocatedInvestors?.length || 0), 0);
+  const totalCoIncubations = serverStats
+    ? serverStats.co_incubation_mous
+    : startups.reduce((acc, s) => acc + (s.coIncubators?.length || 0), 0);
 
-  // Live count of startups where dashboard is assigned (combines loaded startup admission statuses and server count)
+  // Live count of startups where dashboard is assigned
   const liveDashboardsAssignedCount = useMemo(() => {
+    if (serverStats) return serverStats.dashboards_assigned;
     const assignedInList = startups.filter((s) => s.admission_status === "dashboard_assigned").length;
     return Math.max(dashboardsAssignedCount, assignedInList);
-  }, [startups, dashboardsAssignedCount]);
+  }, [serverStats, startups, dashboardsAssignedCount]);
 
-  // Parse total capital raised using latest submitted survey funding_raised per startup
+  // Format total capital raised from server aggregate (latest submitted survey funding_raised per startup)
   const totalCapitalRaisedFormatted = useMemo(() => {
+    if (serverStats) {
+      const dollars = Number(serverStats.capital_raised) || 0;
+      if (dollars >= 1_000_000) return `$${(dollars / 1_000_000).toFixed(1)}M`;
+      if (dollars >= 1_000) return `$${Math.round(dollars / 1_000)}K`;
+      return dollars > 0 ? `$${dollars.toLocaleString()}` : "$0";
+    }
     let totalDollars = 0;
     const countedIds = new Set<string>();
     startups.forEach((s) => {
@@ -1273,7 +1319,7 @@ export const StartupsPage: React.FC = () => {
     if (totalDollars >= 1_000_000) return `$${(totalDollars / 1_000_000).toFixed(1)}M`;
     if (totalDollars >= 1_000) return `$${Math.round(totalDollars / 1_000)}K`;
     return totalDollars > 0 ? `$${totalDollars.toLocaleString()}` : "$0";
-  }, [startups, latestSurveyByStartup]);
+  }, [serverStats, startups, latestSurveyByStartup]);
 
   // Handle Export PDF
   const handleExportPDF = () => {
@@ -2092,7 +2138,7 @@ export const StartupsPage: React.FC = () => {
 
           <div className="bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs">
             <div className="text-xs font-normal text-slate-500">Graduation rate</div>
-            <div className="text-xl font-semibold text-slate-900 mt-1">{graduationRate || 85}%</div>
+            <div className="text-xl font-semibold text-slate-900 mt-1">{graduationRate}%</div>
             <div className="text-xs text-slate-500 mt-0.5">Alumni completed</div>
           </div>
 
