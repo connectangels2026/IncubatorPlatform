@@ -30,6 +30,8 @@ export async function GET(req: NextRequest) {
       limit,
       offset,
       dashboard: url.searchParams.get('dashboard') || undefined,
+      quarter: url.searchParams.get('quarter') || undefined,
+      year: url.searchParams.get('year') || undefined,
     };
 
     const result = await StartupService.getStartups(orgId!, filter);

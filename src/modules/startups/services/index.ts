@@ -12,7 +12,50 @@ export interface GetStartupsFilter {
   limit?: number;
   offset?: number;
   dashboard?: string;
+  quarter?: string;
+  year?: string;
 }
+
+const applyIncubationDateFilter = (query: any, filter: GetStartupsFilter) => {
+  const year = filter.year && filter.year !== 'ALL' ? Number(filter.year) : null;
+  const quarter = filter.quarter && filter.quarter !== 'ALL'
+    ? Number(String(filter.quarter).replace(/\D/g, ''))
+    : null;
+  if (!year && !quarter) return query;
+
+  const pad = (n: number) => String(n).padStart(2, '0');
+
+  if (year && quarter && quarter >= 1 && quarter <= 4) {
+    const startMonth = (quarter - 1) * 3 + 1;
+    const endMonth = startMonth + 2;
+    const lastDay = new Date(year, endMonth, 0).getDate();
+    return query
+      .gte('incubation_start_date', `${year}-${pad(startMonth)}-01`)
+      .lte('incubation_start_date', `${year}-${pad(endMonth)}-${pad(lastDay)}`);
+  }
+
+  if (year) {
+    return query
+      .gte('incubation_start_date', `${year}-01-01`)
+      .lte('incubation_start_date', `${year}-12-31`);
+  }
+
+  if (quarter && quarter >= 1 && quarter <= 4) {
+    const dates: string[] = [];
+    const currentYear = new Date().getFullYear();
+    for (let y = 2020; y <= currentYear; y++) {
+      for (let m = (quarter - 1) * 3 + 1; m <= quarter * 3; m++) {
+        const lastDay = new Date(y, m, 0).getDate();
+        for (let d = 1; d <= lastDay; d++) {
+          dates.push(`${y}-${pad(m)}-${pad(d)}`);
+        }
+      }
+    }
+    return query.in('incubation_start_date', dates);
+  }
+
+  return query;
+};
 
 // In-memory fallback cache for development & seed references
 const fallbackStartups: Startup[] = [
@@ -123,7 +166,7 @@ export class StartupService {
 
     let orgQuery = supabaseAdmin
       .from('startups')
-      .select('id, startup_name, founder_name, founder_email, sector, stage, status');
+      .select('id, startup_name, founder_name, founder_email, sector, stage, status, incubation_start_date');
     if (orgId !== 'all' && realOrgId) {
       orgQuery = orgQuery.eq('organization_id', realOrgId);
     }
@@ -153,6 +196,13 @@ export class StartupService {
       ) return;
       if (filter.dashboard === 'assigned' && !isAssignedRow(s)) return;
       if (filter.dashboard === 'unassigned' && isAssignedRow(s)) return;
+      const incubationDate = String(s.incubation_start_date || '').slice(0, 10);
+      if (filter.year && filter.year !== 'ALL' && !incubationDate.startsWith(filter.year)) return;
+      if (filter.quarter && filter.quarter !== 'ALL') {
+        const q = Number(String(filter.quarter).replace(/\D/g, ''));
+        const month = Number(incubationDate.slice(5, 7));
+        if (!month || Math.floor((month - 1) / 3) + 1 !== q) return;
+      }
       if (searchTerm) {
         const haystack = [s.startup_name, s.founder_name, s.founder_email]
           .filter(Boolean)
@@ -230,6 +280,8 @@ export class StartupService {
       query = query.order(sortField, { ascending: isAsc });
     } catch { }
 
+    query = applyIncubationDateFilter(query, filter);
+
     // Pagination
     const offset = filter.offset ? Number(filter.offset) : 0;
     const limit = filter.limit ? Number(filter.limit) : 100;
@@ -256,6 +308,7 @@ export class StartupService {
         const term = filter.search.trim().replace(/['"]/g, '');
         retryQuery = retryQuery.or(`startup_name.ilike."%${term}%",founder_name.ilike."%${term}%",founder_email.ilike."%${term}%"`);
       }
+      retryQuery = applyIncubationDateFilter(retryQuery, filter);
       const retryRes = await retryQuery.range(offset, offset + limit - 1);
       data = retryRes.data;
       count = retryRes.count;

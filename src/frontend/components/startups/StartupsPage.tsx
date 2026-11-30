@@ -18,6 +18,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
+  CalendarDays,
+  CalendarRange,
   Loader2,
   Copy,
   Check,
@@ -324,6 +326,12 @@ export const StartupsPage: React.FC = () => {
   const [selectedDashboard, setSelectedDashboard] = useState<string>("all");
   const [dashboardsAssignedCount, setDashboardsAssignedCount] = useState<number>(() => startupsMemoryCache?.dashboardsAssignedCount || 0);
   const [selectedCohort, setSelectedCohort] = useState("ALL");
+  const [selectedQuarter, setSelectedQuarter] = useState("ALL");
+  const [selectedYear, setSelectedYear] = useState("ALL");
+  const [quarterMenuOpen, setQuarterMenuOpen] = useState(false);
+  const [yearMenuOpen, setYearMenuOpen] = useState(false);
+  const quarterMenuRef = React.useRef<HTMLDivElement>(null);
+  const yearMenuRef = React.useRef<HTMLDivElement>(null);
   const [sortBy, setSortBy] = useState("name-asc");
 
   // Track last fetched query parameters and timestamp to prevent unnecessary auto-reloading
@@ -377,6 +385,17 @@ export const StartupsPage: React.FC = () => {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [bulkMenuOpen]);
+
+  useEffect(() => {
+    if (!quarterMenuOpen && !yearMenuOpen) return;
+    function handleClickOutside(event: MouseEvent) {
+      const target = event.target as Node;
+      if (quarterMenuRef.current && !quarterMenuRef.current.contains(target)) setQuarterMenuOpen(false);
+      if (yearMenuRef.current && !yearMenuRef.current.contains(target)) setYearMenuOpen(false);
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [quarterMenuOpen, yearMenuOpen]);
 
   // Modals state
   const [selectedStartup, setSelectedStartup] = useState<StartupItem | null>(null);
@@ -577,7 +596,7 @@ export const StartupsPage: React.FC = () => {
             : sectionFilter
           : undefined;
 
-      const currentKey = `${orgId}_${page}_${limit}_${debouncedSearch}_${selectedIndustry}_${selectedStage}_${selectedDashboard}_${sectionFilter}`;
+      const currentKey = `${orgId}_${page}_${limit}_${debouncedSearch}_${selectedIndustry}_${selectedStage}_${selectedDashboard}_${sectionFilter}_${selectedQuarter}_${selectedYear}`;
 
       // Prevent unnecessary auto-reloading if data for this exact query was already fetched recently (within 5 mins)
       if (
@@ -603,6 +622,8 @@ export const StartupsPage: React.FC = () => {
             stage: selectedStage !== "ALL" ? selectedStage : undefined,
             status: statusParam,
             dashboard: selectedDashboard !== "all" ? selectedDashboard : undefined,
+            quarter: selectedQuarter !== "ALL" ? selectedQuarter : undefined,
+            year: selectedYear !== "ALL" ? selectedYear : undefined,
           },
         });
 
@@ -653,6 +674,7 @@ export const StartupsPage: React.FC = () => {
                 burn: '$0',
                 monthlyBurn: '$0',
                 cohort: item.cohort || 'Cohort 2026',
+                incubation_start_date: item.incubation_start_date || null,
                 healthScore: '85',
                 tagline: item.description || '',
                 pitch: item.description || '',
@@ -740,7 +762,7 @@ export const StartupsPage: React.FC = () => {
       }
     };
     loadStartups();
-  }, [organization?.id, userOrgId, userId, page, limit, debouncedSearch, selectedIndustry, selectedStage, selectedDashboard, sectionFilter, reloadTick]);
+  }, [organization?.id, userOrgId, userId, page, limit, debouncedSearch, selectedIndustry, selectedStage, selectedDashboard, sectionFilter, selectedQuarter, selectedYear, reloadTick]);
 
   // Filtered & Sorted startups
   const filteredStartups = useMemo(() => {
@@ -1448,6 +1470,102 @@ export const StartupsPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
+              <div className="relative" ref={quarterMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuarterMenuOpen((open) => !open);
+                    setYearMenuOpen(false);
+                  }}
+                  className={`flex items-center gap-1 rounded-lg px-1.5 py-1 transition-colors cursor-pointer ${
+                    selectedQuarter !== 'ALL' ? 'bg-indigo-50 hover:bg-indigo-100/70' : 'hover:bg-slate-50'
+                  }`}
+                  title="Filter by incubation registration quarter"
+                >
+                  <CalendarDays className={`w-3.5 h-3.5 ${selectedQuarter !== 'ALL' ? 'text-indigo-600' : 'text-slate-400'}`} />
+                  <span className={`text-xs ${selectedQuarter !== 'ALL' ? 'font-semibold text-indigo-700' : 'text-slate-600'}`}>
+                    {selectedQuarter === 'ALL' ? 'All quarters' : selectedQuarter}
+                  </span>
+                  <ChevronDown className={`w-3 h-3 transition-transform ${quarterMenuOpen ? 'rotate-180' : ''} text-slate-400`} />
+                </button>
+                {quarterMenuOpen && (
+                  <div className="absolute left-0 top-full mt-1.5 z-40 w-40 rounded-xl border border-slate-200 bg-white p-1 shadow-xl animate-in fade-in zoom-in-95 duration-100">
+                    {[
+                      { value: 'ALL', label: 'All quarters' },
+                      { value: 'Q1', label: 'Q1 (Jan-Mar)' },
+                      { value: 'Q2', label: 'Q2 (Apr-Jun)' },
+                      { value: 'Q3', label: 'Q3 (Jul-Sep)' },
+                      { value: 'Q4', label: 'Q4 (Oct-Dec)' },
+                    ].map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => {
+                          setSelectedQuarter(option.value);
+                          setQuarterMenuOpen(false);
+                          setPage(1);
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg text-left cursor-pointer transition-colors ${
+                          selectedQuarter === option.value
+                            ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                            : 'text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{option.label}</span>
+                        {selectedQuarter === option.value && <Check className="w-3.5 h-3.5 text-indigo-600" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <span className="h-5 w-px bg-slate-200" />
+              <div className="relative" ref={yearMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setYearMenuOpen((open) => !open);
+                    setQuarterMenuOpen(false);
+                  }}
+                  className={`flex items-center gap-1 rounded-lg px-1.5 py-1 transition-colors cursor-pointer ${
+                    selectedYear !== 'ALL' ? 'bg-indigo-50 hover:bg-indigo-100/70' : 'hover:bg-slate-50'
+                  }`}
+                  title="Filter by incubation registration year"
+                >
+                  <CalendarRange className={`w-3.5 h-3.5 ${selectedYear !== 'ALL' ? 'text-indigo-600' : 'text-slate-400'}`} />
+                  <span className={`text-xs ${selectedYear !== 'ALL' ? 'font-semibold text-indigo-700' : 'text-slate-600'}`}>
+                    {selectedYear === 'ALL' ? 'All years' : selectedYear}
+                  </span>
+                  <ChevronDown className={`w-3 h-3 transition-transform ${yearMenuOpen ? 'rotate-180' : ''} text-slate-400`} />
+                </button>
+                {yearMenuOpen && (
+                  <div className="absolute left-0 top-full mt-1.5 z-40 w-28 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl animate-in fade-in zoom-in-95 duration-100">
+                    {[
+                      'ALL',
+                      ...Array.from({ length: Math.max(1, new Date().getFullYear() - 2019) }, (_, i) => String(new Date().getFullYear() - i)),
+                    ].map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => {
+                          setSelectedYear(value);
+                          setYearMenuOpen(false);
+                          setPage(1);
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg text-left cursor-pointer transition-colors ${
+                          selectedYear === value
+                            ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                            : 'text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{value === 'ALL' ? 'All years' : value}</span>
+                        {selectedYear === value && <Check className="w-3.5 h-3.5 text-indigo-600" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
             <button
               onClick={() => {
                 setOnboardError(null);
@@ -1456,7 +1574,7 @@ export const StartupsPage: React.FC = () => {
                 setIsOptionsOpen(false);
                 setIsOnboardOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs hover:shadow-md transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add startup</span>

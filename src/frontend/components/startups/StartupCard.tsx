@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Users, DollarSign, Award, ChevronRight, UserCheck, TrendingUp, Handshake, Mail, CheckCircle, Check, LayoutDashboard } from "lucide-react";
+import { Users, DollarSign, Award, ChevronRight, UserCheck, TrendingUp, Handshake, Mail, CheckCircle, Check, LayoutDashboard, CalendarDays } from "lucide-react";
 import { StartupItem } from "./types";
 import StartupLogo from "@/frontend/components/ui/StartupLogo";
 import { apiClient } from "@/frontend/lib/apiClient";
@@ -29,6 +29,13 @@ export const StartupCard: React.FC<StartupCardProps> = ({
 }) => {
   const [isInviting, setIsInviting] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+
+  const registeredDate = startup.incubation_start_date
+    ? new Date(`${String(startup.incubation_start_date).slice(0, 10)}T00:00:00`)
+    : null;
+  const registeredLabel = registeredDate && !Number.isNaN(registeredDate.getTime())
+    ? registeredDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    : null;
 
   const showToast = (message: string, type: "success" | "error") => {
     setToast({ message, type });
@@ -213,6 +220,15 @@ export const StartupCard: React.FC<StartupCardProps> = ({
           <div>
             <span className="text-[10px] text-slate-500 block font-medium">Funding</span>
             <span className="text-emerald-700 font-semibold truncate block">{startup.fundingRaised || "$0"}</span>
+          </div>
+          <div className="col-span-2 flex items-center justify-between pt-1.5 border-t border-slate-100">
+            <span className="text-[10px] text-slate-500 font-medium inline-flex items-center gap-1">
+              <CalendarDays className="w-3 h-3 text-indigo-500" />
+              Incubation registered
+            </span>
+            <span className="text-slate-800 font-medium">
+              {registeredLabel || <span className="text-slate-400 font-normal">Not provided</span>}
+            </span>
           </div>
         </div>
 
