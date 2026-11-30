@@ -2115,132 +2115,82 @@ export const StartupsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Merged Filter & Status Tabs Row */}
-        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-          {/* Status Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-            <button
-              onClick={() => {
-                setSectionFilter('all');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                sectionFilter === 'all'
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span>All</span>
-              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                sectionFilter === 'all' ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-600'
-              }`}>
-                {statusCounts.all ?? filteredStartups.length}
-              </span>
-            </button>
+        {/* Two-Row Filter Bar Card */}
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs space-y-3">
+          {/* Row 1: Status Pills (left, horizontal scroll) + Grid/List Toggle (right) */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none flex-1 min-w-0">
+              {[
+                { key: 'all', label: 'All', count: statusCounts.all ?? filteredStartups.length },
+                { key: 'queue', label: 'Pending', count: statusCounts.queue ?? queueStartups.length, dot: 'bg-amber-500' },
+                { key: 'active', label: 'Active', count: statusCounts.active ?? activeStartups.length, dot: 'bg-emerald-500' },
+                { key: 'inactive', label: 'Inactive', count: statusCounts.inactive ?? inactiveStartups.length },
+                { key: 'exited', label: 'Exited', count: statusCounts.exited ?? exitedStartups.length },
+                { key: 'co-incubated', label: 'Co-incubated', count: coIncubatedStartups.length, dot: 'bg-purple-500' },
+              ].map((tab) => {
+                const isActive = sectionFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => {
+                      setSectionFilter(tab.key as any);
+                      setPage(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? 'bg-slate-900 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.dot && <span className={`w-1.5 h-1.5 rounded-full ${tab.dot}`} />}
+                    <span>{tab.label}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
+                        isActive ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-            <button
-              onClick={() => {
-                setSectionFilter('queue');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                sectionFilter === 'queue'
-                  ? 'bg-amber-600 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-              <span>Pending</span>
-              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                sectionFilter === 'queue' ? 'bg-amber-700 text-white' : 'bg-slate-100 text-slate-600'
-              }`}>
-                {statusCounts.queue ?? queueStartups.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => {
-                setSectionFilter('active');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                sectionFilter === 'active'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>Active</span>
-              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                sectionFilter === 'active' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600'
-              }`}>
-                {statusCounts.active ?? activeStartups.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => {
-                setSectionFilter('inactive');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                sectionFilter === 'inactive'
-                  ? 'bg-slate-700 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span>Inactive</span>
-              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                sectionFilter === 'inactive' ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-600'
-              }`}>
-                {statusCounts.inactive ?? inactiveStartups.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => {
-                setSectionFilter('exited');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                sectionFilter === 'exited'
-                  ? 'bg-slate-700 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span>Exited</span>
-              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                sectionFilter === 'exited' ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-600'
-              }`}>
-                {statusCounts.exited ?? exitedStartups.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => {
-                setSectionFilter('co-incubated');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                sectionFilter === 'co-incubated'
-                  ? 'bg-purple-700 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
-              <span>Co-incubated</span>
-              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                sectionFilter === 'co-incubated' ? 'bg-purple-800 text-white' : 'bg-slate-100 text-slate-600'
-              }`}>
-                {coIncubatedStartups.length}
-              </span>
-            </button>
+            <div className="border-l border-slate-200 pl-2.5 flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                className={`p-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                  viewMode === "grid"
+                    ? "bg-slate-900 text-white font-semibold"
+                    : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+                title="Grid view"
+              >
+                <Grid className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className={`p-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                  viewMode === "list"
+                    ? "bg-slate-900 text-white font-semibold"
+                    : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+                title="List view"
+              >
+                <List className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
-          {/* Filters, Search & View Controls */}
-          <div className="flex items-center gap-2 flex-1 justify-end min-w-[280px]">
-            <div className="relative max-w-xs flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <div className="border-t border-slate-100" />
+
+          {/* Row 2: Full-width Search (min 280px) + Dropdowns (40px height) + Clear filters */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[280px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 placeholder="Search startups..."
@@ -2249,93 +2199,101 @@ export const StartupsPage: React.FC = () => {
                   setSearchQuery(e.target.value);
                   setPage(1);
                 }}
-                className="w-full text-xs pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full h-10 text-xs pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
               />
             </div>
 
-            <select
-              value={selectedIndustry}
-              onChange={(e) => {
-                setSelectedIndustry(e.target.value);
-                setPage(1);
-              }}
-              className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            >
-              <option value="ALL">All industries</option>
-              <option value="HealthTech">HealthTech / AI</option>
-              <option value="FinTech">FinTech</option>
-              <option value="CleanTech">CleanTech</option>
-              <option value="AgriTech">AgriTech</option>
-              <option value="Cybersecurity">Cybersecurity</option>
-            </select>
-
-            <select
-              value={selectedStage}
-              onChange={(e) => {
-                setSelectedStage(e.target.value);
-                setPage(1);
-              }}
-              className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            >
-              <option value="ALL">All stages</option>
-              <option value="Idea">Idea</option>
-              <option value="MVP">MVP</option>
-              <option value="Revenue">Revenue</option>
-              <option value="Growth">Growth</option>
-            </select>
-
-            <select
-              value={selectedDashboard}
-              onChange={(e) => {
-                setSelectedDashboard(e.target.value);
-                setPage(1);
-              }}
-              className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            >
-              <option value="all">All dashboards ({totalCount})</option>
-              <option value="assigned">Assigned ({liveDashboardsAssignedCount})</option>
-              <option value="unassigned">Not assigned ({Math.max(0, totalCount - liveDashboardsAssignedCount)})</option>
-            </select>
-
-            <select
-              value={selectedMerch}
-              onChange={(e) => {
-                setSelectedMerch(e.target.value);
-                setPage(1);
-              }}
-              className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            >
-              <option value="all">Merch: All</option>
-              <option value="has_tshirt">Has T-shirt</option>
-              <option value="no_tshirt">No T-shirt</option>
-              <option value="has_waistcoat">Has Waistcoat</option>
-              <option value="no_waistcoat">No Waistcoat</option>
-            </select>
-
-            <div className="border-l border-slate-200 pl-2 flex items-center gap-1">
-              <button
-                onClick={() => setViewMode("grid")}
-                className={`p-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                  viewMode === "grid"
-                    ? "bg-slate-100 text-blue-600 font-semibold"
-                    : "text-slate-500 hover:bg-slate-100"
-                }`}
-                title="Grid view"
+            <div className="relative shrink-0">
+              <select
+                value={selectedIndustry}
+                onChange={(e) => {
+                  setSelectedIndustry(e.target.value);
+                  setPage(1);
+                }}
+                className="appearance-none h-10 text-xs pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-slate-600 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
               >
-                <Grid className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setViewMode("list")}
-                className={`p-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                  viewMode === "list"
-                    ? "bg-slate-100 text-blue-600 font-semibold"
-                    : "text-slate-500 hover:bg-slate-100"
-                }`}
-                title="List view"
-              >
-                <List className="w-4 h-4" />
-              </button>
+                <option value="ALL">All industries</option>
+                <option value="HealthTech">HealthTech / AI</option>
+                <option value="FinTech">FinTech</option>
+                <option value="CleanTech">CleanTech</option>
+                <option value="AgriTech">AgriTech</option>
+                <option value="Cybersecurity">Cybersecurity</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
+
+            <div className="relative shrink-0">
+              <select
+                value={selectedStage}
+                onChange={(e) => {
+                  setSelectedStage(e.target.value);
+                  setPage(1);
+                }}
+                className="appearance-none h-10 text-xs pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-slate-600 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
+              >
+                <option value="ALL">All stages</option>
+                <option value="Idea">Idea</option>
+                <option value="MVP">MVP</option>
+                <option value="Revenue">Revenue</option>
+                <option value="Growth">Growth</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            <div className="relative shrink-0">
+              <select
+                value={selectedDashboard}
+                onChange={(e) => {
+                  setSelectedDashboard(e.target.value);
+                  setPage(1);
+                }}
+                className="appearance-none h-10 text-xs pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-slate-600 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
+              >
+                <option value="all">All dashboards ({totalCount})</option>
+                <option value="assigned">Assigned ({liveDashboardsAssignedCount})</option>
+                <option value="unassigned">Not assigned ({Math.max(0, totalCount - liveDashboardsAssignedCount)})</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            <div className="relative shrink-0">
+              <select
+                value={selectedMerch}
+                onChange={(e) => {
+                  setSelectedMerch(e.target.value);
+                  setPage(1);
+                }}
+                className="appearance-none h-10 text-xs pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-slate-600 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
+              >
+                <option value="all">Merch: All</option>
+                <option value="has_tshirt">Has T-shirt</option>
+                <option value="no_tshirt">No T-shirt</option>
+                <option value="has_waistcoat">Has Waistcoat</option>
+                <option value="no_waistcoat">No Waistcoat</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            {(searchQuery !== "" ||
+              selectedIndustry !== "ALL" ||
+              selectedStage !== "ALL" ||
+              selectedDashboard !== "all" ||
+              selectedMerch !== "all") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setSelectedIndustry("ALL");
+                  setSelectedStage("ALL");
+                  setSelectedDashboard("all");
+                  setSelectedMerch("all");
+                  setPage(1);
+                }}
+                className="h-10 px-2.5 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         </div>
 
