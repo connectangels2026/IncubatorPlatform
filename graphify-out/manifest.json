@@ -2616,9 +2616,15 @@
     "semantic_hash": ""
   },
   "src/app/incubator/legal/page.tsx": {
-    "mtime": 1796020509.2523482,
-    "seen": 1796020520.3346908,
-    "ast_hash": "31bf85148467db7de5355b837c097af2",
+    "mtime": 1796020805.8927703,
+    "seen": 1796020821.6675794,
+    "ast_hash": "0497889e23dac27907829cef3f079ffb",
+    "semantic_hash": ""
+  },
+  "src/app/incubator/legal/policyTemplates.ts": {
+    "mtime": 1796020599.9547071,
+    "seen": 1796020821.6675794,
+    "ast_hash": "58f84d959cf126e2e5758f14131cd189",
     "semantic_hash": ""
   }
 }

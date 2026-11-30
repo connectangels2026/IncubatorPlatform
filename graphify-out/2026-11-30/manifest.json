@@ -2220,9 +2220,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/profile/StartupProfilePreview.tsx": {
-    "mtime": 1796019742.1779392,
-    "seen": 1796019852.3313975,
-    "ast_hash": "ec2946e6f603851b0d6f8ea82292c545",
+    "mtime": 1796020509.4294555,
+    "seen": 1796020520.4473357,
+    "ast_hash": "1853e9dd0295aefa435a0c58141caf56",
     "semantic_hash": ""
   },
   "src/app/incubator/applications/page.tsx": {
@@ -2610,15 +2610,15 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/incubator/legal/route.ts": {
-    "mtime": 1796019968.2728643,
-    "seen": 1796020069.51718,
-    "ast_hash": "107219571e54e6e3ff7ba38b11083df9",
+    "mtime": 1796020508.8906293,
+    "seen": 1796020520.2422545,
+    "ast_hash": "11460f2d76d7ba461869dd2db8e21bbc",
     "semantic_hash": ""
   },
   "src/app/incubator/legal/page.tsx": {
-    "mtime": 1796020313.926572,
-    "seen": 1796020352.5271068,
-    "ast_hash": "709e6734ed7538af48d0152bbe393152",
+    "mtime": 1796020509.2523482,
+    "seen": 1796020520.3346908,
+    "ast_hash": "31bf85148467db7de5355b837c097af2",
     "semantic_hash": ""
   }
 }

@@ -23,7 +23,17 @@ import {
   Building2,
   Globe,
   Image as ImageIcon,
+  Lock,
+  DollarSign,
+  TrendingUp,
+  UserCheck,
+  Heart,
+  GraduationCap,
+  Users,
+  Check,
+  Edit3,
 } from 'lucide-react';
+import { POLICY_TEMPLATES, fillPolicyPlaceholders, PolicyTemplate } from './policyTemplates';
 
 type LegalTab = 'mou' | 'policy' | 'copyright' | 'trademark';
 
@@ -99,6 +109,38 @@ function parseTrademarkMeta(partyName?: string | null): { tmClass: string; logoU
   }
 }
 
+function parsePolicyMeta(partyName?: string | null): { category: string; content: string } {
+  if (!partyName) return { category: 'Policy', content: '' };
+  try {
+    const parsed = JSON.parse(partyName);
+    if (typeof parsed === 'object' && parsed !== null) {
+      return {
+        category: parsed.category || 'Policy',
+        content: parsed.content || '',
+      };
+    }
+  } catch {
+    // Plain text fallback
+  }
+  return { category: partyName, content: '' };
+}
+
+function getTemplateIcon(iconName: PolicyTemplate['iconName']) {
+  switch (iconName) {
+    case 'shield': return ShieldCheck;
+    case 'file': return FileText;
+    case 'users': return Users;
+    case 'lock': return Lock;
+    case 'award': return Award;
+    case 'dollar': return DollarSign;
+    case 'trending': return TrendingUp;
+    case 'userCheck': return UserCheck;
+    case 'heart': return Heart;
+    case 'graduation': return GraduationCap;
+    default: return FileText;
+  }
+}
+
 function LegalPageContent() {
   const { organization, user } = useAuth();
   const [activeTab, setActiveTab] = useState<LegalTab>('mou');
@@ -126,11 +168,10 @@ function LegalPageContent() {
   const [pdfFile, setPdfFile] = useState<File | null>(null);
 
   // Policy fields
-  const [policyType, setPolicyType] = useState<string>(POLICY_TYPES[0]);
+  const [editingPolicyId, setEditingPolicyId] = useState<string | null>(null);
+  const [policyCategory, setPolicyCategory] = useState<string>('Custom');
   const [policyVersion, setPolicyVersion] = useState('v1.0');
-  const [policyMode, setPolicyMode] = useState<'editor' | 'pdf'>('editor');
   const [policyContent, setPolicyContent] = useState('');
-  const [showOnPublic, setShowOnPublic] = useState(true);
 
   // Copyright / Trademark fields
   const [workType, setWorkType] = useState<string>(WORK_TYPES[0]);
@@ -217,11 +258,10 @@ function LegalPageContent() {
     setStartupId('');
     setRegNumber('');
     setPdfFile(null);
-    setPolicyType(POLICY_TYPES[0]);
+    setEditingPolicyId(null);
+    setPolicyCategory('Custom');
     setPolicyVersion('v1.0');
-    setPolicyMode('editor');
     setPolicyContent('');
-    setShowOnPublic(true);
     setWorkType(WORK_TYPES[0]);
     setTmClass('');
     setLogoFile(null);
@@ -244,15 +284,169 @@ function LegalPageContent() {
     return res.data?.file_path || res.data?.file_url || null;
   };
 
+  const openPolicyFromTemplate = (tpl?: PolicyTemplate) => {
+    resetForm('policy');
+    const incubatorName =
+      organization?.name ||
+      (typeof window !== 'undefined' ? localStorage.getItem('org_name') : null) ||
+      'Our Incubator';
+    const email = user?.email || 'legal@arba360.com';
+    const date = new Date().toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
+
+    if (tpl) {
+      setTitle(tpl.title);
+      setPolicyCategory(tpl.category);
+      setPolicyVersion('v1.0');
+      setPolicyContent(fillPolicyPlaceholders(tpl.body, { incubatorName, email, date }));
+    } else {
+      setTitle('');
+      setPolicyCategory('Custom');
+      setPolicyVersion('v1.0');
+      setPolicyContent('');
+    }
+    setIsAddOpen(true);
+  };
+
+  const openEditPolicy = (doc: LegalDocument) => {
+    resetForm('policy');
+    const meta = parsePolicyMeta(doc.party_name);
+    setEditingPolicyId(doc.id);
+    setTitle(doc.title);
+    setPolicyCategory(meta.category);
+    setPolicyVersion(doc.reg_number || 'v1.0');
+    setPolicyContent(meta.content);
+    setIsAddOpen(true);
+  };
+
+  const handleSavePolicy = async (targetStatus: 'Draft' | 'Published') => {
+    const orgId = getOrgId();
+    if (!orgId) {
+      setFormError('Organization ID not found');
+      return;
+    }
+    if (!title.trim()) {
+      setFormError('Policy title is required');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setFormError(null);
+    try {
+      const partyPayload = JSON.stringify({
+        category: policyCategory || 'Custom',
+        content: policyContent,
+      });
+
+      if (editingPolicyId) {
+        await apiClient.patch(
+          '/incubator/legal',
+          {
+            id: editingPolicyId,
+            title: title.trim(),
+            party_name: partyPayload,
+            reg_number: policyVersion.trim() || 'v1.0',
+            status: targetStatus,
+          },
+          { headers: { 'x-org-id': orgId } }
+        );
+      } else {
+        const fd = new FormData();
+        fd.append('type', 'policy');
+        fd.append('title', title.trim());
+        fd.append('party_name', partyPayload);
+        fd.append('reg_number', policyVersion.trim() || 'v1.0');
+        fd.append('status', targetStatus);
+        fd.append('start_date', new Date().toISOString().split('T')[0]);
+        await apiClient.post('/incubator/legal', fd, {
+          headers: {
+            'x-org-id': orgId,
+            'Content-Type': 'multipart/form-data',
+          },
+        });
+      }
+
+      resetForm('policy');
+      setIsAddOpen(false);
+      fetchDocs();
+    } catch (err: any) {
+      setFormError(err?.response?.data?.error || err?.message || 'Failed to save policy');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDownloadPolicyPdf = async (doc: LegalDocument) => {
+    if (doc.file_url && !doc.file_url.endsWith('.txt')) {
+      window.open(doc.file_url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    try {
+      const { jsPDF } = await import('jspdf');
+      const meta = parsePolicyMeta(doc.party_name);
+      const pdf = new jsPDF({ unit: 'pt', format: 'a4' });
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const margin = 48;
+      let y = 52;
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(18);
+      pdf.setTextColor(15, 23, 42);
+      pdf.text(doc.title, margin, y);
+      y += 20;
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(9.5);
+      pdf.setTextColor(100, 116, 139);
+      const incubatorName = organization?.name || 'Incubator';
+      pdf.text(
+        `${incubatorName}  •  ${doc.reg_number || 'v1.0'}  •  ${doc.status}  •  Updated ${formatDate(doc.start_date || doc.created_at)}`,
+        margin,
+        y
+      );
+      y += 14;
+
+      pdf.setDrawColor(226, 232, 240);
+      pdf.line(margin, y, pageWidth - margin, y);
+      y += 22;
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(10.5);
+      pdf.setTextColor(30, 41, 59);
+      const text = meta.content || 'No content provided.';
+      const lines = pdf.splitTextToSize(text, pageWidth - margin * 2);
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      lines.forEach((line: string) => {
+        if (y > pageHeight - 50) {
+          pdf.addPage();
+          y = 52;
+        }
+        pdf.text(line, margin, y);
+        y += 15;
+      });
+
+      pdf.save(`${doc.title.replace(/[^a-zA-Z0-9_-]+/g, '_')}_${doc.reg_number || 'v1.0'}.pdf`);
+    } catch (err) {
+      console.error('Failed to export policy PDF:', err);
+    }
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (activeTab === 'policy') {
+      await handleSavePolicy('Draft');
+      return;
+    }
     const orgId = getOrgId();
     if (!orgId) {
       setFormError('Organization ID not found');
       return;
     }
 
-    const effectiveTitle = activeTab === 'policy' ? (title.trim() || policyType) : title.trim();
+    const effectiveTitle = title.trim();
     if (!effectiveTitle) {
       setFormError('Title is required');
       return;
@@ -271,20 +465,6 @@ function LegalPageContent() {
         if (startDate) fd.append('start_date', startDate);
         if (expiryDate) fd.append('expiry_date', expiryDate);
         if (pdfFile) fd.append('file', pdfFile);
-      } else if (activeTab === 'policy') {
-        fd.append('party_name', policyType);
-        fd.append('reg_number', policyVersion.trim() || 'v1.0');
-        fd.append('status', showOnPublic ? 'Published' : 'Draft');
-        fd.append('start_date', new Date().toISOString().split('T')[0]);
-        if (policyMode === 'pdf' && pdfFile) {
-          fd.append('file', pdfFile);
-        } else if (policyMode === 'editor' && policyContent.trim()) {
-          const textBlob = new Blob([policyContent.trim()], { type: 'text/plain' });
-          const textFile = new File([textBlob], `${effectiveTitle.replace(/\s+/g, '_')}.txt`, {
-            type: 'text/plain',
-          });
-          fd.append('file', textFile);
-        }
       } else if (activeTab === 'copyright') {
         fd.append('party_name', workType);
         if (startupId) fd.append('startup_id', startupId);
@@ -362,7 +542,7 @@ function LegalPageContent() {
     activeTab === 'mou'
       ? 'Add MOU'
       : activeTab === 'policy'
-        ? 'Add Policy'
+        ? 'Custom policy'
         : activeTab === 'copyright'
           ? 'Add Copyright'
           : 'Add Trademark';
@@ -382,8 +562,12 @@ function LegalPageContent() {
           <button
             type="button"
             onClick={() => {
-              resetForm(activeTab);
-              setIsAddOpen(true);
+              if (activeTab === 'policy') {
+                openPolicyFromTemplate();
+              } else {
+                resetForm(activeTab);
+                setIsAddOpen(true);
+              }
             }}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs hover:shadow-md transition-all cursor-pointer"
           >
@@ -447,7 +631,156 @@ function LegalPageContent() {
         </div>
 
         {/* Content List / Cards / Empty State */}
-        {loading ? (
+        {activeTab === 'policy' ? (
+          <div className="space-y-8">
+            {/* Template Library */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Template library</h2>
+                  <p className="text-xs text-slate-500">
+                    Start from a pre-written incubator policy template with your details auto-filled.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {POLICY_TEMPLATES.map((tpl) => {
+                  const Icon = getTemplateIcon(tpl.iconName);
+                  const isAdded = docs.some(
+                    (d) => d.title.trim().toLowerCase() === tpl.title.trim().toLowerCase()
+                  );
+                  return (
+                    <div
+                      key={tpl.id}
+                      className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-4 flex flex-col justify-between gap-4 hover:shadow-md hover:-translate-y-0.5 hover:border-slate-300 transition-all duration-200"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="w-9 h-9 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                            {tpl.category}
+                          </span>
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-semibold text-slate-900">{tpl.title}</h3>
+                          <p className="text-xs text-slate-500 mt-1 line-clamp-1">{tpl.description}</p>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
+                        {isAdded ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Added</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openPolicyFromTemplate(tpl)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer"
+                          >
+                            <span>Use template</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Your Policies List */}
+            <div className="space-y-3">
+              <h2 className="text-sm font-semibold text-slate-900">Your policies</h2>
+              {loading ? (
+                <div className="bg-white rounded-xl border border-slate-200/90 p-10 flex items-center justify-center gap-2 text-xs text-slate-500">
+                  <Loader2 className="w-4 h-4 animate-spin text-slate-600" />
+                  <span>Loading policies...</span>
+                </div>
+              ) : docs.length === 0 ? (
+                <div className="bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center">
+                  <p className="text-xs text-slate-500">
+                    No policies saved yet. Pick a template above or click Custom policy to create one.
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200/80 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                          <th className="py-3 px-4">Title</th>
+                          <th className="py-3 px-4">Version</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4">Last Updated</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-xs">
+                        {docs.map((doc) => (
+                          <tr key={doc.id} className="hover:bg-slate-50/70 transition-colors">
+                            <td className="py-3.5 px-4 font-semibold text-slate-900">{doc.title}</td>
+                            <td className="py-3.5 px-4 text-slate-600 font-mono text-[11px]">
+                              {doc.reg_number || 'v1.0'}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${getStatusBadge(
+                                  doc.status
+                                )}`}
+                              >
+                                {doc.status || 'Draft'}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-slate-600">
+                              {formatDate(doc.start_date || doc.created_at)}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditPolicy(doc)}
+                                  title="Edit"
+                                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+                                >
+                                  <Edit3 className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadPolicyPdf(doc)}
+                                  title="Download PDF"
+                                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+                                >
+                                  <Download className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDelete(doc.id)}
+                                  disabled={deletingId === doc.id}
+                                  title="Delete"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  {deletingId === doc.id ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="w-4 h-4" />
+                                  )}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : loading ? (
           <div className="bg-white rounded-xl border border-slate-200/90 p-12 flex items-center justify-center gap-2 text-xs text-slate-500">
             <Loader2 className="w-4 h-4 animate-spin text-slate-600" />
             <span>Loading records...</span>
@@ -468,99 +801,6 @@ function LegalPageContent() {
                 ? 'Try adjusting your search or status filter.'
                 : `Get started by adding your first ${activeTab === 'mou' ? 'MOU' : activeTab}.`}
             </p>
-          </div>
-        ) : activeTab === 'policy' ? (
-          /* Policies Cards Grid */
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {docs.map((doc) => {
-              const isPublic = doc.status === 'Published';
-              return (
-                <div
-                  key={doc.id}
-                  className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-5 flex flex-col justify-between gap-4 hover:border-slate-300 transition-colors"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-600 flex items-center justify-center shrink-0">
-                        <ShieldCheck className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-semibold text-slate-900">{doc.title}</h3>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          {doc.party_name || 'Policy'} • {doc.reg_number || 'v1.0'}
-                        </p>
-                        <p className="text-[11px] text-slate-400 mt-1">
-                          Last updated: {formatDate(doc.start_date || doc.created_at)}
-                        </p>
-                      </div>
-                    </div>
-                    <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${getStatusBadge(
-                        doc.status
-                      )}`}
-                    >
-                      {doc.status}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-                    <button
-                      type="button"
-                      disabled={togglingId === doc.id}
-                      onClick={() => handleTogglePolicyPublic(doc)}
-                      className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer"
-                    >
-                      <span
-                        className={`w-8 h-4.5 rounded-full transition-colors p-0.5 flex items-center ${
-                          isPublic ? 'bg-slate-900 justify-end' : 'bg-slate-200 justify-start'
-                        }`}
-                      >
-                        <span className="w-3.5 h-3.5 rounded-full bg-white shadow-xs" />
-                      </span>
-                      <Globe className={`w-3.5 h-3.5 ${isPublic ? 'text-slate-900' : 'text-slate-400'}`} />
-                      <span>Show on public website</span>
-                    </button>
-
-                    <div className="flex items-center gap-1">
-                      {doc.file_url && (
-                        <>
-                          <a
-                            href={doc.file_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="View"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </a>
-                          <a
-                            href={doc.file_url}
-                            download
-                            title="Download"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-                          >
-                            <Download className="w-4 h-4" />
-                          </a>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(doc.id)}
-                        disabled={deletingId === doc.id}
-                        title="Delete"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        {deletingId === doc.id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="w-4 h-4" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
           </div>
         ) : (
           /* MOUs / Copyright / Trademark Unified Table */
@@ -760,8 +1000,8 @@ function LegalPageContent() {
         <Modal
           isOpen={isAddOpen}
           onClose={() => !isSubmitting && setIsAddOpen(false)}
-          title={addButtonLabel}
-          maxWidth="md"
+          title={activeTab === 'policy' ? (editingPolicyId ? 'Edit Policy' : 'Policy Editor') : addButtonLabel}
+          maxWidth={activeTab === 'policy' ? 'lg' : 'md'}
         >
           <form onSubmit={handleCreate} className="space-y-4">
             {formError && (
@@ -848,20 +1088,19 @@ function LegalPageContent() {
 
             {activeTab === 'policy' && (
               <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Policy Type</label>
-                    <select
-                      value={policyType}
-                      onChange={(e) => setPolicyType(e.target.value)}
-                      className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white text-slate-900"
-                    >
-                      {POLICY_TYPES.map((pt) => (
-                        <option key={pt} value={pt}>
-                          {pt}
-                        </option>
-                      ))}
-                    </select>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="col-span-2">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Policy Title <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="e.g. Privacy Policy"
+                      className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">Version</label>
@@ -870,76 +1109,20 @@ function LegalPageContent() {
                       value={policyVersion}
                       onChange={(e) => setPolicyVersion(e.target.value)}
                       placeholder="e.g. v1.0"
-                      className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 text-slate-900"
+                      className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Title (optional, defaults to policy type)
-                  </label>
-                  <input
-                    type="text"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder={policyType}
-                    className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 text-slate-900"
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Policy Text</label>
+                  <textarea
+                    rows={12}
+                    value={policyContent}
+                    onChange={(e) => setPolicyContent(e.target.value)}
+                    placeholder="Write policy terms here..."
+                    className="w-full text-xs leading-relaxed border border-slate-300 rounded-xl px-3 py-2.5 text-slate-900 font-sans focus:outline-none focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-medium text-slate-700">Policy Content</label>
-                    <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-[11px]">
-                      <button
-                        type="button"
-                        onClick={() => setPolicyMode('editor')}
-                        className={`px-2 py-0.5 rounded-md cursor-pointer ${
-                          policyMode === 'editor' ? 'bg-white text-blue-600 font-semibold shadow-2xs' : 'text-slate-500'
-                        }`}
-                      >
-                        Text Editor
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPolicyMode('pdf')}
-                        className={`px-2 py-0.5 rounded-md cursor-pointer ${
-                          policyMode === 'pdf' ? 'bg-white text-blue-600 font-semibold shadow-2xs' : 'text-slate-500'
-                        }`}
-                      >
-                        PDF Upload
-                      </button>
-                    </div>
-                  </div>
-                  {policyMode === 'editor' ? (
-                    <textarea
-                      rows={4}
-                      value={policyContent}
-                      onChange={(e) => setPolicyContent(e.target.value)}
-                      placeholder="Write policy terms here..."
-                      className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 text-slate-900"
-                    />
-                  ) : (
-                    <label className="flex items-center justify-center gap-2 w-full border border-dashed border-slate-300 hover:border-blue-400 rounded-xl px-3 py-4 text-xs text-slate-500 cursor-pointer bg-slate-50/50">
-                      <Upload className="w-4 h-4 text-blue-600" />
-                      <span>{pdfFile ? pdfFile.name : 'Click to upload PDF file'}</span>
-                      <input
-                        type="file"
-                        accept="application/pdf,.pdf"
-                        className="hidden"
-                        onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
-                      />
-                    </label>
-                  )}
-                </div>
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showOnPublic}
-                    onChange={(e) => setShowOnPublic(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600"
-                  />
-                  <span>Show on public website</span>
-                </label>
               </>
             )}
 
@@ -1150,18 +1333,40 @@ function LegalPageContent() {
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setIsAddOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 border border-slate-200 hover:bg-slate-50 transition cursor-pointer"
+                className="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 border border-slate-200 hover:bg-slate-50 transition cursor-pointer"
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition cursor-pointer disabled:opacity-60"
-              >
-                {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{isSubmitting ? 'Saving...' : 'Save'}</span>
-              </button>
+              {activeTab === 'policy' ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => handleSavePolicy('Draft')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer disabled:opacity-60"
+                  >
+                    <span>Save Draft</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => handleSavePolicy('Published')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition cursor-pointer disabled:opacity-60"
+                  >
+                    {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{isSubmitting ? 'Publishing...' : 'Publish'}</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition cursor-pointer disabled:opacity-60"
+                >
+                  {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isSubmitting ? 'Saving...' : 'Save'}</span>
+                </button>
+              )}
             </div>
           </form>
         </Modal>
