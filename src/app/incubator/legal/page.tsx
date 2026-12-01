@@ -50,6 +50,7 @@ interface LegalDocument {
   expiry_date?: string | null;
   reg_number?: string | null;
   created_at: string;
+  acceptance_count?: number;
 }
 
 interface StartupOption {
@@ -715,6 +716,7 @@ function LegalPageContent() {
                           <th className="py-3 px-4">Title</th>
                           <th className="py-3 px-4">Version</th>
                           <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4">Accepted</th>
                           <th className="py-3 px-4">Last Updated</th>
                           <th className="py-3 px-4 text-right">Actions</th>
                         </tr>
@@ -734,6 +736,9 @@ function LegalPageContent() {
                               >
                                 {doc.status || 'Draft'}
                               </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-slate-600 font-medium">
+                              {doc.acceptance_count || 0} accepted
                             </td>
                             <td className="py-3.5 px-4 text-slate-600">
                               {formatDate(doc.start_date || doc.created_at)}

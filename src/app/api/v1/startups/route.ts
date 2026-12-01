@@ -31,6 +31,8 @@ export async function GET(req: NextRequest) {
       offset,
       dashboard: url.searchParams.get('dashboard') || undefined,
       merch: url.searchParams.get('merch') || undefined,
+      entity_type: url.searchParams.get('entity_type') || undefined,
+      compliance: url.searchParams.get('compliance') || undefined,
       quarter: url.searchParams.get('quarter') || undefined,
       year: url.searchParams.get('year') || undefined,
     };

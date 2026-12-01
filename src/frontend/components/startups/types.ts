@@ -147,6 +147,9 @@ export interface StartupItem {
   revenue_model?: string;
   registration_type?: string;
   registration_number?: string;
+  legally_registered?: boolean;
+  registration_certificate_url?: string;
+  one_pager_updated_at?: string;
   pan_number?: string;
   gst_number?: string;
   cin_number?: string;

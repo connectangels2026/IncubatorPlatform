@@ -1,4 +1,4 @@
-export type DashboardTab = 'overview' | 'pitch' | 'tech' | 'activity' | 'surveys';
+export type DashboardTab = 'overview' | 'pitch' | 'tech' | 'activity' | 'surveys' | 'policies';
 
 export interface StartupProfile {
   id: string;

@@ -270,11 +270,19 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 3. Pitch deck or Business plan (PDF/PPT/PPTX up to 10MB)
-    const allowedDocExts = ['pdf', 'ppt', 'pptx'];
+    // 3. Pitch deck, Business plan, or Registration certificate
+    const allowedDocExts =
+      docType === 'registration_certificate'
+        ? ['pdf', 'png', 'jpg', 'jpeg']
+        : ['pdf', 'ppt', 'pptx'];
     if (!allowedDocExts.includes(fileExt)) {
       return NextResponse.json(
-        { error: 'Invalid file format. Only PDF, PPT, and PPTX documents are supported.' },
+        {
+          error:
+            docType === 'registration_certificate'
+              ? 'Invalid file format. Only PDF, PNG, and JPG files are supported.'
+              : 'Invalid file format. Only PDF, PPT, and PPTX documents are supported.',
+        },
         { status: 400 }
       );
     }

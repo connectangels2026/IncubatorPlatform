@@ -13,6 +13,8 @@ export interface GetStartupsFilter {
   offset?: number;
   dashboard?: string;
   merch?: string;
+  entity_type?: string;
+  compliance?: string;
   quarter?: string;
   year?: string;
 }
@@ -270,6 +272,22 @@ export class StartupService {
     else if (filter.merch === 'no_tshirt') query = query.or('has_tshirt.is.null,has_tshirt.eq.false');
     else if (filter.merch === 'has_waistcoat') query = query.eq('has_waistcoat', true);
     else if (filter.merch === 'no_waistcoat') query = query.or('has_waistcoat.is.null,has_waistcoat.eq.false');
+    if (filter.entity_type && filter.entity_type !== 'all') {
+      if (filter.entity_type === 'Pvt Ltd') {
+        query = query.or('registration_type.ilike.%Pvt Ltd%,registration_type.ilike.%Private Limited%');
+      } else if (filter.entity_type === 'LLP') {
+        query = query.or('registration_type.ilike.%LLP%,registration_type.ilike.%Limited Liability Partnership%');
+      } else if (filter.entity_type === 'Proprietorship') {
+        query = query.ilike('registration_type', '%Proprietorship%');
+      } else {
+        query = query.ilike('registration_type', `%${filter.entity_type}%`);
+      }
+    }
+    if (filter.compliance === 'pending') {
+      query = query
+        .gte('funding_raised', 3_000_000)
+        .or('business_plan_url.is.null,business_plan_url.eq.,legally_registered.is.null,legally_registered.eq.false,registration_certificate_url.is.null,registration_certificate_url.eq.,registration_type.is.null,registration_type.eq.');
+    }
 
     // Search
     if (filter.search && filter.search.trim()) {

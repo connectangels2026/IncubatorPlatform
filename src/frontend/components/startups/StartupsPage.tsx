@@ -325,6 +325,8 @@ export const StartupsPage: React.FC = () => {
   const [selectedStage, setSelectedStage] = useState("ALL");
   const [selectedDashboard, setSelectedDashboard] = useState<string>("all");
   const [selectedMerch, setSelectedMerch] = useState<string>("all");
+  const [selectedEntityType, setSelectedEntityType] = useState<string>("all");
+  const [selectedCompliance, setSelectedCompliance] = useState<string>("all");
   const [dashboardsAssignedCount, setDashboardsAssignedCount] = useState<number>(() => startupsMemoryCache?.dashboardsAssignedCount || 0);
   const [selectedCohort, setSelectedCohort] = useState("ALL");
   const [selectedQuarter, setSelectedQuarter] = useState("ALL");
@@ -636,6 +638,8 @@ export const StartupsPage: React.FC = () => {
             status: statusParam,
             dashboard: selectedDashboard !== "all" ? selectedDashboard : undefined,
             merch: selectedMerch !== "all" ? selectedMerch : undefined,
+            entity_type: selectedEntityType !== "all" ? selectedEntityType : undefined,
+            compliance: selectedCompliance !== "all" ? selectedCompliance : undefined,
             quarter: selectedQuarter !== "ALL" ? selectedQuarter : undefined,
             year: selectedYear !== "ALL" ? selectedYear : undefined,
           },
@@ -701,6 +705,11 @@ export const StartupsPage: React.FC = () => {
                 allocatedInvestors: item.allocatedInvestors || [],
                 coIncubators: item.coIncubators || [],
                 is_registered: Boolean(item.is_registered),
+                legally_registered: Boolean(item.legally_registered),
+                registration_type: item.registration_type || '',
+                registration_certificate_url: item.registration_certificate_url || '',
+                business_plan_url: item.business_plan_url || '',
+                funding_raised: Number(item.funding_raised || 0),
                 entity_type: item.entity_type || null,
                 reg_doc_url: item.reg_doc_url || null,
                 has_tshirt: Boolean(item.has_tshirt),
@@ -781,7 +790,7 @@ export const StartupsPage: React.FC = () => {
       }
     };
     loadStartups();
-  }, [organization?.id, userOrgId, userId, page, limit, debouncedSearch, selectedIndustry, selectedStage, selectedDashboard, selectedMerch, sectionFilter, selectedQuarter, selectedYear, reloadTick]);
+  }, [organization?.id, userOrgId, userId, page, limit, debouncedSearch, selectedIndustry, selectedStage, selectedDashboard, selectedMerch, selectedEntityType, selectedCompliance, sectionFilter, selectedQuarter, selectedYear, reloadTick]);
 
   useEffect(() => {
     const orgId = organization?.id || userOrgId;
@@ -2320,11 +2329,45 @@ export const StartupsPage: React.FC = () => {
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
 
+            <div className="relative shrink-0">
+              <select
+                value={selectedEntityType}
+                onChange={(e) => {
+                  setSelectedEntityType(e.target.value);
+                  setPage(1);
+                }}
+                className="appearance-none h-10 text-xs pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-slate-600 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
+              >
+                <option value="all">Entity type: All</option>
+                <option value="Proprietorship">Proprietorship</option>
+                <option value="LLP">LLP</option>
+                <option value="Pvt Ltd">Pvt Ltd</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            <div className="relative shrink-0">
+              <select
+                value={selectedCompliance}
+                onChange={(e) => {
+                  setSelectedCompliance(e.target.value);
+                  setPage(1);
+                }}
+                className="appearance-none h-10 text-xs pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-slate-600 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
+              >
+                <option value="all">Compliance: All</option>
+                <option value="pending">Compliance pending</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
             {(searchQuery !== "" ||
               selectedIndustry !== "ALL" ||
               selectedStage !== "ALL" ||
               selectedDashboard !== "all" ||
-              selectedMerch !== "all") && (
+              selectedMerch !== "all" ||
+              selectedEntityType !== "all" ||
+              selectedCompliance !== "all") && (
               <button
                 type="button"
                 onClick={() => {
@@ -2333,6 +2376,8 @@ export const StartupsPage: React.FC = () => {
                   setSelectedStage("ALL");
                   setSelectedDashboard("all");
                   setSelectedMerch("all");
+                  setSelectedEntityType("all");
+                  setSelectedCompliance("all");
                   setPage(1);
                 }}
                 className="h-10 px-2.5 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer shrink-0 whitespace-nowrap"

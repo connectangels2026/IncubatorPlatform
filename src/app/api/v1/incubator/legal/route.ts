@@ -30,6 +30,47 @@ async function resolveSessionIncubatorId(user: any): Promise<string | null> {
   return null;
 }
 
+async function notifyPolicyPublished(incubatorId: string, policyDoc: { id: string; title: string }) {
+  try {
+    const [{ data: startups }, { data: mentors }] = await Promise.all([
+      supabaseAdmin
+        .from('startups')
+        .select('founder_id')
+        .eq('organization_id', incubatorId)
+        .is('deleted_at', null),
+      supabaseAdmin
+        .from('mentors')
+        .select('user_id')
+        .eq('organization_id', incubatorId)
+        .is('deleted_at', null),
+    ]);
+
+    const recipientIds = new Set<string>();
+    (startups || []).forEach((s: any) => {
+      if (s?.founder_id) recipientIds.add(s.founder_id);
+    });
+    (mentors || []).forEach((m: any) => {
+      if (m?.user_id) recipientIds.add(m.user_id);
+    });
+
+    if (recipientIds.size === 0) return;
+
+    const notifications = Array.from(recipientIds).map((recipientId) => ({
+      organization_id: incubatorId,
+      recipient_id: recipientId,
+      title: `New policy: ${policyDoc.title}`,
+      message: `A policy has been published or updated: ${policyDoc.title}`,
+      notification_type: 'policy_published',
+      related_entity_type: 'legal_document',
+      related_entity_id: policyDoc.id,
+    }));
+
+    await supabaseAdmin.from('notifications').insert(notifications);
+  } catch (err) {
+    console.error('[Legal] Failed to notify policy published:', err);
+  }
+}
+
 function extractLegalBucketPath(fileUrl?: string | null): string | null {
   if (!fileUrl) return null;
   if (fileUrl.startsWith('data:') || fileUrl.startsWith('blob:')) return null;
@@ -107,6 +148,28 @@ export async function GET(req: NextRequest) {
         };
       })
     );
+
+    const policyIds = signedRows.filter((r) => r.type === 'policy').map((r) => r.id);
+    if (policyIds.length > 0) {
+      const { data: acceptances } = await supabaseAdmin
+        .from('policy_acceptances')
+        .select('policy_id, version')
+        .in('policy_id', policyIds);
+
+      if (acceptances && acceptances.length > 0) {
+        const countByKey = new Map<string, number>();
+        for (const acc of acceptances) {
+          const key = `${acc.policy_id}::${acc.version || 'v1.0'}`;
+          countByKey.set(key, (countByKey.get(key) || 0) + 1);
+        }
+        for (const row of signedRows) {
+          if (row.type === 'policy') {
+            const key = `${row.id}::${row.reg_number || 'v1.0'}`;
+            (row as any).acceptance_count = countByKey.get(key) || 0;
+          }
+        }
+      }
+    }
 
     return NextResponse.json({ success: true, data: signedRows });
   } catch (err: any) {
@@ -221,6 +284,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: insertErr.message }, { status: 500 });
     }
 
+    if (inserted.type === 'policy' && inserted.status === 'Published') {
+      await notifyPolicyPublished(incubatorId, inserted);
+    }
+
     return NextResponse.json(
       {
         success: true,
@@ -252,6 +319,13 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Document ID is required' }, { status: 400 });
     }
 
+    const { data: prev } = await supabaseAdmin
+      .from('legal_documents')
+      .select('id, type, status, reg_number')
+      .eq('id', id)
+      .eq('incubator_id', incubatorId)
+      .maybeSingle();
+
     const patch: Record<string, any> = {};
     if (body.status !== undefined) patch.status = body.status;
     if (body.title !== undefined) patch.title = body.title;
@@ -269,6 +343,14 @@ export async function PATCH(req: NextRequest) {
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    if (
+      data.type === 'policy' &&
+      data.status === 'Published' &&
+      (prev?.status !== 'Published' || prev?.reg_number !== data.reg_number)
+    ) {
+      await notifyPolicyPublished(incubatorId, data);
     }
 
     return NextResponse.json({

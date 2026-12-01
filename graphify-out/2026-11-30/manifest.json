@@ -1908,9 +1908,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/StartupsPage.tsx": {
-    "mtime": 1796036596.5177064,
-    "seen": 1796036687.4811213,
-    "ast_hash": "091a7b05aa2d981e1c2523a003b79874",
+    "mtime": 1796037152.742153,
+    "seen": 1796037181.3824575,
+    "ast_hash": "0751198835fac2040147e228a98235b9",
     "semantic_hash": ""
   },
   "src/frontend/components/startups/profile/BasicInfo.tsx": {
@@ -2190,9 +2190,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/StartupDashboard.tsx": {
-    "mtime": 1796034129.5380027,
-    "seen": 1796034227.2111866,
-    "ast_hash": "ffd616c5e01a30aaca29b862a916e592",
+    "mtime": 1796055326.7714322,
+    "seen": 1796055377.7942176,
+    "ast_hash": "28a1f027b39554464d0b8c498a3c7f66",
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/StartupDashboardHeader.tsx": {
@@ -2202,9 +2202,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/types.ts": {
-    "mtime": 1796034257.3822012,
-    "seen": 1796034621.7740064,
-    "ast_hash": "669c3b93d1a5e80079569744373c46da",
+    "mtime": 1796054804.3317008,
+    "seen": 1796054987.6792898,
+    "ast_hash": "1c9f833cce543d5b710d25363ddb48ef",
     "semantic_hash": ""
   },
   "tests/test-roles-and-security.mjs": {
@@ -2496,9 +2496,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/mentor/MentorPortal.tsx": {
-    "mtime": 1794631810.7797253,
-    "seen": 1794633368.1271927,
-    "ast_hash": "8298d04d0808ae5ccdb75c5ca54e34b5",
+    "mtime": 1796054770.5219564,
+    "seen": 1796054987.669565,
+    "ast_hash": "1867b277cf70a108f17ecde5d9ededb3",
     "semantic_hash": ""
   },
   "src/app/api/v1/startups/[id]/mentor-slots/route.ts": {
@@ -2610,15 +2610,15 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/incubator/legal/route.ts": {
-    "mtime": 1796020508.8906293,
-    "seen": 1796020520.2422545,
-    "ast_hash": "11460f2d76d7ba461869dd2db8e21bbc",
+    "mtime": 1796054848.3624606,
+    "seen": 1796054987.4929388,
+    "ast_hash": "db6943dccf5081c7384e668e47360b9f",
     "semantic_hash": ""
   },
   "src/app/incubator/legal/page.tsx": {
-    "mtime": 1796020805.8927703,
-    "seen": 1796020821.6675794,
-    "ast_hash": "0497889e23dac27907829cef3f079ffb",
+    "mtime": 1796054912.4382696,
+    "seen": 1796054987.5943828,
+    "ast_hash": "b89201a2fba622d470587b51907f6a2e",
     "semantic_hash": ""
   },
   "src/app/incubator/legal/policyTemplates.ts": {
@@ -2655,6 +2655,36 @@
     "mtime": 1796034433.1090517,
     "seen": 1796034621.785016,
     "ast_hash": "1353e12cae1a8f7bc18c81dbd4be9ba8",
+    "semantic_hash": ""
+  },
+  "src/app/api/v1/incubator/startups/stats/route.ts": {
+    "mtime": 1796037077.1291063,
+    "seen": 1796037181.225079,
+    "ast_hash": "c87ecadc65f62b5eaeb22cdfa043f37a",
+    "semantic_hash": ""
+  },
+  "src/app/api/v1/policies/accept/route.ts": {
+    "mtime": 1796055288.0772307,
+    "seen": 1796055377.653503,
+    "ast_hash": "6002ed66191bde1a7997a44b7abae2d0",
+    "semantic_hash": ""
+  },
+  "src/app/api/v1/policies/route.ts": {
+    "mtime": 1796054578.8927999,
+    "seen": 1796054987.522849,
+    "ast_hash": "ade3bfca279a699b8565e245834d04ad",
+    "semantic_hash": ""
+  },
+  "src/app/mentor/policies/page.tsx": {
+    "mtime": 1796054598.1893163,
+    "seen": 1796054987.6069093,
+    "ast_hash": "9c8f5c07dfa2e65c311bec8afa12a2ae",
+    "semantic_hash": ""
+  },
+  "src/frontend/components/policies/PublishedPoliciesView.tsx": {
+    "mtime": 1796055326.5515351,
+    "seen": 1796055377.7892108,
+    "ast_hash": "7ae8d6f1fff907c65914eef6ffa4c472",
     "semantic_hash": ""
   }
 }

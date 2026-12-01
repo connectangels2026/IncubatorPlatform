@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
+import { FUNDING_COMPLIANCE_THRESHOLD, getMissingFundingCompliance } from '@/shared/compliance';
 
 export const FOUNDER_MUTABLE_FIELDS = [
   'name',
@@ -49,6 +50,8 @@ export const FOUNDER_MUTABLE_FIELDS = [
   'fabrication_pipeline',
   'has_tshirt',
   'has_waistcoat',
+  'legally_registered',
+  'registration_certificate_url',
 ] as const;
 
 export const INCUBATOR_MUTABLE_FIELDS = [
@@ -69,6 +72,8 @@ export const INCUBATOR_MUTABLE_FIELDS = [
   'reg_doc_url',
   'has_tshirt',
   'has_waistcoat',
+  'legally_registered',
+  'registration_certificate_url',
 ] as const;
 
 const normalizeStage = (val?: string): string => {
@@ -552,7 +557,64 @@ export class StartupService {
       return current;
     }
 
-    cleanPayload.updated_at = new Date().toISOString();
+    const effectiveFunding = Number(
+      cleanPayload.funding_raised !== undefined ? cleanPayload.funding_raised : current.funding_raised || 0
+    );
+    if (effectiveFunding >= FUNDING_COMPLIANCE_THRESHOLD) {
+      const missing = getMissingFundingCompliance({
+        funding_raised: effectiveFunding,
+        business_plan_url:
+          cleanPayload.business_plan_url !== undefined ? cleanPayload.business_plan_url : current.business_plan_url,
+        legally_registered:
+          cleanPayload.legally_registered !== undefined ? cleanPayload.legally_registered : current.legally_registered,
+        registration_type:
+          cleanPayload.registration_type !== undefined ? cleanPayload.registration_type : current.registration_type,
+        registration_certificate_url:
+          cleanPayload.registration_certificate_url !== undefined
+            ? cleanPayload.registration_certificate_url
+            : current.registration_certificate_url,
+      });
+
+      if (missing.length > 0) {
+        if (current.founder_id && current.organization_id) {
+          try {
+            const { data: existingNotif } = await supabaseAdmin
+              .from('notifications')
+              .select('id')
+              .eq('recipient_id', current.founder_id)
+              .eq('title', 'Business plan and legal registration required for funding above ₹30 lakh')
+              .eq('is_read', false)
+              .limit(1)
+              .maybeSingle();
+
+            if (!existingNotif) {
+              await supabaseAdmin.from('notifications').insert({
+                organization_id: current.organization_id,
+                recipient_id: current.founder_id,
+                title: 'Business plan and legal registration required for funding above ₹30 lakh',
+                message: `Missing required compliance items: ${missing.join(', ')}.`,
+                notification_type: 'compliance_required',
+                related_entity_type: 'startup',
+                related_entity_id: current.id,
+                is_read: false,
+              });
+            }
+          } catch {
+            // Non-blocking notification insert
+          }
+        }
+
+        if (isOwner && 'funding_raised' in cleanPayload) {
+          throw new Error(
+            `Validation Error: Business plan and legal registration required for funding above ₹30 lakh. Missing: ${missing.join(', ')}`
+          );
+        }
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    cleanPayload.updated_at = nowIso;
+    cleanPayload.one_pager_updated_at = nowIso;
 
     // 3. Persist update in startups table with graceful column fallback
     let { data: updated, error } = await supabaseAdmin

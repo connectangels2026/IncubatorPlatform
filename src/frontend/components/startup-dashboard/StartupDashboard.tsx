@@ -12,11 +12,14 @@ import { PitchPrototypeTab } from './PitchPrototypeTab';
 import { SoftwareHardwareTab } from './SoftwareHardwareTab';
 import { ActivityLogTab } from './ActivityLogTab';
 import { SurveysTab } from './SurveysTab';
+import { PublishedPoliciesView } from '@/frontend/components/policies/PublishedPoliciesView';
+import { NotificationBell } from '@/frontend/components/notifications/NotificationBell';
 import { DashboardTab, StartupProfile } from './types';
 import { StartupDetailModal } from './StartupDetailModal';
 import StartupLogo from '@/frontend/components/ui/StartupLogo';
 import {
   ShieldAlert,
+  ShieldCheck,
   ArrowRight,
   ArrowLeft,
   Loader2,
@@ -564,7 +567,8 @@ export default function StartupDashboard({
                 )}
               </div>
 
-              {/* Avatar Menu */}
+              {/* Notification Bell & Avatar Menu */}
+              <NotificationBell />
               <div className="pl-1 border-l border-slate-200">
                 <StartupProfileMenu
                   user={user}
@@ -666,6 +670,17 @@ export default function StartupDashboard({
             <ClipboardList className="w-4 h-4" />
             <span>Surveys</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('policies')}
+            className={`h-full inline-flex items-center gap-2 text-sm font-medium border-b-2 transition-colors cursor-pointer shrink-0 ${activeTab === 'policies'
+              ? 'border-blue-600 text-blue-600 font-semibold'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Policies</span>
+          </button>
         </div>
       </nav>
 
@@ -698,6 +713,7 @@ export default function StartupDashboard({
           )}
           {activeTab === 'activity' && <ActivityLogTab startup={rawStartup} readOnly={readOnly} />}
           {activeTab === 'surveys' && <SurveysTab readOnly={readOnly} />}
+        {activeTab === 'policies' && <PublishedPoliciesView readOnly={readOnly} />}
         </div>
       </main>
 
