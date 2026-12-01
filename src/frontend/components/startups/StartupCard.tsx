@@ -260,13 +260,18 @@ export const StartupCard: React.FC<StartupCardProps> = ({
           >
             {startup.has_waistcoat ? "Waistcoat ✓" : "No Waistcoat"}
           </span>
+          {isAllowedEntityType(startup.registration_type) && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border bg-blue-50 text-blue-700 border-blue-200">
+              {normalizeEntityType(startup.registration_type)}
+            </span>
+          )}
           {Number(startup.funding_raised || 0) >= FUNDING_COMPLIANCE_THRESHOLD && (
             <>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border bg-blue-50 text-blue-700 border-blue-200">
-                {isAllowedEntityType(startup.registration_type)
-                  ? normalizeEntityType(startup.registration_type)
-                  : "Entity missing"}
-              </span>
+              {!isAllowedEntityType(startup.registration_type) && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border bg-amber-50 text-amber-700 border-amber-200">
+                  Entity missing
+                </span>
+              )}
               <span
                 className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${startup.business_plan_url
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
@@ -276,14 +281,12 @@ export const StartupCard: React.FC<StartupCardProps> = ({
                 {startup.business_plan_url ? "Business plan ✓" : "Business plan missing"}
               </span>
               <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${startup.legally_registered && startup.registration_certificate_url
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${startup.legally_registered
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                     : "bg-amber-50 text-amber-700 border-amber-200"
                   }`}
               >
-                {startup.legally_registered && startup.registration_certificate_url
-                  ? "Registered ✓"
-                  : "Registered missing"}
+                {startup.legally_registered ? "Registered ✓" : "Registered missing"}
               </span>
             </>
           )}

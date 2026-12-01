@@ -25,6 +25,7 @@ export interface StartupSurvey {
   status: 'pending' | 'submitted' | string;
   revenue: number;
   funding_raised: number;
+  expected_funding?: number | null;
   customers: number;
   team_size: number;
   jobs_created: number;
@@ -47,11 +48,13 @@ interface SurveysTabProps {
   };
 }
 
-function formatCurrency(val: number) {
+function formatCurrency(val?: number | null) {
+  if (val === null || val === undefined) return '—';
   const num = Number(val) || 0;
-  if (num >= 1_000_000) return `$${(num / 1_000_000).toFixed(1)}M`;
-  if (num >= 1_000) return `$${(num / 1_000).toFixed(1)}K`;
-  return `$${num.toLocaleString()}`;
+  if (num >= 10_000_000) return `₹${(num / 10_000_000).toFixed(1)}Cr`;
+  if (num >= 100_000) return `₹${(num / 100_000).toFixed(1)}L`;
+  if (num >= 1_000) return `₹${(num / 1_000).toFixed(1)}K`;
+  return `₹${num.toLocaleString('en-IN')}`;
 }
 
 function formatDate(raw?: string | null) {
@@ -71,8 +74,7 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [form, setForm] = useState({
-    revenue: '',
-    funding_raised: '',
+    expected_funding: '',
     customers: '',
     team_size: '',
     jobs_created: '',
@@ -120,8 +122,10 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
     setEditingSurvey(survey);
     setFormError(null);
     setForm({
-      revenue: String(survey.revenue ?? 0),
-      funding_raised: String(survey.funding_raised ?? 0),
+      expected_funding:
+        survey.expected_funding !== null && survey.expected_funding !== undefined
+          ? String(survey.expected_funding)
+          : '',
       customers: String(survey.customers ?? 0),
       team_size: String(survey.team_size ?? 0),
       jobs_created: String(survey.jobs_created ?? 0),
@@ -133,9 +137,9 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
 
   const handleSaveSurvey = async (targetStatus: 'pending' | 'submitted') => {
     if (!editingSurvey || isSaving) return;
-    if (targetStatus === 'submitted' && (Number(form.funding_raised) || 0) >= FUNDING_COMPLIANCE_THRESHOLD) {
+    if (targetStatus === 'submitted' && (Number(form.expected_funding) || 0) >= FUNDING_COMPLIANCE_THRESHOLD) {
       const missing = complianceProfile
-        ? getMissingFundingCompliance({ ...complianceProfile, funding_raised: form.funding_raised })
+        ? getMissingFundingCompliance({ ...complianceProfile, funding_raised: form.expected_funding })
         : !hasBusinessPlan
           ? ['Business plan document upload']
           : [];
@@ -150,8 +154,7 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
       const res = await apiClient.patch('/startup/surveys', {
         id: editingSurvey.id,
         status: targetStatus,
-        revenue: Number(form.revenue) || 0,
-        funding_raised: Number(form.funding_raised) || 0,
+        expected_funding: form.expected_funding === '' ? null : Number(form.expected_funding),
         customers: Number(form.customers) || 0,
         team_size: Number(form.team_size) || 0,
         jobs_created: Number(form.jobs_created) || 0,
@@ -172,29 +175,30 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
     }
   };
 
-  // Inline SVG line chart coordinates for Revenue & Funding across surveys
+  // Inline SVG line chart coordinates for Expected Funding across surveys
   const chartData = useMemo(() => {
     if (surveys.length === 0) return null;
     const width = 640;
     const height = 160;
-    const padX = 38;
+    const padX = 44;
     const padY = 20;
     const usableW = width - padX * 2;
     const usableH = height - padY * 2;
 
     const maxVal = Math.max(
       1,
-      ...surveys.map((s) => Math.max(Number(s.revenue) || 0, Number(s.funding_raised) || 0))
+      ...surveys.map((s) => Number(s.expected_funding ?? 0) || 0)
     );
 
     const getX = (idx: number) =>
       surveys.length === 1 ? padX + usableW / 2 : padX + (idx / (surveys.length - 1)) * usableW;
     const getY = (val: number) => padY + usableH - ((Number(val) || 0) / maxVal) * usableH;
 
-    const revPoints = surveys.map((s, i) => `${getX(i)},${getY(s.revenue)}`).join(' ');
-    const fundPoints = surveys.map((s, i) => `${getX(i)},${getY(s.funding_raised)}`).join(' ');
+    const expectedPoints = surveys
+      .map((s, i) => `${getX(i)},${getY(Number(s.expected_funding ?? 0) || 0)}`)
+      .join(' ');
 
-    return { width, height, padX, padY, usableH, maxVal, getX, getY, revPoints, fundPoints };
+    return { width, height, padX, padY, usableH, maxVal, getX, getY, expectedPoints };
   }, [surveys]);
 
   return (
@@ -225,22 +229,18 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
         )}
       </div>
 
-      {/* Revenue & Funding Line Chart */}
+      {/* Expected Funding Line Chart */}
       {chartData && surveys.length > 0 && (
         <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-slate-700" />
-              <h3 className="text-sm font-semibold text-slate-900">Revenue &amp; Funding Trend</h3>
+              <h3 className="text-sm font-semibold text-slate-900">Expected Funding Trend</h3>
             </div>
             <div className="flex items-center gap-4 text-xs">
               <span className="inline-flex items-center gap-1.5 text-slate-600">
-                <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-                Revenue
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-slate-600">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                Funding Raised
+                Expected Funding (₹)
               </span>
             </div>
           </div>
@@ -271,7 +271,7 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
                 );
               })}
 
-              {/* Funding line */}
+              {/* Expected Funding line */}
               {surveys.length > 1 && (
                 <polyline
                   fill="none"
@@ -279,31 +279,17 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
                   strokeWidth="2.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  points={chartData.fundPoints}
-                />
-              )}
-
-              {/* Revenue line */}
-              {surveys.length > 1 && (
-                <polyline
-                  fill="none"
-                  stroke="#2563eb"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  points={chartData.revPoints}
+                  points={chartData.expectedPoints}
                 />
               )}
 
               {/* Data points & X labels */}
               {surveys.map((s, idx) => {
                 const cx = chartData.getX(idx);
-                const cyRev = chartData.getY(s.revenue);
-                const cyFund = chartData.getY(s.funding_raised);
+                const cyExp = chartData.getY(Number(s.expected_funding ?? 0) || 0);
                 return (
                   <g key={s.id}>
-                    <circle cx={cx} cy={cyFund} r="4" fill="#10b981" stroke="#fff" strokeWidth="1.5" />
-                    <circle cx={cx} cy={cyRev} r="4" fill="#2563eb" stroke="#fff" strokeWidth="1.5" />
+                    <circle cx={cx} cy={cyExp} r="4" fill="#10b981" stroke="#fff" strokeWidth="1.5" />
                     <text
                       x={cx}
                       y={chartData.height - 4}
@@ -394,22 +380,13 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 text-xs">
-                    <div className="bg-slate-50/80 rounded-lg p-2.5">
-                      <span className="text-[10px] text-slate-500 flex items-center gap-1">
-                        <DollarSign className="w-3 h-3 text-blue-600" />
-                        Revenue
-                      </span>
-                      <span className="font-semibold text-slate-900 mt-0.5 block">
-                        {formatCurrency(survey.revenue)}
-                      </span>
-                    </div>
-                    <div className="bg-slate-50/80 rounded-lg p-2.5">
+                    <div className="col-span-2 bg-slate-50/80 rounded-lg p-2.5">
                       <span className="text-[10px] text-slate-500 flex items-center gap-1">
                         <TrendingUp className="w-3 h-3 text-emerald-600" />
-                        Funding Raised
+                        Expected Funding (₹)
                       </span>
                       <span className="font-semibold text-slate-900 mt-0.5 block">
-                        {formatCurrency(survey.funding_raised)}
+                        {formatCurrency(survey.expected_funding)}
                       </span>
                     </div>
                     <div className="bg-slate-50/80 rounded-lg p-2.5">
@@ -440,10 +417,10 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
                       disabled={isLocked}
                       onClick={() => openModalForSurvey(survey)}
                       className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition ${isLocked
-                          ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                          : isSubmitted
-                            ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer'
-                            : 'bg-slate-900 text-white hover:bg-slate-800 cursor-pointer'
+                        ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                        : isSubmitted
+                          ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer'
+                          : 'bg-slate-900 text-white hover:bg-slate-800 cursor-pointer'
                         }`}
                     >
                       {isLocked ? (
@@ -485,24 +462,15 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
             </div>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Revenue ($)</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Expected Funding (₹)</label>
               <input
                 type="number"
                 min="0"
-                value={form.revenue}
-                onChange={(e) => setForm((f) => ({ ...f, revenue: e.target.value }))}
-                className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 text-slate-900"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Funding Raised ($)</label>
-              <input
-                type="number"
-                min="0"
-                value={form.funding_raised}
-                onChange={(e) => setForm((f) => ({ ...f, funding_raised: e.target.value }))}
+                placeholder="e.g. 2500000"
+                value={form.expected_funding}
+                onChange={(e) => setForm((f) => ({ ...f, expected_funding: e.target.value }))}
                 className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 text-slate-900"
               />
             </div>

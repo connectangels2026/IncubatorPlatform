@@ -1299,7 +1299,9 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
                   )}
                 </label>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-semibold text-slate-700">Registration certificate:</span>
+                  <span className="text-xs font-semibold text-slate-700">
+                    Registration certificate <span className="text-slate-400 font-normal">(optional for Pvt Ltd / LLP)</span>:
+                  </span>
                   {formData.registration_certificate_url && (
                     <a
                       href={formData.registration_certificate_url}

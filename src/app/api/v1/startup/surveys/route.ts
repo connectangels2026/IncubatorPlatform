@@ -90,7 +90,11 @@ export async function POST(req: NextRequest) {
 
     const nextNo = (latest?.survey_no || 0) + 1;
     const status = body.status === 'submitted' ? 'submitted' : 'pending';
-    const fundingAmt = Number(body.funding_raised) || 0;
+    const expectedFunding =
+      body.expected_funding === null || body.expected_funding === undefined || body.expected_funding === ''
+        ? null
+        : Number(body.expected_funding);
+    const fundingAmt = Number(expectedFunding ?? body.funding_raised) || 0;
 
     if (status === 'submitted' && fundingAmt >= FUNDING_COMPLIANCE_THRESHOLD) {
       const { data: st } = await supabaseAdmin
@@ -144,8 +148,7 @@ export async function POST(req: NextRequest) {
         startup_id: startupId,
         survey_no: nextNo,
         status,
-        revenue: Number(body.revenue) || 0,
-        funding_raised: Number(body.funding_raised) || 0,
+        expected_funding: expectedFunding,
         customers: Number(body.customers) || 0,
         team_size: Number(body.team_size) || 0,
         jobs_created: Number(body.jobs_created) || 0,
@@ -200,7 +203,11 @@ export async function PATCH(req: NextRequest) {
     }
 
     const nextStatus = body.status === 'submitted' ? 'submitted' : 'pending';
-    const fundingAmt = Number(body.funding_raised) || 0;
+    const expectedFunding =
+      body.expected_funding === null || body.expected_funding === undefined || body.expected_funding === ''
+        ? null
+        : Number(body.expected_funding);
+    const fundingAmt = Number(expectedFunding ?? body.funding_raised) || 0;
 
     if (nextStatus === 'submitted' && fundingAmt >= FUNDING_COMPLIANCE_THRESHOLD) {
       const { data: st } = await supabaseAdmin
@@ -250,8 +257,7 @@ export async function PATCH(req: NextRequest) {
 
     const patch: Record<string, any> = {
       status: nextStatus,
-      revenue: Number(body.revenue) || 0,
-      funding_raised: Number(body.funding_raised) || 0,
+      expected_funding: expectedFunding,
       customers: Number(body.customers) || 0,
       team_size: Number(body.team_size) || 0,
       jobs_created: Number(body.jobs_created) || 0,

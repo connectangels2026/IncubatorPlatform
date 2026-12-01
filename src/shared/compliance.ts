@@ -40,9 +40,6 @@ export function getMissingFundingCompliance(startup: {
   if (!isAllowedEntityType(startup.registration_type)) {
     missing.push('Entity type (Proprietorship / LLP / Pvt Ltd)');
   }
-  if (!startup.registration_certificate_url || !String(startup.registration_certificate_url).trim()) {
-    missing.push('Registration certificate upload');
-  }
   return missing;
 }
 

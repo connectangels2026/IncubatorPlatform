@@ -130,11 +130,15 @@ export async function GET(req: NextRequest) {
       (data || []).map(async (row: any) => {
         const signedFileUrl = await signLegalFileUrl(row.file_url);
         let partyName = row.party_name;
-        if (row.type === 'trademark' && typeof partyName === 'string' && partyName.startsWith('{')) {
+        if ((row.type === 'trademark' || row.type === 'copyright') && typeof partyName === 'string' && partyName.startsWith('{')) {
           try {
             const parsed = JSON.parse(partyName);
             if (parsed.logoUrl) {
               parsed.logoUrl = await signLegalFileUrl(parsed.logoUrl);
+              partyName = JSON.stringify(parsed);
+            }
+            if (parsed.receiptUrl) {
+              parsed.receiptUrl = await signLegalFileUrl(parsed.receiptUrl);
               partyName = JSON.stringify(parsed);
             }
           } catch {

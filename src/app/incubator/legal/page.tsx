@@ -71,7 +71,7 @@ const WORK_TYPES = ['Software', 'Content', 'Design', 'Other'] as const;
 const STATUS_FILTERS: Record<LegalTab, string[]> = {
   mou: ['all', 'Draft', 'Signed', 'Expired'],
   policy: ['all', 'Published', 'Draft'],
-  copyright: ['all', 'Not filed', 'Applied', 'Registered'],
+  copyright: ['all', 'Not filed', 'Applied', 'Registered', 'Fee pending'],
   trademark: ['all', 'Not filed', 'Applied', 'Registered', 'Expired'],
 };
 
@@ -108,6 +108,29 @@ function parseTrademarkMeta(partyName?: string | null): { tmClass: string; logoU
   } catch {
     return { tmClass: partyName, logoUrl: null };
   }
+}
+
+function parseCopyrightMeta(partyName?: string | null): {
+  workType: string;
+  feeAmount: number;
+  feeStatus: 'Pending' | 'Paid';
+  receiptUrl: string | null;
+} {
+  if (!partyName) return { workType: 'Other', feeAmount: 500, feeStatus: 'Pending', receiptUrl: null };
+  try {
+    const parsed = JSON.parse(partyName);
+    if (typeof parsed === 'object' && parsed !== null) {
+      return {
+        workType: parsed.workType || 'Other',
+        feeAmount: Number(parsed.feeAmount ?? 500) || 500,
+        feeStatus: parsed.feeStatus === 'Paid' ? 'Paid' : 'Pending',
+        receiptUrl: parsed.receiptUrl || null,
+      };
+    }
+  } catch {
+    // Plain workType string fallback
+  }
+  return { workType: partyName, feeAmount: 500, feeStatus: 'Pending', receiptUrl: null };
 }
 
 function parsePolicyMeta(partyName?: string | null): { category: string; content: string } {
@@ -176,6 +199,9 @@ function LegalPageContent() {
 
   // Copyright / Trademark fields
   const [workType, setWorkType] = useState<string>(WORK_TYPES[0]);
+  const [feeAmount, setFeeAmount] = useState<string>('500');
+  const [feeStatus, setFeeStatus] = useState<'Pending' | 'Paid'>('Pending');
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [tmClass, setTmClass] = useState('');
   const [logoFile, setLogoFile] = useState<File | null>(null);
 
@@ -218,16 +244,22 @@ function LegalPageContent() {
     }
     setLoading(true);
     try {
+      const isFeePendingFilter = activeTab === 'copyright' && statusFilter === 'Fee pending';
       const res = await apiClient.get('/incubator/legal', {
         headers: { 'x-org-id': orgId },
         params: {
           org_id: orgId,
           type: activeTab,
-          status: statusFilter !== 'all' ? statusFilter : undefined,
+          status: statusFilter !== 'all' && !isFeePendingFilter ? statusFilter : undefined,
           search: searchQuery.trim() || undefined,
         },
       });
-      setDocs(Array.isArray(res.data?.data) ? res.data.data : []);
+      const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+      setDocs(
+        isFeePendingFilter
+          ? rows.filter((d: LegalDocument) => parseCopyrightMeta(d.party_name).feeStatus === 'Pending')
+          : rows
+      );
     } catch (err) {
       console.error('Failed to fetch legal documents:', err);
       setDocs([]);
@@ -264,6 +296,9 @@ function LegalPageContent() {
     setPolicyVersion('v1.0');
     setPolicyContent('');
     setWorkType(WORK_TYPES[0]);
+    setFeeAmount('500');
+    setFeeStatus('Pending');
+    setReceiptFile(null);
     setTmClass('');
     setLogoFile(null);
     setFormError(null);
@@ -467,7 +502,19 @@ function LegalPageContent() {
         if (expiryDate) fd.append('expiry_date', expiryDate);
         if (pdfFile) fd.append('file', pdfFile);
       } else if (activeTab === 'copyright') {
-        fd.append('party_name', workType);
+        let receiptUrl: string | null = null;
+        if (receiptFile) {
+          receiptUrl = await uploadSingleFile(orgId, receiptFile);
+        }
+        fd.append(
+          'party_name',
+          JSON.stringify({
+            workType,
+            feeAmount: Number(feeAmount) || 500,
+            feeStatus,
+            receiptUrl,
+          })
+        );
         if (startupId) fd.append('startup_id', startupId);
         if (regNumber.trim()) fd.append('reg_number', regNumber.trim());
         if (startDate) fd.append('start_date', startDate);
@@ -830,6 +877,7 @@ function LegalPageContent() {
                         <th className="py-3 px-4">Work Type</th>
                         <th className="py-3 px-4">Reg Number</th>
                         <th className="py-3 px-4">Filing Date</th>
+                        <th className="py-3 px-4">Fee</th>
                         <th className="py-3 px-4">Status</th>
                         <th className="py-3 px-4 text-right">Actions</th>
                       </>
@@ -850,6 +898,7 @@ function LegalPageContent() {
                 <tbody className="divide-y divide-slate-100 text-xs">
                   {docs.map((doc) => {
                     const tmMeta = activeTab === 'trademark' ? parseTrademarkMeta(doc.party_name) : null;
+                    const cpMeta = activeTab === 'copyright' ? parseCopyrightMeta(doc.party_name) : null;
                     const linkedStartupName = doc.startup_id ? startupMap.get(doc.startup_id) || 'Startup' : 'Incubator';
 
                     return (
@@ -895,15 +944,40 @@ function LegalPageContent() {
                           </>
                         )}
 
-                        {activeTab === 'copyright' && (
+                        {activeTab === 'copyright' && cpMeta && (
                           <>
                             <td className="py-3.5 px-4 font-semibold text-slate-900">{doc.title}</td>
                             <td className="py-3.5 px-4 text-slate-600">{linkedStartupName}</td>
-                            <td className="py-3.5 px-4 text-slate-600">{doc.party_name || 'Other'}</td>
+                            <td className="py-3.5 px-4 text-slate-600">{cpMeta.workType}</td>
                             <td className="py-3.5 px-4 text-slate-600 font-mono text-[11px]">
                               {doc.reg_number || '—'}
                             </td>
                             <td className="py-3.5 px-4 text-slate-600">{formatDate(doc.start_date)}</td>
+                            <td className="py-3.5 px-4">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-slate-700 font-medium">₹{cpMeta.feeAmount}</span>
+                                <span
+                                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                    cpMeta.feeStatus === 'Paid'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                                  }`}
+                                >
+                                  {cpMeta.feeStatus}
+                                </span>
+                                {cpMeta.receiptUrl && (
+                                  <a
+                                    href={cpMeta.receiptUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title="View Payment Receipt"
+                                    className="text-blue-600 hover:text-blue-800 text-[10px] underline"
+                                  >
+                                    Receipt
+                                  </a>
+                                )}
+                              </div>
+                            </td>
                             <td className="py-3.5 px-4">
                               <span
                                 className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${getStatusBadge(
@@ -1197,6 +1271,40 @@ function LegalPageContent() {
                       className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 text-slate-900"
                     />
                   </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Fee Amount (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={feeAmount}
+                      onChange={(e) => setFeeAmount(e.target.value)}
+                      className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">Fee Status</label>
+                    <select
+                      value={feeStatus}
+                      onChange={(e) => setFeeStatus(e.target.value === 'Paid' ? 'Paid' : 'Pending')}
+                      className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 bg-white text-slate-900"
+                    >
+                      <option value="Pending">Pending</option>
+                      <option value="Paid">Paid</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Payment Receipt <span className="text-slate-400 font-normal">(optional)</span>
+                  </label>
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg"
+                    onChange={(e) => setReceiptFile(e.target.files?.[0] || null)}
+                    className="w-full text-xs border border-slate-300 rounded-xl px-3 py-1.5 text-slate-700 file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-medium file:bg-slate-100 file:text-slate-700"
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Status</label>
