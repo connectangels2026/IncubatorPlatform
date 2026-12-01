@@ -285,7 +285,7 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
   const [activeSection, setActiveSection] = useState<string>('basic');
 
   useEffect(() => {
-    const sectionIds = ['basic', 'team', 'financials', 'legal', 'overview', 'business', 'incubation', 'documents'];
+    const sectionIds = ['basic', 'overview', 'team', 'business', 'financials', 'legal', 'incubation', 'documents'];
 
     const handleScroll = () => {
       const firstEl = document.getElementById('section-basic');
@@ -381,11 +381,11 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
             </span>
             {[
               { id: 'basic', label: 'Basic' },
+              { id: 'overview', label: 'Overview' },
               { id: 'team', label: 'Team' },
+              { id: 'business', label: 'Business' },
               { id: 'financials', label: 'Funding' },
               { id: 'legal', label: 'Legal' },
-              { id: 'overview', label: 'Overview' },
-              { id: 'business', label: 'Business' },
               { id: 'incubation', label: 'Incubation' },
               { id: 'documents', label: 'Documents' },
             ].map((item) => (
@@ -746,6 +746,112 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
         )}
       </div>
 
+          {/* Section: Startup Overview */}
+          <div id="section-overview" className="space-y-4 py-6">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                  <Target className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">Executive overview</h3>
+                  <p className="text-xs text-slate-500 font-normal">Problem statement, solution pitch, target audience, and summary.</p>
+                </div>
+              </div>
+              {!isReadOnly && activeEditingSection !== 'overview' && (
+                <button
+                  onClick={() => handleStartEdit('overview')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer shadow-2xs"
+                >
+                  <Edit2 className="w-3 h-3 text-slate-500" />
+                  <span>Edit</span>
+                </button>
+              )}
+            </div>
+
+        {activeEditingSection === 'overview' ? (
+          <div className="space-y-4 pt-2">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Elevator Tagline / One-Liner</label>
+              <input
+                type="text"
+                value={formData.description || ''}
+                onChange={(e) => handleFieldChange('description', e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Autonomous agentic workflow infrastructure for enterprise IT"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Problem Statement</label>
+              <textarea
+                rows={3}
+                value={formData.problem_statement || ''}
+                onChange={(e) => handleFieldChange('problem_statement', e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="What critical pain point does your customer experience?"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Solution Description / Unique Value Prop</label>
+              <textarea
+                rows={3}
+                value={formData.solution_description || ''}
+                onChange={(e) => handleFieldChange('solution_description', e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="How does your product solve this pain point 10x better than existing alternatives?"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Target Market & Customer Profile</label>
+              <textarea
+                rows={2}
+                value={formData.target_market || ''}
+                onChange={(e) => handleFieldChange('target_market', e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Describe your ICP, beachhead vertical, and total addressable market."
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                onClick={handleCancelEdit}
+                disabled={isSaving}
+                className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleSaveSection('overview')}
+                disabled={isSaving}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition"
+              >
+                {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                Save Overview
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4 pt-1 text-xs">
+            <div>
+              <span className="text-xs text-slate-500 font-normal block">Elevator tagline / overview</span>
+              <p className="text-sm font-medium text-slate-900 mt-0.5 leading-relaxed">{renderDash(startup?.description)}</p>
+            </div>
+            <div>
+              <span className="text-xs text-slate-500 font-normal block">Problem statement</span>
+              <p className="text-sm font-medium text-slate-900 mt-0.5 leading-relaxed whitespace-pre-wrap">{startup?.problem_statement || <span className="text-slate-400 font-normal">—</span>}</p>
+            </div>
+            <div>
+              <span className="text-xs text-slate-500 font-normal block">Solution description / unique value proposition</span>
+              <p className="text-sm font-medium text-slate-900 mt-0.5 leading-relaxed whitespace-pre-wrap">{startup?.solution_description || <span className="text-slate-400 font-normal">—</span>}</p>
+            </div>
+            <div>
+              <span className="text-xs text-slate-500 font-normal block">Target market &amp; customer profile</span>
+              <p className="text-sm font-medium text-slate-900 mt-0.5 leading-relaxed whitespace-pre-wrap">{renderDash(startup?.target_market)}</p>
+            </div>
+          </div>
+        )}
+      </div>
+
           {/* Section: Founder & Team */}
           <div id="section-team" className="space-y-4 py-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -994,112 +1100,6 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
         )}
       </div>
 
-          {/* Section: Startup Overview */}
-          <div id="section-overview" className="space-y-4 py-6">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-                  <Target className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Executive overview</h3>
-                  <p className="text-xs text-slate-500 font-normal">Problem statement, solution pitch, target audience, and summary.</p>
-                </div>
-              </div>
-              {!isReadOnly && activeEditingSection !== 'overview' && (
-                <button
-                  onClick={() => handleStartEdit('overview')}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer shadow-2xs"
-                >
-                  <Edit2 className="w-3 h-3 text-slate-500" />
-                  <span>Edit</span>
-                </button>
-              )}
-            </div>
-
-        {activeEditingSection === 'overview' ? (
-          <div className="space-y-4 pt-2">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Elevator Tagline / One-Liner</label>
-              <input
-                type="text"
-                value={formData.description || ''}
-                onChange={(e) => handleFieldChange('description', e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Autonomous agentic workflow infrastructure for enterprise IT"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Problem Statement</label>
-              <textarea
-                rows={3}
-                value={formData.problem_statement || ''}
-                onChange={(e) => handleFieldChange('problem_statement', e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="What critical pain point does your customer experience?"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Solution Description / Unique Value Prop</label>
-              <textarea
-                rows={3}
-                value={formData.solution_description || ''}
-                onChange={(e) => handleFieldChange('solution_description', e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="How does your product solve this pain point 10x better than existing alternatives?"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Target Market & Customer Profile</label>
-              <textarea
-                rows={2}
-                value={formData.target_market || ''}
-                onChange={(e) => handleFieldChange('target_market', e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Describe your ICP, beachhead vertical, and total addressable market."
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                onClick={handleCancelEdit}
-                disabled={isSaving}
-                className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => handleSaveSection('overview')}
-                disabled={isSaving}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition"
-              >
-                {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                Save Overview
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4 pt-1 text-xs">
-            <div>
-              <span className="text-xs text-slate-500 font-normal block">Elevator tagline / overview</span>
-              <p className="text-sm font-medium text-slate-900 mt-0.5 leading-relaxed">{renderDash(startup?.description)}</p>
-            </div>
-            <div>
-              <span className="text-xs text-slate-500 font-normal block">Problem statement</span>
-              <p className="text-sm font-medium text-slate-900 mt-0.5 leading-relaxed whitespace-pre-wrap">{startup?.problem_statement || <span className="text-slate-400 font-normal">—</span>}</p>
-            </div>
-            <div>
-              <span className="text-xs text-slate-500 font-normal block">Solution description / unique value proposition</span>
-              <p className="text-sm font-medium text-slate-900 mt-0.5 leading-relaxed whitespace-pre-wrap">{startup?.solution_description || <span className="text-slate-400 font-normal">—</span>}</p>
-            </div>
-            <div>
-              <span className="text-xs text-slate-500 font-normal block">Target market &amp; customer profile</span>
-              <p className="text-sm font-medium text-slate-900 mt-0.5 leading-relaxed whitespace-pre-wrap">{renderDash(startup?.target_market)}</p>
-            </div>
-          </div>
-        )}
-      </div>
-
           {/* Section: Business Model */}
           <div id="section-business" className="space-y-4 py-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -1191,6 +1191,148 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
           </div>
         )}
       </div>
+
+          {/* Section: Financials & Traction */}
+          <div id="section-financials" className="space-y-4 py-6">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                  <TrendingUp className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">Funding &amp; financials</h3>
+                  <p className="text-xs text-slate-500 font-normal">Revenue figures, MRR, capital raised, and active customer base.</p>
+                </div>
+              </div>
+              {!isReadOnly && activeEditingSection !== 'financials' && (
+                <button
+                  onClick={() => handleStartEdit('financials')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer shadow-2xs"
+                >
+                  <Edit2 className="w-3 h-3 text-slate-500" />
+                  <span>Edit</span>
+                </button>
+              )}
+            </div>
+
+            {activeEditingSection === 'financials' ? (
+              <div className="space-y-4 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Monthly recurring revenue ($)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={formData.mrr !== undefined ? formData.mrr : 0}
+                      onChange={(e) => handleFieldChange('mrr', e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Monthly revenue ($)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={formData.monthly_revenue !== undefined ? formData.monthly_revenue : 0}
+                      onChange={(e) => handleFieldChange('monthly_revenue', e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Total funding raised (₹ / $)
+                      {Number(formData.funding_raised || 0) >= FUNDING_COMPLIANCE_THRESHOLD && (
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                          Compliance Required
+                        </span>
+                      )}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={formData.funding_raised !== undefined ? formData.funding_raised : 0}
+                      onChange={(e) => handleFieldChange('funding_raised', e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Active customer count</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={formData.customer_count !== undefined ? formData.customer_count : 0}
+                      onChange={(e) => handleFieldChange('customer_count', e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+
+                {(() => {
+                  const missing = getMissingFundingCompliance(formData);
+                  if (missing.length === 0) return null;
+                  return (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 space-y-1">
+                      <div className="font-semibold flex items-center gap-1.5">
+                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                        <span>Business plan and legal registration required for funding above ₹30 lakh</span>
+                      </div>
+                      <p className="text-[11px] text-amber-700">
+                        Complete these before saving: {missing.join(' • ')}
+                      </p>
+                    </div>
+                  );
+                })()}
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    onClick={handleCancelEdit}
+                    disabled={isSaving}
+                    className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => handleSaveSection('financials')}
+                    disabled={isSaving || getMissingFundingCompliance(formData).length > 0}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-xs transition"
+                  >
+                    {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                    Save Financials
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1 text-xs">
+                <div>
+                  <span className="text-xs text-slate-500 font-normal block">Monthly recurring (MRR)</span>
+                  <span className="text-sm font-medium text-slate-900 mt-0.5 block font-mono">
+                    ${Number(startup?.mrr || startup?.monthly_revenue || 0).toLocaleString()}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-xs text-slate-500 font-normal block">Annual run rate (ARR)</span>
+                  <span className="text-sm font-medium text-slate-900 mt-0.5 block font-mono">
+                    ${Number(startup?.annual_revenue || (startup?.mrr ? startup.mrr * 12 : 0)).toLocaleString()}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-xs text-slate-500 font-normal block">Total funding raised</span>
+                  <span className="text-sm font-medium text-slate-900 mt-0.5 block font-mono">
+                    ${Number(startup?.funding_raised || 0).toLocaleString()}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-xs text-slate-500 font-normal block">Active customers</span>
+                  <span className="text-sm font-medium text-slate-900 mt-0.5 block font-mono">
+                    {Number(startup?.customer_count || 0).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Section: Legal Details */}
           <div id="section-legal" className="space-y-4 py-6">
@@ -1445,148 +1587,6 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
           </div>
         )}
       </div>
-
-          {/* Section: Financials & Traction */}
-          <div id="section-financials" className="space-y-4 py-6">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-                  <TrendingUp className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Funding &amp; financials</h3>
-                  <p className="text-xs text-slate-500 font-normal">Revenue figures, MRR, capital raised, and active customer base.</p>
-                </div>
-              </div>
-              {!isReadOnly && activeEditingSection !== 'financials' && (
-                <button
-                  onClick={() => handleStartEdit('financials')}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer shadow-2xs"
-                >
-                  <Edit2 className="w-3 h-3 text-slate-500" />
-                  <span>Edit</span>
-                </button>
-              )}
-            </div>
-
-            {activeEditingSection === 'financials' ? (
-              <div className="space-y-4 pt-2">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Monthly recurring revenue ($)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={formData.mrr !== undefined ? formData.mrr : 0}
-                      onChange={(e) => handleFieldChange('mrr', e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Monthly revenue ($)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={formData.monthly_revenue !== undefined ? formData.monthly_revenue : 0}
-                      onChange={(e) => handleFieldChange('monthly_revenue', e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      Total funding raised (₹ / $)
-                      {Number(formData.funding_raised || 0) >= FUNDING_COMPLIANCE_THRESHOLD && (
-                        <span className="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                          Compliance Required
-                        </span>
-                      )}
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={formData.funding_raised !== undefined ? formData.funding_raised : 0}
-                      onChange={(e) => handleFieldChange('funding_raised', e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Active customer count</label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={formData.customer_count !== undefined ? formData.customer_count : 0}
-                      onChange={(e) => handleFieldChange('customer_count', e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                </div>
-
-                {(() => {
-                  const missing = getMissingFundingCompliance(formData);
-                  if (missing.length === 0) return null;
-                  return (
-                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 space-y-1">
-                      <div className="font-semibold flex items-center gap-1.5">
-                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                        <span>Business plan and legal registration required for funding above ₹30 lakh</span>
-                      </div>
-                      <p className="text-[11px] text-amber-700">
-                        Complete these before saving: {missing.join(' • ')}
-                      </p>
-                    </div>
-                  );
-                })()}
-
-                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                  <button
-                    onClick={handleCancelEdit}
-                    disabled={isSaving}
-                    className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={() => handleSaveSection('financials')}
-                    disabled={isSaving || getMissingFundingCompliance(formData).length > 0}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-xs transition"
-                  >
-                    {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                    Save Financials
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1 text-xs">
-                <div>
-                  <span className="text-xs text-slate-500 font-normal block">Monthly recurring (MRR)</span>
-                  <span className="text-sm font-medium text-slate-900 mt-0.5 block font-mono">
-                    ${Number(startup?.mrr || startup?.monthly_revenue || 0).toLocaleString()}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-xs text-slate-500 font-normal block">Annual run rate (ARR)</span>
-                  <span className="text-sm font-medium text-slate-900 mt-0.5 block font-mono">
-                    ${Number(startup?.annual_revenue || (startup?.mrr ? startup.mrr * 12 : 0)).toLocaleString()}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-xs text-slate-500 font-normal block">Total funding raised</span>
-                  <span className="text-sm font-medium text-slate-900 mt-0.5 block font-mono">
-                    ${Number(startup?.funding_raised || 0).toLocaleString()}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-xs text-slate-500 font-normal block">Active customers</span>
-                  <span className="text-sm font-medium text-slate-900 mt-0.5 block font-mono">
-                    {Number(startup?.customer_count || 0).toLocaleString()}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
 
           {/* Section: Incubation Details */}
           <div id="section-incubation" className="space-y-4 py-6">

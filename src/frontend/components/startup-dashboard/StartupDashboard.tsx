@@ -14,6 +14,7 @@ import { ActivityLogTab } from './ActivityLogTab';
 import { SurveysTab } from './SurveysTab';
 import { PublishedPoliciesView } from '@/frontend/components/policies/PublishedPoliciesView';
 import { NotificationBell } from '@/frontend/components/notifications/NotificationBell';
+import { CompetitiveAnalysisTab } from './CompetitiveAnalysisTab';
 import { DashboardTab, StartupProfile } from './types';
 import { StartupDetailModal } from './StartupDetailModal';
 import StartupLogo from '@/frontend/components/ui/StartupLogo';
@@ -38,6 +39,7 @@ import {
   AlertCircle,
   ArrowLeftRight,
   ClipboardList,
+  Target,
 } from 'lucide-react';
 import Link from 'next/link';
 import Logo from '@/frontend/components/ui/Logo';
@@ -681,6 +683,17 @@ export default function StartupDashboard({
             <ShieldCheck className="w-4 h-4" />
             <span>Policies</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('competitive')}
+            className={`h-full inline-flex items-center gap-2 text-sm font-medium border-b-2 transition-colors cursor-pointer shrink-0 ${activeTab === 'competitive'
+              ? 'border-blue-600 text-blue-600 font-semibold'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+          >
+            <Target className="w-4 h-4" />
+            <span>Competitive Analysis</span>
+          </button>
         </div>
       </nav>
 
@@ -713,18 +726,27 @@ export default function StartupDashboard({
           )}
           {activeTab === 'activity' && <ActivityLogTab startup={rawStartup} readOnly={readOnly} />}
           {activeTab === 'surveys' && (
-          <SurveysTab
-            readOnly={readOnly}
-            hasBusinessPlan={Boolean(rawStartup?.business_plan_url)}
-            complianceProfile={{
-              business_plan_url: rawStartup?.business_plan_url,
-              legally_registered: rawStartup?.legally_registered,
-              registration_type: rawStartup?.registration_type,
-              registration_certificate_url: rawStartup?.registration_certificate_url,
-            }}
-          />
-        )}
-        {activeTab === 'policies' && <PublishedPoliciesView readOnly={readOnly} />}
+            <SurveysTab
+              readOnly={readOnly}
+              hasBusinessPlan={Boolean(rawStartup?.business_plan_url)}
+              complianceProfile={{
+                business_plan_url: rawStartup?.business_plan_url,
+                legally_registered: rawStartup?.legally_registered,
+                registration_type: rawStartup?.registration_type,
+                registration_certificate_url: rawStartup?.registration_certificate_url,
+              }}
+            />
+          )}
+          {activeTab === 'policies' && <PublishedPoliciesView readOnly={readOnly} />}
+          {activeTab === 'competitive' && (
+            <CompetitiveAnalysisTab
+              startup={rawStartup}
+              readOnly={readOnly}
+              isProfileModalOpen={isStartupModalOpen}
+              onOpenProfile={(section) => handleOpenProfileSection(section || 'overview')}
+              onStartupUpdate={handleStartupUpdate}
+            />
+          )}
         </div>
       </main>
 
