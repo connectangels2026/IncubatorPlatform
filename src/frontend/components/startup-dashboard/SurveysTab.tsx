@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { apiClient } from '@/services/apiClient';
 import { Modal } from '@/frontend/components/ui/Modal';
+import { FUNDING_COMPLIANCE_THRESHOLD, getMissingFundingCompliance } from '@/shared/compliance';
 import {
   ClipboardList,
   Plus,
@@ -37,6 +38,13 @@ export interface StartupSurvey {
 
 interface SurveysTabProps {
   readOnly?: boolean;
+  hasBusinessPlan?: boolean;
+  complianceProfile?: {
+    business_plan_url?: string | null;
+    legally_registered?: boolean | null;
+    registration_type?: string | null;
+    registration_certificate_url?: string | null;
+  };
 }
 
 function formatCurrency(val: number) {
@@ -53,7 +61,7 @@ function formatDate(raw?: string | null) {
   return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false }) => {
+export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBusinessPlan = false, complianceProfile }) => {
   const [surveys, setSurveys] = useState<StartupSurvey[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAddingNext, setIsAddingNext] = useState(false);
@@ -125,6 +133,17 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false }) => {
 
   const handleSaveSurvey = async (targetStatus: 'pending' | 'submitted') => {
     if (!editingSurvey || isSaving) return;
+    if (targetStatus === 'submitted' && (Number(form.funding_raised) || 0) >= FUNDING_COMPLIANCE_THRESHOLD) {
+      const missing = complianceProfile
+        ? getMissingFundingCompliance({ ...complianceProfile, funding_raised: form.funding_raised })
+        : !hasBusinessPlan
+          ? ['Business plan document upload']
+          : [];
+      if (missing.length > 0) {
+        setFormError(`Business plan and legal registration required for funding above ₹30 lakh. Missing: ${missing.join(', ')}`);
+        return;
+      }
+    }
     setIsSaving(true);
     setFormError(null);
     try {
@@ -420,13 +439,12 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false }) => {
                       type="button"
                       disabled={isLocked}
                       onClick={() => openModalForSurvey(survey)}
-                      className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition ${
-                        isLocked
+                      className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition ${isLocked
                           ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                           : isSubmitted
                             ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer'
                             : 'bg-slate-900 text-white hover:bg-slate-800 cursor-pointer'
-                      }`}
+                        }`}
                     >
                       {isLocked ? (
                         <>

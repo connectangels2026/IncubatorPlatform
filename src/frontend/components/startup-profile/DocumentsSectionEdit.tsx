@@ -858,6 +858,12 @@ export const DocumentsSectionEdit: React.FC<DocumentsSectionEditProps> = ({
             </div>
           </div>
 
+          {Number(formData.funding_raised || 0) >= 3_000_000 && !formData.business_plan_url && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+              <span className="font-semibold">Business plan required for funding above ₹30 lakh.</span> Please upload your Business plan document.
+            </div>
+          )}
+
           {/* Mode 1: Upload File */}
           {bizMode === 'upload' ? (
             <div>

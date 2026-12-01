@@ -287,6 +287,10 @@ export class StartupService {
       query = query
         .gte('funding_raised', 3_000_000)
         .or('business_plan_url.is.null,business_plan_url.eq.,legally_registered.is.null,legally_registered.eq.false,registration_certificate_url.is.null,registration_certificate_url.eq.,registration_type.is.null,registration_type.eq.');
+    } else if (filter.compliance === 'business_plan_missing') {
+      query = query
+        .gte('funding_raised', 3_000_000)
+        .or('business_plan_url.is.null,business_plan_url.eq.');
     }
 
     // Search

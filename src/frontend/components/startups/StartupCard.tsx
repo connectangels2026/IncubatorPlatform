@@ -245,20 +245,18 @@ export const StartupCard: React.FC<StartupCardProps> = ({
         {/* Merch Badges */}
         <div className="flex items-center gap-1.5 flex-wrap mb-3">
           <span
-            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${
-              startup.has_tshirt
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${startup.has_tshirt
                 ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                 : "bg-slate-100 text-slate-500 border-slate-200"
-            }`}
+              }`}
           >
             {startup.has_tshirt ? "T-shirt ✓" : "No T-shirt"}
           </span>
           <span
-            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${
-              startup.has_waistcoat
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${startup.has_waistcoat
                 ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                 : "bg-slate-100 text-slate-500 border-slate-200"
-            }`}
+              }`}
           >
             {startup.has_waistcoat ? "Waistcoat ✓" : "No Waistcoat"}
           </span>
@@ -270,20 +268,18 @@ export const StartupCard: React.FC<StartupCardProps> = ({
                   : "Entity missing"}
               </span>
               <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${
-                  startup.business_plan_url
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${startup.business_plan_url
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    : "bg-amber-50 text-amber-700 border-amber-200"
-                }`}
+                    : "bg-rose-50 text-rose-700 border-rose-200"
+                  }`}
               >
                 {startup.business_plan_url ? "Business plan ✓" : "Business plan missing"}
               </span>
               <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${
-                  startup.legally_registered && startup.registration_certificate_url
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${startup.legally_registered && startup.registration_certificate_url
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                     : "bg-amber-50 text-amber-700 border-amber-200"
-                }`}
+                  }`}
               >
                 {startup.legally_registered && startup.registration_certificate_url
                   ? "Registered ✓"

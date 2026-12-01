@@ -712,7 +712,18 @@ export default function StartupDashboard({
             />
           )}
           {activeTab === 'activity' && <ActivityLogTab startup={rawStartup} readOnly={readOnly} />}
-          {activeTab === 'surveys' && <SurveysTab readOnly={readOnly} />}
+          {activeTab === 'surveys' && (
+          <SurveysTab
+            readOnly={readOnly}
+            hasBusinessPlan={Boolean(rawStartup?.business_plan_url)}
+            complianceProfile={{
+              business_plan_url: rawStartup?.business_plan_url,
+              legally_registered: rawStartup?.legally_registered,
+              registration_type: rawStartup?.registration_type,
+              registration_certificate_url: rawStartup?.registration_certificate_url,
+            }}
+          />
+        )}
         {activeTab === 'policies' && <PublishedPoliciesView readOnly={readOnly} />}
         </div>
       </main>

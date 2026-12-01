@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { getMissingFundingCompliance, normalizeEntityType, FUNDING_COMPLIANCE_THRESHOLD } from "@/shared/compliance";
 import {
   Search,
   CheckCircle,
@@ -847,14 +848,23 @@ export const StartupsPage: React.FC = () => {
         (selectedMerch === "no_tshirt" && !s.has_tshirt) ||
         (selectedMerch === "has_waistcoat" && Boolean(s.has_waistcoat)) ||
         (selectedMerch === "no_waistcoat" && !s.has_waistcoat);
+      const matchEntityType =
+        selectedEntityType === "all" ||
+        normalizeEntityType(s.registration_type) === selectedEntityType;
+      const matchCompliance =
+        selectedCompliance === "all" ||
+        (selectedCompliance === "pending" && getMissingFundingCompliance(s).length > 0) ||
+        (selectedCompliance === "business_plan_missing" &&
+          Number(s.funding_raised || 0) >= FUNDING_COMPLIANCE_THRESHOLD &&
+          !s.business_plan_url);
 
-      return matchSearch && matchIndustry && matchStage && matchCohort && matchDashboard && matchMerch;
+      return matchSearch && matchIndustry && matchStage && matchCohort && matchDashboard && matchMerch && matchEntityType && matchCompliance;
     }).sort((a, b) => {
       if (sortBy === "name-asc") return a.name.localeCompare(b.name);
       if (sortBy === "name-desc") return b.name.localeCompare(a.name);
       return 0;
     });
-  }, [startups, debouncedSearch, selectedIndustry, selectedStage, selectedCohort, selectedDashboard, selectedMerch, sortBy]);
+  }, [startups, debouncedSearch, selectedIndustry, selectedStage, selectedCohort, selectedDashboard, selectedMerch, selectedEntityType, selectedCompliance, sortBy]);
 
   // Status Partitioning (Queue = Pending, Active = Active, Inactive = Inactive, Exited = Exited)
   const queueStartups = useMemo(() => {
@@ -2357,6 +2367,7 @@ export const StartupsPage: React.FC = () => {
               >
                 <option value="all">Compliance: All</option>
                 <option value="pending">Compliance pending</option>
+                <option value="business_plan_missing">Business plan missing</option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>

@@ -235,6 +235,12 @@ export function PitchPrototypeTab({ startup, onOpenProfile, readOnly = false }: 
             </div>
           </div>
 
+          {Number(startup?.funding_raised || startup?.funding_ask || 0) >= 3_000_000 && !startup?.business_plan_url && (
+            <div className="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+              <span className="font-semibold">Business plan required for funding above ₹30 lakh.</span> Please upload your Business plan document to submit funding updates.
+            </div>
+          )}
+
           {/* Business Plan Card */}
           <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -245,7 +251,14 @@ export function PitchPrototypeTab({ startup, onOpenProfile, readOnly = false }: 
                 <FileText className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <span className="text-xs text-slate-500 block">Business plan</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-slate-500 block">Business plan</span>
+                  {Number(startup?.funding_raised || startup?.funding_ask || 0) >= 3_000_000 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                      Required
+                    </span>
+                  )}
+                </div>
                 {startup?.business_plan_url ? (
                   <p className="text-sm font-medium text-slate-900 truncate" title={startup.business_plan_url}>
                     {getFileName(startup.business_plan_url, 'Business_Plan.pdf')}
@@ -284,6 +297,12 @@ export function PitchPrototypeTab({ startup, onOpenProfile, readOnly = false }: 
               ) : null}
             </div>
           </div>
+
+          {Number(startup?.funding_raised || startup?.funding_ask || 0) >= 3_000_000 && !startup?.business_plan_url && (
+            <div className="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+              <span className="font-semibold">Business plan required for funding above ₹30 lakh.</span> Please upload your Business plan document to submit funding updates.
+            </div>
+          )}
         </div>
 
         {/* One-pager File Row */}

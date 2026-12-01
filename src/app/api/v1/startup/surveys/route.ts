@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAuth } from '@/backend/middleware/auth';
 import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
+import { FUNDING_COMPLIANCE_THRESHOLD, getMissingFundingCompliance } from '@/shared/compliance';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,6 +90,53 @@ export async function POST(req: NextRequest) {
 
     const nextNo = (latest?.survey_no || 0) + 1;
     const status = body.status === 'submitted' ? 'submitted' : 'pending';
+    const fundingAmt = Number(body.funding_raised) || 0;
+
+    if (status === 'submitted' && fundingAmt >= FUNDING_COMPLIANCE_THRESHOLD) {
+      const { data: st } = await supabaseAdmin
+        .from('startups')
+        .select('id, organization_id, founder_id, business_plan_url, legally_registered, registration_type, registration_certificate_url')
+        .eq('id', startupId)
+        .maybeSingle();
+
+      const missing = getMissingFundingCompliance({
+        funding_raised: fundingAmt,
+        business_plan_url: st?.business_plan_url,
+        legally_registered: st?.legally_registered,
+        registration_type: st?.registration_type,
+        registration_certificate_url: st?.registration_certificate_url,
+      });
+
+      if (missing.length > 0) {
+        if (st?.founder_id && st?.organization_id) {
+          const { data: existingNotif } = await supabaseAdmin
+            .from('notifications')
+            .select('id')
+            .eq('recipient_id', st.founder_id)
+            .eq('title', 'Business plan and legal registration required for funding above ₹30 lakh')
+            .eq('is_read', false)
+            .limit(1)
+            .maybeSingle();
+
+          if (!existingNotif) {
+            await supabaseAdmin.from('notifications').insert({
+              organization_id: st.organization_id,
+              recipient_id: st.founder_id,
+              title: 'Business plan and legal registration required for funding above ₹30 lakh',
+              message: `Missing required compliance items: ${missing.join(', ')}.`,
+              notification_type: 'compliance_required',
+              related_entity_type: 'startup',
+              related_entity_id: st.id,
+              is_read: false,
+            });
+          }
+        }
+        return NextResponse.json(
+          { error: `Business plan and legal registration required for funding above ₹30 lakh. Missing: ${missing.join(', ')}` },
+          { status: 400 }
+        );
+      }
+    }
 
     const { data: created, error } = await supabaseAdmin
       .from('startup_surveys')
@@ -152,6 +200,54 @@ export async function PATCH(req: NextRequest) {
     }
 
     const nextStatus = body.status === 'submitted' ? 'submitted' : 'pending';
+    const fundingAmt = Number(body.funding_raised) || 0;
+
+    if (nextStatus === 'submitted' && fundingAmt >= FUNDING_COMPLIANCE_THRESHOLD) {
+      const { data: st } = await supabaseAdmin
+        .from('startups')
+        .select('id, organization_id, founder_id, business_plan_url, legally_registered, registration_type, registration_certificate_url')
+        .eq('id', startupId)
+        .maybeSingle();
+
+      const missing = getMissingFundingCompliance({
+        funding_raised: fundingAmt,
+        business_plan_url: st?.business_plan_url,
+        legally_registered: st?.legally_registered,
+        registration_type: st?.registration_type,
+        registration_certificate_url: st?.registration_certificate_url,
+      });
+
+      if (missing.length > 0) {
+        if (st?.founder_id && st?.organization_id) {
+          const { data: existingNotif } = await supabaseAdmin
+            .from('notifications')
+            .select('id')
+            .eq('recipient_id', st.founder_id)
+            .eq('title', 'Business plan and legal registration required for funding above ₹30 lakh')
+            .eq('is_read', false)
+            .limit(1)
+            .maybeSingle();
+
+          if (!existingNotif) {
+            await supabaseAdmin.from('notifications').insert({
+              organization_id: st.organization_id,
+              recipient_id: st.founder_id,
+              title: 'Business plan and legal registration required for funding above ₹30 lakh',
+              message: `Missing required compliance items: ${missing.join(', ')}.`,
+              notification_type: 'compliance_required',
+              related_entity_type: 'startup',
+              related_entity_id: st.id,
+              is_read: false,
+            });
+          }
+        }
+        return NextResponse.json(
+          { error: `Business plan and legal registration required for funding above ₹30 lakh. Missing: ${missing.join(', ')}` },
+          { status: 400 }
+        );
+      }
+    }
+
     const patch: Record<string, any> = {
       status: nextStatus,
       revenue: Number(body.revenue) || 0,
