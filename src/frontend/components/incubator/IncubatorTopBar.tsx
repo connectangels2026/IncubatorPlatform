@@ -155,6 +155,14 @@ export function IncubatorTopBar({
 
               <div className="py-1">
                 <Link
+                  href="/incubator/profile"
+                  onClick={() => setDropdownOpen(false)}
+                  className="w-full px-4 py-2 text-xs text-left font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition"
+                >
+                  <Building2 className="w-4 h-4 text-slate-400" />
+                  <span>Incubator profile</span>
+                </Link>
+                <Link
                   href="/incubator/settings"
                   onClick={() => setDropdownOpen(false)}
                   className="w-full px-4 py-2 text-xs text-left font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition"
