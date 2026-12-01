@@ -44771,6 +44771,18 @@
       "type": "external"
     },
     {
+      "id": "ref_https",
+      "label": "ref_https",
+      "_origin": "semantic",
+      "community": 209,
+      "community_name": "ref_https",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "ref_https",
+      "source_file": "",
+      "type": "external"
+    },
+    {
       "id": "ambiguous_python_import_3f303518c255",
       "label": "ambiguous_python_import_3f303518c255",
       "_origin": "semantic",
@@ -45031,17 +45043,6 @@
       "external": true,
       "file_type": "concept",
       "norm_label": "ref_path",
-      "source_file": "",
-      "type": "external"
-    },
-    {
-      "id": "ref_https",
-      "label": "ref_https",
-      "community": 209,
-      "community_name": "ref_https",
-      "external": true,
-      "file_type": "concept",
-      "norm_label": "ref_https",
       "source_file": "",
       "type": "external"
     }
@@ -89265,7 +89266,7 @@
       "confidence_score": 1.0,
       "context": "import",
       "source_file": "supabase/functions/incubator-renewal-reminder/index.ts",
-      "source_location": "L3",
+      "source_location": "L4",
       "weight": 1.0
     },
     {

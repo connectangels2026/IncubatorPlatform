@@ -622,7 +622,7 @@ export default function PreIncubatorApplicationPage() {
           {/* Brand Logo & Back to Programs */}
           <div className="flex items-center gap-3">
             <Link
-              href="/programs"
+              href="/startup/application"
               className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition"
               title="Back to programs"
             >
@@ -1984,7 +1984,7 @@ export default function PreIncubatorApplicationPage() {
                           </p>
                           <div className="mt-4 flex items-center justify-center gap-3">
                             <Link
-                              href="/programs"
+                              href="/startup/application"
                               className="px-3.5 py-2 bg-white text-emerald-700 rounded-lg font-medium text-xs hover:bg-emerald-50 transition shadow-2xs"
                             >
                               Explore programs

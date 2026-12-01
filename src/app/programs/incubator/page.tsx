@@ -414,7 +414,7 @@ export default function IncubatorForm() {
     <div className="min-h-screen bg-gradient-to-br from-slate-100 via-slate-50 to-slate-100 text-slate-900">
       <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
-          <Link href="/programs" className="flex items-center gap-2 hover:opacity-80 transition">
+          <Link href="/startup/application" className="flex items-center gap-2 hover:opacity-80 transition">
             <ArrowLeft className="w-5 h-5" />
             <span className="text-xl font-bold">Incubator Program</span>
           </Link>
@@ -1192,7 +1192,7 @@ function SubmissionSuccess() {
             Keep an eye on your email for updates.
           </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-          <Link href="/programs">
+          <Link href="/startup/application">
             <Button variant="outline" className="w-full sm:w-auto px-6 py-5 text-sm font-semibold border-slate-300 text-slate-700 hover:bg-slate-50">
               Explore Programs
             </Button>

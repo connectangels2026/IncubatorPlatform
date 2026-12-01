@@ -475,7 +475,7 @@ function StatusContent() {
             </p>
           </div>
           <Link
-            href="/programs"
+            href="/startup/application"
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs transition-colors shadow-2xs w-full"
           >
             <span>Explore programs</span>
@@ -568,7 +568,7 @@ function StatusContent() {
             )}
 
             <Link
-              href="/programs"
+              href="/startup/application"
               className="px-3 py-1.5 rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 font-medium text-xs transition-colors flex items-center gap-1.5 border border-slate-200"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-slate-500" />
