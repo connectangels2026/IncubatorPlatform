@@ -727,6 +727,7 @@ export default function StartupDashboard({
           {activeTab === 'activity' && <ActivityLogTab startup={rawStartup} readOnly={readOnly} />}
           {activeTab === 'surveys' && (
             <SurveysTab
+              startupId={rawStartup?.id}
               readOnly={readOnly}
               hasBusinessPlan={Boolean(rawStartup?.business_plan_url)}
               complianceProfile={{

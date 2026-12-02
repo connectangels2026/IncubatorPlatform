@@ -2190,9 +2190,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/StartupDashboard.tsx": {
-    "mtime": 1796138869.4993901,
-    "seen": 1796139093.6415036,
-    "ast_hash": "1e0146a5cac672c1c3583d4e68e52974",
+    "mtime": 1796184292.7922797,
+    "seen": 1796184387.1417227,
+    "ast_hash": "ba09bf4ce6fcd5c2813c03eadf7a47a2",
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/StartupDashboardHeader.tsx": {
@@ -2556,9 +2556,9 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/startups/my-startups/route.ts": {
-    "mtime": 1795621423.6057613,
-    "seen": 1796017610.1735284,
-    "ast_hash": "d5b050c35bb34eda35d839fa0fce9485",
+    "mtime": 1796141021.2435117,
+    "seen": 1796184387.029522,
+    "ast_hash": "7568f1030dc2f058374451559ff27278",
     "semantic_hash": ""
   },
   "src/app/choose-startup/page.tsx": {
@@ -2628,15 +2628,15 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/startup/surveys/route.ts": {
-    "mtime": 1796138446.7245524,
-    "seen": 1796138838.787339,
-    "ast_hash": "ad4e7a899ad54020d2f8c6579a000997",
+    "mtime": 1796219380.3730197,
+    "seen": 1796219395.9724822,
+    "ast_hash": "ebc5cec5ad72ee2940cf6f28006803a0",
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/SurveysTab.tsx": {
-    "mtime": 1796138446.9477527,
-    "seen": 1796138838.9451218,
-    "ast_hash": "0bcc5e9bef9eb3fe9f9193d5f01f6eec",
+    "mtime": 1796219380.7017596,
+    "seen": 1796219396.1210773,
+    "ast_hash": "baebacb2c949150a69c21e67ff291209",
     "semantic_hash": ""
   },
   "src/app/api/v1/incubator/startups/[id]/surveys/route.ts": {

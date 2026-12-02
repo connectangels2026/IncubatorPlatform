@@ -38,6 +38,7 @@ export interface StartupSurvey {
 }
 
 interface SurveysTabProps {
+  startupId?: string;
   readOnly?: boolean;
   hasBusinessPlan?: boolean;
   complianceProfile?: {
@@ -64,7 +65,7 @@ function formatDate(raw?: string | null) {
   return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBusinessPlan = false, complianceProfile }) => {
+export const SurveysTab: React.FC<SurveysTabProps> = ({ startupId, readOnly = false, hasBusinessPlan = false, complianceProfile }) => {
   const [surveys, setSurveys] = useState<StartupSurvey[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAddingNext, setIsAddingNext] = useState(false);
@@ -86,7 +87,9 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
   const fetchSurveys = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiClient.get('/startup/surveys');
+      const res = await apiClient.get('/startup/surveys', {
+        params: startupId ? { startup_id: startupId } : undefined,
+      });
       setSurveys(Array.isArray(res.data?.data) ? res.data.data : []);
     } catch (err) {
       console.error('Failed to load startup surveys:', err);
@@ -94,7 +97,7 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [startupId]);
 
   useEffect(() => {
     fetchSurveys();
@@ -104,7 +107,7 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
     if (isAddingNext || readOnly) return;
     setIsAddingNext(true);
     try {
-      const res = await apiClient.post('/startup/surveys', {});
+      const res = await apiClient.post('/startup/surveys', startupId ? { startup_id: startupId } : {});
       if (res.data?.data) {
         setSurveys((prev) => [...prev, res.data.data]);
       } else {
@@ -153,6 +156,7 @@ export const SurveysTab: React.FC<SurveysTabProps> = ({ readOnly = false, hasBus
     try {
       const res = await apiClient.patch('/startup/surveys', {
         id: editingSurvey.id,
+        startup_id: startupId,
         status: targetStatus,
         expected_funding: form.expected_funding === '' ? null : Number(form.expected_funding),
         customers: Number(form.customers) || 0,

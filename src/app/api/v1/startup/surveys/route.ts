@@ -1,24 +1,67 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAuth } from '@/backend/middleware/auth';
 import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
+import { StartupService } from '@/backend/services/startupService';
 import { FUNDING_COMPLIANCE_THRESHOLD, getMissingFundingCompliance } from '@/shared/compliance';
 
 export const dynamic = 'force-dynamic';
 
-async function resolveSessionStartupId(req: NextRequest, user: any): Promise<string | null> {
+const isUuid = (v?: string | null) =>
+  Boolean(v && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v));
+
+async function resolveSessionStartupId(req: NextRequest, user: any, bodyStartupId?: string): Promise<string | null> {
   if (!user?.id && !user?.email) return null;
 
   const emailLower = (user.email || '').trim().toLowerCase();
   const selectedCookieId = req.cookies.get('selected_startup_id')?.value;
+  const requestedId = req.nextUrl.searchParams.get('startup_id') || bodyStartupId;
 
-  const ownerFilter =
-    user.id && emailLower
-      ? `founder_id.eq.${user.id},founder_email.ilike.${emailLower}`
-      : user.id
-        ? `founder_id.eq.${user.id}`
-        : `founder_email.ilike.${emailLower}`;
+  const clauses: string[] = [];
+  if (isUuid(user.id)) {
+    clauses.push(`founder_id.eq.${user.id}`);
+    clauses.push(`created_by.eq.${user.id}`);
+  }
+  if (emailLower) {
+    clauses.push(`founder_email.ilike.${emailLower}`);
+    clauses.push(`email.ilike.${emailLower}`);
+  }
+  const ownerFilter = clauses.join(',');
 
-  if (selectedCookieId) {
+  if (requestedId && isUuid(requestedId)) {
+    if (ownerFilter) {
+      const { data: owned } = await supabaseAdmin
+        .from('startups')
+        .select('id')
+        .eq('id', requestedId)
+        .or(ownerFilter)
+        .is('deleted_at', null)
+        .maybeSingle();
+      if (owned?.id) return owned.id;
+    }
+    const role = (user.role || '').toLowerCase();
+    const isStaff =
+      role === 'super-admin' ||
+      role === 'super_admin' ||
+      role.includes('admin') ||
+      role.includes('incubator') ||
+      Boolean(user.organization_id);
+    if (isStaff) {
+      const { data: orgStartup } = await supabaseAdmin
+        .from('startups')
+        .select('id, organization_id')
+        .eq('id', requestedId)
+        .is('deleted_at', null)
+        .maybeSingle();
+      if (
+        orgStartup?.id &&
+        (!user.organization_id || !orgStartup.organization_id || orgStartup.organization_id === user.organization_id)
+      ) {
+        return orgStartup.id;
+      }
+    }
+  }
+
+  if (selectedCookieId && isUuid(selectedCookieId) && ownerFilter) {
     const { data: selected } = await supabaseAdmin
       .from('startups')
       .select('id')
@@ -30,16 +73,21 @@ async function resolveSessionStartupId(req: NextRequest, user: any): Promise<str
     if (selected?.id) return selected.id;
   }
 
-  const { data: fallback } = await supabaseAdmin
-    .from('startups')
-    .select('id')
-    .or(ownerFilter)
-    .is('deleted_at', null)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  if (ownerFilter) {
+    const { data: fallback } = await supabaseAdmin
+      .from('startups')
+      .select('id')
+      .or(ownerFilter)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
-  return fallback?.id || null;
+    if (fallback?.id) return fallback.id;
+  }
+
+  const meStartup = await StartupService.getStartup('me', user).catch(() => null);
+  return meStartup?.id || null;
 }
 
 export async function GET(req: NextRequest) {
@@ -73,12 +121,11 @@ export async function POST(req: NextRequest) {
     const { user, errorResponse } = await verifyAuth(req);
     if (errorResponse) return errorResponse;
 
-    const startupId = await resolveSessionStartupId(req, user);
+    const body = await req.json().catch(() => ({}));
+    const startupId = await resolveSessionStartupId(req, user, body?.startup_id);
     if (!startupId) {
       return NextResponse.json({ error: 'Startup not found for authenticated founder' }, { status: 404 });
     }
-
-    const body = await req.json().catch(() => ({}));
 
     const { data: latest } = await supabaseAdmin
       .from('startup_surveys')
@@ -176,12 +223,11 @@ export async function PATCH(req: NextRequest) {
     const { user, errorResponse } = await verifyAuth(req);
     if (errorResponse) return errorResponse;
 
-    const startupId = await resolveSessionStartupId(req, user);
+    const body = await req.json().catch(() => ({}));
+    const startupId = await resolveSessionStartupId(req, user, body?.startup_id);
     if (!startupId) {
       return NextResponse.json({ error: 'Startup not found for authenticated founder' }, { status: 404 });
     }
-
-    const body = await req.json().catch(() => ({}));
     const id = body.id;
     if (!id) {
       return NextResponse.json({ error: 'Survey ID is required' }, { status: 400 });
