@@ -27,6 +27,8 @@ interface FormData {
   businessName: string;
   businessDescription: string;
   website?: string;
+  is_registered: boolean;
+  registration_number: string;
   problemSolved: string;
   targetMarket: string;
   ideaStage: string;
@@ -80,6 +82,8 @@ const INITIAL_FORM_DATA: FormData = {
   businessName: "",
   businessDescription: "",
   website: "",
+  is_registered: false,
+  registration_number: "",
   problemSolved: "",
   targetMarket: "",
   ideaStage: "",
@@ -433,6 +437,11 @@ export default function IncubatorForm() {
             applicant_email: applicantEmail,
             startup_name: formData.businessName,
             pitch: formData.businessDescription,
+            is_registered: Boolean(formData.is_registered),
+            registration_number:
+              formData.is_registered && formData.registration_number.trim()
+                ? formData.registration_number.trim()
+                : null,
             form_data: {
               ...formData,
               fullName: applicantName,
@@ -746,6 +755,35 @@ function Section1({ formData, setFormData, errors }: any) {
         placeholder="https://yourstartup.com (optional)"
         error={errors.website}
       />
+
+      <div className="space-y-3">
+        <label className="inline-flex items-center gap-2.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={Boolean(formData.is_registered)}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              setFormData({
+                ...formData,
+                is_registered: checked,
+                registration_number: checked ? formData.registration_number : '',
+              });
+            }}
+            className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 accent-blue-600 cursor-pointer"
+          />
+          <span>My Startup is registered</span>
+        </label>
+
+        {formData.is_registered && (
+          <FormInput
+            label="Registration Number"
+            required={false}
+            value={formData.registration_number || ''}
+            onChange={(e) => setFormData({ ...formData, registration_number: e.target.value })}
+            placeholder="e.g. U72900KA2024PTC123456 (optional)"
+          />
+        )}
+      </div>
 
       <FormTextarea
         label="Problem Solved"

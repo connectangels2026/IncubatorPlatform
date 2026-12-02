@@ -315,6 +315,11 @@ export async function POST(req: NextRequest) {
       score: null,
       uploaded_documents: uploadedDocs,
       mou_signed: false,
+      is_registered: Boolean(body.is_registered ?? body.form_data?.is_registered ?? false),
+      registration_number:
+        Boolean(body.is_registered ?? body.form_data?.is_registered)
+          ? (body.registration_number ?? body.form_data?.registration_number ?? null) || null
+          : null,
       incubator_name_text: targetIncubatorName || null,
       super_admin_status: 'pending',
     };
