@@ -360,9 +360,9 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/co-incubations/[id]/status/route.ts": {
-    "mtime": 1796220478.0658548,
-    "seen": 1796220697.4884558,
-    "ast_hash": "deeef73fac1ebaa664c55cb7a2dfc7a0",
+    "mtime": 1796220884.15108,
+    "seen": 1796220980.0832233,
+    "ast_hash": "b77771c83ab70eb753ee8cb638bb998d",
     "semantic_hash": ""
   },
   "src/app/api/v1/co-incubations/route.ts": {
@@ -1860,8 +1860,8 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/AddCoIncubatorModal.tsx": {
-    "mtime": 1796220496.94642,
-    "seen": 1796220697.6548934,
+    "mtime": 1796220721.9323883,
+    "seen": 1796220980.2552483,
     "ast_hash": "6d9070d4a13750bb845a3b8db2086729",
     "semantic_hash": ""
   },
@@ -2172,9 +2172,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/OverviewTab.tsx": {
-    "mtime": 1795269889.5093665,
-    "seen": 1795274974.7885506,
-    "ast_hash": "fc0c498282b22aad965c3fdd5557fcda",
+    "mtime": 1796220853.65136,
+    "seen": 1796220980.2471695,
+    "ast_hash": "7ae42a0d9cf8c1deb1c4990883ed97c9",
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/PitchPrototypeTab.tsx": {
@@ -2190,9 +2190,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/StartupDashboard.tsx": {
-    "mtime": 1796184292.7922797,
-    "seen": 1796184387.1417227,
-    "ast_hash": "ba09bf4ce6fcd5c2813c03eadf7a47a2",
+    "mtime": 1796220871.1059964,
+    "seen": 1796220980.24917,
+    "ast_hash": "0d469c48985514bd42d57b66be8d8c73",
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/StartupDashboardHeader.tsx": {
@@ -2202,9 +2202,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/types.ts": {
-    "mtime": 1796138869.9488113,
-    "seen": 1796139093.6470196,
-    "ast_hash": "c7c7d687fb41960db8e0b09980050965",
+    "mtime": 1796220857.2704062,
+    "seen": 1796220980.252249,
+    "ast_hash": "d1633fa4b01da5c745f8ace7b0e4f356",
     "semantic_hash": ""
   },
   "tests/test-roles-and-security.mjs": {
@@ -2232,8 +2232,8 @@
     "semantic_hash": ""
   },
   "src/app/incubator/co-incubations/page.tsx": {
-    "mtime": 1796220578.944771,
-    "seen": 1796220697.573942,
+    "mtime": 1796220721.6205978,
+    "seen": 1796220980.177165,
     "ast_hash": "7f26a7bbd619392ac01ae3836958739e",
     "semantic_hash": ""
   },
@@ -2817,6 +2817,18 @@
     "mtime": 1796220527.1324742,
     "seen": 1796220697.6304379,
     "ast_hash": "6ae4e4722d01bdadffb030a15308e218",
+    "semantic_hash": ""
+  },
+  "src/app/api/v1/startup/mous/route.ts": {
+    "mtime": 1796220835.8940902,
+    "seen": 1796220980.1346455,
+    "ast_hash": "cd97307745c7ccee5c7577bb15766d79",
+    "semantic_hash": ""
+  },
+  "src/frontend/components/startup-dashboard/StartupMousTab.tsx": {
+    "mtime": 1796220839.929752,
+    "seen": 1796220980.2502494,
+    "ast_hash": "7f72abd707cf319fcad57479ae269abb",
     "semantic_hash": ""
   }
 }

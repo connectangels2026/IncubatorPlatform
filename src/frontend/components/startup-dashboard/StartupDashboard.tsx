@@ -13,6 +13,7 @@ import { SoftwareHardwareTab } from './SoftwareHardwareTab';
 import { ActivityLogTab } from './ActivityLogTab';
 import { SurveysTab } from './SurveysTab';
 import { PublishedPoliciesView } from '@/frontend/components/policies/PublishedPoliciesView';
+import { StartupMousTab } from './StartupMousTab';
 import { NotificationBell } from '@/frontend/components/notifications/NotificationBell';
 import { CompetitiveAnalysisTab } from './CompetitiveAnalysisTab';
 import { DashboardTab, StartupProfile } from './types';
@@ -685,6 +686,17 @@ export default function StartupDashboard({
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab('mous')}
+            className={`h-full inline-flex items-center gap-2 text-sm font-medium border-b-2 transition-colors cursor-pointer shrink-0 ${activeTab === 'mous'
+              ? 'border-blue-600 text-blue-600 font-semibold'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+          >
+            <FileText className="w-4 h-4" />
+            <span>MOUs</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('competitive')}
             className={`h-full inline-flex items-center gap-2 text-sm font-medium border-b-2 transition-colors cursor-pointer shrink-0 ${activeTab === 'competitive'
               ? 'border-blue-600 text-blue-600 font-semibold'
@@ -739,6 +751,7 @@ export default function StartupDashboard({
             />
           )}
           {activeTab === 'policies' && <PublishedPoliciesView readOnly={readOnly} />}
+          {activeTab === 'mous' && <StartupMousTab startupId={rawStartup?.id} />}
           {activeTab === 'competitive' && (
             <CompetitiveAnalysisTab
               startup={rawStartup}
