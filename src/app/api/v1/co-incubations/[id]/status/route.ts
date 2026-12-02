@@ -3,6 +3,7 @@ import { verifyAuth } from '@/backend/middleware/auth';
 import { requireOrg } from '@/backend/middleware/tenant';
 import { handleApiError } from '@/backend/middleware/errorHandler';
 import { CoIncubationService } from '@/modules/co_incubations/services';
+import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -32,6 +33,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       updated = await CoIncubationService.endCoIncubation(id, user!, body.reason);
     } else {
       return NextResponse.json({ error: `Invalid status transition: '${targetStatus}'` }, { status: 400 });
+    }
+
+    if (targetStatus === 'active' || targetStatus === 'rejected' || targetStatus === 'ended') {
+      await supabaseAdmin.from('mous').update({ status: targetStatus }).eq('collab_id', id);
     }
 
     return NextResponse.json({

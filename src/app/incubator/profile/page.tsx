@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ProtectedRoute from '@/frontend/components/ProtectedRoute';
 import { DashboardLayout } from '@/frontend/components/layouts/DashboardLayout';
+import { IncubatorMouTab } from '@/frontend/components/incubator/IncubatorMouTab';
 import { apiClient } from '@/services/apiClient';
 import {
   Building2,
@@ -83,6 +84,7 @@ function getRenewalStatus(renewalDueAt?: string | null): {
 export default function IncubatorProfilePage() {
   const [profile, setProfile] = useState<IncubatorProfileData | null>(null);
   const [formData, setFormData] = useState<IncubatorProfileData>({ id: '' });
+  const [activeTab, setActiveTab] = useState<'profile' | 'mou'>('profile');
   const [loading, setLoading] = useState(true);
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -194,6 +196,35 @@ export default function IncubatorProfilePage() {
               <span>Loading incubator profile...</span>
             </div>
           ) : (
+            <>
+              <div className="inline-flex p-1 rounded-xl bg-white border border-slate-200 shadow-2xs gap-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('profile')}
+                  className={`px-4 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+                    activeTab === 'profile'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                >
+                  Profile
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('mou')}
+                  className={`px-4 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+                    activeTab === 'mou'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                >
+                  MOU
+                </button>
+              </div>
+
+              {activeTab === 'mou' ? (
+                <IncubatorMouTab />
+              ) : (
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs divide-y divide-slate-200 px-6">
               {/* 1. Basic */}
               <div className="py-6 space-y-4">
@@ -601,6 +632,8 @@ export default function IncubatorProfilePage() {
                 </div>
               </div>
             </div>
+              )}
+            </>
           )}
         </div>
       </DashboardLayout>

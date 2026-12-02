@@ -51,6 +51,12 @@ export const AddCoIncubatorModal: React.FC<AddCoIncubatorModalProps> = ({
   const [selectedOrgId, setSelectedOrgId] = useState<string>('');
   const [selectedScopes, setSelectedScopes] = useState<string[]>(['lab', 'mentors', 'profile']);
   const [message, setMessage] = useState('');
+  const [mouFile, setMouFile] = useState<File | null>(null);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [pocName, setPocName] = useState('');
+  const [pocEmail, setPocEmail] = useState('');
+  const [revenueSharePct, setRevenueSharePct] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -103,6 +109,12 @@ export const AddCoIncubatorModal: React.FC<AddCoIncubatorModalProps> = ({
     if (isOpen) {
       setErrorMessage(null);
       setMessage('');
+      setMouFile(null);
+      setStartDate('');
+      setEndDate('');
+      setPocName('');
+      setPocEmail('');
+      setRevenueSharePct('');
       if (preselectedPartner) {
         const targetPartnerId =
           preselectedPartner.co_incubator_id ||
@@ -155,7 +167,25 @@ export const AddCoIncubatorModal: React.FC<AddCoIncubatorModalProps> = ({
         message: message.trim() || undefined,
       });
 
-      if (onAdd) onAdd(res.data?.data);
+      const createdCollab = res.data?.data;
+      if (mouFile || startDate || endDate || pocName.trim() || pocEmail.trim()) {
+        const fd = new FormData();
+        fd.append('type', 'incubator');
+        fd.append('title', `Co-incubation MOU${startupName ? `: ${startupName}` : ''}`);
+        fd.append('party_b_id', selectedOrgId);
+        if (startupId) fd.append('startup_id', startupId);
+        if (createdCollab?.id) fd.append('collab_id', createdCollab.id);
+        if (startDate) fd.append('start_date', startDate);
+        if (endDate) fd.append('end_date', endDate);
+        fd.append('status', 'pending');
+        fd.append('is_signed', 'false');
+        if (mouFile) fd.append('file', mouFile);
+        await apiClient.post('/mous', fd, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+      }
+
+      if (onAdd) onAdd(createdCollab);
       if (onSuccess) onSuccess();
       onClose();
     } catch (err: any) {
@@ -283,6 +313,90 @@ export const AddCoIncubatorModal: React.FC<AddCoIncubatorModalProps> = ({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          {/* 2b. MOU & Partnership Details */}
+          <div className="space-y-3 pt-1 border-t border-slate-100">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                MOU upload <span className="text-slate-400 font-normal">(PDF, max 5MB, optional)</span>
+              </label>
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                onChange={(e) => {
+                  const f = e.target.files?.[0] || null;
+                  if (f && f.size > 5 * 1024 * 1024) {
+                    setErrorMessage('MOU PDF must be 5MB or smaller.');
+                    e.target.value = '';
+                    return;
+                  }
+                  setErrorMessage(null);
+                  setMouFile(f);
+                }}
+                className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 file:mr-2.5 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-slate-100 file:text-slate-700"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Start date</label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="w-full text-xs p-2 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">End date</label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="w-full text-xs p-2 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Point of contact name</label>
+                <input
+                  type="text"
+                  value={pocName}
+                  onChange={(e) => setPocName(e.target.value)}
+                  placeholder="e.g. Ananya Rao"
+                  className="w-full text-xs p-2 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Point of contact email</label>
+                <input
+                  type="email"
+                  value={pocEmail}
+                  onChange={(e) => setPocEmail(e.target.value)}
+                  placeholder="poc@incubator.org"
+                  className="w-full text-xs p-2 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Revenue share % <span className="text-slate-400 font-normal">(optional)</span>
+              </label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.1"
+                value={revenueSharePct}
+                onChange={(e) => setRevenueSharePct(e.target.value)}
+                placeholder="e.g. 10"
+                className="w-full text-xs p-2 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              />
             </div>
           </div>
 

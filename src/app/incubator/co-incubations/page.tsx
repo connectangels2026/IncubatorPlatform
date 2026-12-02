@@ -22,6 +22,8 @@ import {
   Check,
   X,
   Calendar,
+  Download,
+  Upload,
 } from 'lucide-react';
 import StartupLogo from '@/frontend/components/ui/StartupLogo';
 import { StartupDetailModal } from '@/frontend/components/startups/StartupDetailModal';
@@ -108,6 +110,8 @@ export default function CoIncubationsPage() {
   const [selectedPartnerStartup, setSelectedPartnerStartup] = useState<any>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [loadingProfileId, setLoadingProfileId] = useState<string | null>(null);
+  const [mouByCollabId, setMouByCollabId] = useState<Record<string, any>>({});
+  const [uploadingMouId, setUploadingMouId] = useState<string | null>(null);
 
   // Current incubator org id
   const currentOrgId = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
@@ -115,8 +119,17 @@ export default function CoIncubationsPage() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const res = await apiClient.get('/co-incubations', { params: { view: 'all' } });
+      const [res, mouRes] = await Promise.all([
+        apiClient.get('/co-incubations', { params: { view: 'all' } }),
+        apiClient.get('/mous').catch(() => null),
+      ]);
       setCoincubations(res.data?.data || []);
+      const mouRows = Array.isArray(mouRes?.data?.data) ? mouRes.data.data : [];
+      const map: Record<string, any> = {};
+      for (const m of mouRows) {
+        if (m.collab_id && !map[m.collab_id]) map[m.collab_id] = m;
+      }
+      setMouByCollabId(map);
     } catch (err) {
       console.error('Failed to load co-incubations:', err);
       setCoincubations([]);
@@ -630,6 +643,17 @@ export default function CoIncubationsPage() {
                           {/* Right: View Profile & Status */}
                           <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                             {/* "View profile" opens drawer in read-only mode showing only shared_scope */}
+                            {mouByCollabId[req.id]?.signed_file_url && (
+                              <a
+                                href={mouByCollabId[req.id].signed_file_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg shadow-2xs transition"
+                              >
+                                <Download className="w-3 h-3 text-slate-500" />
+                                <span>MOU</span>
+                              </a>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleViewProfile(req.id)}
@@ -705,7 +729,57 @@ export default function CoIncubationsPage() {
                                 </button>
                               </div>
                             ) : (
-                              <div className="flex items-center gap-2 ml-auto">
+                              <div className="flex items-center gap-2 ml-auto flex-wrap">
+                                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 border border-slate-200 rounded-lg transition cursor-pointer">
+                                  {uploadingMouId === req.id ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Upload className="w-3 h-3 text-slate-500" />
+                                  )}
+                                  <span>{mouByCollabId[req.id]?.is_signed ? 'Signed MOU ✓' : 'Upload signed MOU'}</span>
+                                  <input
+                                    type="file"
+                                    accept="application/pdf,.pdf"
+                                    className="hidden"
+                                    onChange={async (e) => {
+                                      const file = e.target.files?.[0];
+                                      e.target.value = '';
+                                      if (!file) return;
+                                      setUploadingMouId(req.id);
+                                      try {
+                                        const fd = new FormData();
+                                        fd.append('file', file);
+                                        fd.append('collab_id', req.id);
+                                        fd.append('is_signed', 'true');
+                                        const existingMou = mouByCollabId[req.id];
+                                        let r;
+                                        if (existingMou?.id) {
+                                          fd.append('id', existingMou.id);
+                                          r = await apiClient.patch('/mous', fd, {
+                                            headers: { 'Content-Type': 'multipart/form-data' },
+                                          });
+                                        } else {
+                                          fd.append('type', 'incubator');
+                                          fd.append('title', `Co-incubation MOU: ${startupName}`);
+                                          fd.append('party_a_id', req.primary_incubator_id);
+                                          fd.append('party_b_id', req.co_incubator_id);
+                                          fd.append('startup_id', req.startup_id);
+                                          fd.append('status', 'pending');
+                                          r = await apiClient.post('/mous', fd, {
+                                            headers: { 'Content-Type': 'multipart/form-data' },
+                                          });
+                                        }
+                                        if (r?.data?.data) {
+                                          setMouByCollabId((prev) => ({ ...prev, [req.id]: r.data.data }));
+                                        }
+                                      } catch {
+                                        // Ignore
+                                      } finally {
+                                        setUploadingMouId(null);
+                                      }
+                                    }}
+                                  />
+                                </label>
                                 <button
                                   type="button"
                                   onClick={() => {

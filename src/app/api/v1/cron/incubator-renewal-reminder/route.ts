@@ -83,7 +83,40 @@ async function runHandler(req: NextRequest) {
       sent++;
     }
 
-    return NextResponse.json({ success: true, sent });
+    const thirtyDaysAhead = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const { data: expiringMous } = await supabaseAdmin
+      .from('mous')
+      .select('id, title, party_a_id, party_b_id, end_date')
+      .eq('status', 'active')
+      .lte('end_date', thirtyDaysAhead)
+      .gte('end_date', now.toISOString().slice(0, 10));
+
+    let mouReminders = 0;
+    for (const mou of expiringMous || []) {
+      const orgIds = [mou.party_a_id, mou.party_b_id].filter(Boolean);
+      for (const orgId of orgIds) {
+        const { data: orgRec } = await supabaseAdmin
+          .from('organizations')
+          .select('auth_user_id')
+          .eq('id', orgId)
+          .maybeSingle();
+        if (orgRec?.auth_user_id) {
+          await supabaseAdmin.from('notifications').insert({
+            organization_id: orgId,
+            recipient_id: orgRec.auth_user_id,
+            title: `MOU expiring soon: ${mou.title}`,
+            message: `MOU "${mou.title}" ends on ${mou.end_date}. Please review or renew it in Profile → MOU.`,
+            notification_type: 'mou_expiring_soon',
+            related_entity_type: 'mou',
+            related_entity_id: mou.id,
+            is_read: false,
+          });
+          mouReminders++;
+        }
+      }
+    }
+
+    return NextResponse.json({ success: true, sent, mouReminders });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Internal server error' }, { status: 500 });
   }
