@@ -259,7 +259,7 @@ function StatusContent() {
     if (!supportMessage.trim()) return;
     try {
       await apiClient.post('/tickets', {
-        title: `Status Query: ${application?.id ? `#${application.id.slice(0, 8)}` : 'Pre-Incubator'}`,
+        title: `Status Query: ${application?.id ? `#${application.id.slice(0, 8)}` : programLabel}`,
         description: supportMessage,
         category: 'admissions',
         priority: 'medium',
@@ -314,6 +314,10 @@ function StatusContent() {
       setIsNotifying(false);
     }
   };
+
+  const isIncubatorApp = (application?.application_type || '').toLowerCase() === 'incubator';
+  const programLabel = isIncubatorApp ? 'Incubator' : 'Pre-incubator';
+  const programCohortLabel = isIncubatorApp ? 'Incubator cohort 2026' : 'Pre-incubator cohort 2026';
 
   const targetIncubatorName = useMemo(() => {
     return (
@@ -537,7 +541,7 @@ function StatusContent() {
           <div className="flex items-center gap-2.5">
             <Logo size="md" href="/" />
             <span className="hidden sm:inline-block px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-600 rounded-md border border-slate-200">
-              Pre-incubator
+              {programLabel}
             </span>
           </div>
 
@@ -848,7 +852,7 @@ function StatusContent() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-slate-700">
               <div>
                 <span className="text-xs text-slate-500 block">Program</span>
-                <p className="font-medium text-slate-900 mt-0.5">Pre-incubator cohort 2026</p>
+                <p className="font-medium text-slate-900 mt-0.5">{programCohortLabel}</p>
               </div>
               <div>
                 <span className="text-xs text-slate-500 block">Submission date</span>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
 import { Button } from '@/frontend/components/ui/button';
 import { supabase } from '@/backend/lib/supabase';
@@ -123,6 +124,7 @@ const INITIAL_FORM_DATA: FormData = {
 };
 
 export default function IncubatorForm() {
+  const router = useRouter();
   const [currentStep, setCurrentStep] = useState<FormStep>(1);
   const [formData, setFormData] = useState<FormData>(INITIAL_FORM_DATA);
   const [submitted, setSubmitted] = useState(false);
@@ -422,7 +424,7 @@ export default function IncubatorForm() {
         const applicantEmail = session?.user?.email || (typeof window !== 'undefined' ? localStorage.getItem('user_email') || '' : '');
         const applicantName = (formData.fullName || '').trim() || session?.user?.user_metadata?.full_name || 'Founder';
 
-        await fetch('/api/v1/applications', {
+        const res = await fetch('/api/v1/applications', {
           method: 'POST',
           headers,
           body: JSON.stringify({
@@ -439,11 +441,15 @@ export default function IncubatorForm() {
             },
           }),
         });
+        const json = await res.json().catch(() => null);
+        const createdId = json?.data?.id || json?.id || json?.application?.id || '';
+        setIsSubmitting(false);
+        router.push(`/programs/incubator/status${createdId ? `?id=${createdId}` : ''}`);
+        return;
       } catch (err) {
         console.warn('Error submitting incubator application:', err);
       } finally {
         setIsSubmitting(false);
-        setSubmitted(true);
       }
     }
   };
