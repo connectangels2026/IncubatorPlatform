@@ -143,6 +143,8 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
         payload.website = formData.website;
         payload.sector = formData.sector;
         payload.founded_date = formData.founded_date || null;
+        payload.has_tshirt = Boolean(formData.has_tshirt);
+        payload.has_waistcoat = Boolean(formData.has_waistcoat);
       } else if (section === 'team') {
         payload.founder_name = formData.founder_name;
         payload.founder_email = formData.founder_email;
@@ -603,6 +605,27 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
                     )}
                   </div>
                 )}
+              </div>
+
+              <div className="sm:col-span-2 pt-2 border-t border-slate-100 flex flex-wrap items-center gap-6">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(formData.has_tshirt)}
+                    onChange={(e) => handleFieldChange('has_tshirt', e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>T-shirt received</span>
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(formData.has_waistcoat)}
+                    onChange={(e) => handleFieldChange('has_waistcoat', e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>Waistcoat received</span>
+                </label>
               </div>
             </div>
 

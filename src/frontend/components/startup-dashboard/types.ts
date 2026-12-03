@@ -1,4 +1,59 @@
-export type DashboardTab = 'overview' | 'pitch' | 'tech' | 'activity';
+export type DashboardTab = 'overview' | 'pitch' | 'tech' | 'activity' | 'surveys' | 'competitive';
+
+export interface CompetitorEntry {
+  name: string;
+  website?: string;
+  type: 'Direct' | 'Indirect' | 'Emerging' | string;
+  hq_or_region: string;
+  founded_or_stage: string;
+  target_segment: string;
+  core_offering: string;
+  pricing_or_model: string;
+  estimated_scale_or_funding: string;
+  strengths: string[];
+  weaknesses: string[];
+  our_advantage: string;
+}
+
+export interface FeatureComparisonRow {
+  dimension: string;
+  startup_status: 'Yes' | 'Partial' | 'Planned' | 'No' | string;
+  startup_note: string;
+  competitor_assessments: Array<{
+    competitor_name: string;
+    status: 'Yes' | 'Partial' | 'No' | 'Unknown' | string;
+    note?: string;
+  }>;
+}
+
+export interface CompetitiveAnalysisSource {
+  title: string;
+  url: string;
+  published_at?: string;
+}
+
+export interface CompetitiveAnalysisReport {
+  startup_id: string;
+  startup_name: string;
+  analyzed_at: string;
+  analysis_date_label: string;
+  market_year: number;
+  executive_summary: string;
+  market_landscape: {
+    sector: string;
+    market_size_or_growth: string;
+    key_trends: string[];
+    white_space_opportunity: string;
+  };
+  competitive_moat_score: number;
+  competitors: CompetitorEntry[];
+  feature_matrix: FeatureComparisonRow[];
+  strategic_recommendations: string[];
+  market_risks: string[];
+  sources: CompetitiveAnalysisSource[];
+  model_used?: string;
+  search_powered?: boolean;
+}
 
 export interface StartupProfile {
   id: string;

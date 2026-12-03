@@ -47,6 +47,8 @@ export const FOUNDER_MUTABLE_FIELDS = [
   'milestones',
   'hardware_bom',
   'fabrication_pipeline',
+  'has_tshirt',
+  'has_waistcoat',
 ] as const;
 
 export const INCUBATOR_MUTABLE_FIELDS = [
@@ -62,6 +64,11 @@ export const INCUBATOR_MUTABLE_FIELDS = [
   'is_active',
   'milestones',
   'lab_equipment',
+  'is_registered',
+  'entity_type',
+  'reg_doc_url',
+  'has_tshirt',
+  'has_waistcoat',
 ] as const;
 
 const normalizeStage = (val?: string): string => {
@@ -461,7 +468,9 @@ export class StartupService {
     const isStaff =
       isSuperAdmin ||
       userRole.includes('admin') ||
-      userRole.includes('incubator');
+      userRole.includes('incubator') ||
+      userRole.includes('staff') ||
+      Boolean(user.organization_id);
 
     const isOwner =
       id === 'me' ||
@@ -505,6 +514,9 @@ export class StartupService {
         if (user.organization_id && current.organization_id && user.organization_id !== current.organization_id) {
           throw new Error('Forbidden: You can only edit startups enrolled in your organization');
         }
+      }
+      if (!current.organization_id && user.organization_id) {
+        cleanPayload.organization_id = user.organization_id;
       }
 
       // Incubator role may update ONLY incubator mutable fields

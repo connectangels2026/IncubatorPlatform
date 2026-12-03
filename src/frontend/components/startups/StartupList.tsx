@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { StartupItem } from "./types";
-import { UserCheck, TrendingUp, Handshake, Rocket, Mail, CheckCircle, Check, LayoutDashboard } from "lucide-react";
+import { UserCheck, TrendingUp, Handshake, Rocket, Mail, CheckCircle, Check, LayoutDashboard, CalendarDays } from "lucide-react";
 import { apiClient } from "@/frontend/lib/apiClient";
 
 interface StartupListProps {
@@ -158,8 +158,9 @@ export const StartupList: React.FC<StartupListProps> = ({
                 <th className="py-3 px-4">Startup</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Stage</th>
-                <th className="py-3 px-4">Cohort</th>
-                <th className="py-3 px-4">Funding</th>
+                  <th className="py-3 px-4">Cohort</th>
+                  <th className="py-3 px-4">Registered</th>
+                  <th className="py-3 px-4">Funding</th>
                 <th className="py-3 px-4 text-center">Mentors</th>
                 <th className="py-3 px-4 text-center">Investors</th>
                 <th className="py-3 px-4 text-center">Co-incubators</th>
@@ -216,6 +217,16 @@ export const StartupList: React.FC<StartupListProps> = ({
                     </td>
                     <td className="py-3.5 px-4 font-medium text-slate-700">
                       {startup.cohort || <span className="text-slate-400 font-normal">Not provided</span>}
+                    </td>
+                    <td className="py-3.5 px-4 font-medium text-slate-700">
+                      {startup.incubation_start_date ? (
+                        <span className="inline-flex items-center gap-1">
+                          <CalendarDays className="w-3 h-3 text-indigo-500" />
+                          {new Date(`${String(startup.incubation_start_date).slice(0, 10)}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 font-normal">Not provided</span>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 font-semibold text-emerald-700">
                       {startup.funding || startup.fundingRaised || "$0"}

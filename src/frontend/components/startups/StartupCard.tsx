@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Users, DollarSign, Award, ChevronRight, UserCheck, TrendingUp, Handshake, Mail, CheckCircle, Check, LayoutDashboard } from "lucide-react";
+import { Users, DollarSign, Award, ChevronRight, UserCheck, TrendingUp, Handshake, Mail, CheckCircle, Check, LayoutDashboard, CalendarDays } from "lucide-react";
 import { StartupItem } from "./types";
 import StartupLogo from "@/frontend/components/ui/StartupLogo";
 import { apiClient } from "@/frontend/lib/apiClient";
@@ -29,6 +29,13 @@ export const StartupCard: React.FC<StartupCardProps> = ({
 }) => {
   const [isInviting, setIsInviting] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+
+  const registeredDate = startup.incubation_start_date
+    ? new Date(`${String(startup.incubation_start_date).slice(0, 10)}T00:00:00`)
+    : null;
+  const registeredLabel = registeredDate && !Number.isNaN(registeredDate.getTime())
+    ? registeredDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    : null;
 
   const showToast = (message: string, type: "success" | "error") => {
     setToast({ message, type });
@@ -173,6 +180,15 @@ export const StartupCard: React.FC<StartupCardProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+            {startup.is_registered && (
+              <span
+                title={startup.entity_type ? `Legally Registered (${startup.entity_type})` : "Legally Registered"}
+                className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200"
+              >
+                <CheckCircle className="w-2.5 h-2.5 text-blue-600" />
+                Registered
+              </span>
+            )}
             <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${getStageBadgeColor(startup.stage)}`}>
               {startup.stage}
             </span>
@@ -214,6 +230,37 @@ export const StartupCard: React.FC<StartupCardProps> = ({
             <span className="text-[10px] text-slate-500 block font-medium">Funding</span>
             <span className="text-emerald-700 font-semibold truncate block">{startup.fundingRaised || "$0"}</span>
           </div>
+          <div className="col-span-2 flex items-center justify-between pt-1.5 border-t border-slate-100">
+            <span className="text-[10px] text-slate-500 font-medium inline-flex items-center gap-1">
+              <CalendarDays className="w-3 h-3 text-indigo-500" />
+              Incubation registered
+            </span>
+            <span className="text-slate-800 font-medium">
+              {registeredLabel || <span className="text-slate-400 font-normal">Not provided</span>}
+            </span>
+          </div>
+        </div>
+
+        {/* Merch Badges */}
+        <div className="flex items-center gap-1.5 flex-wrap mb-3">
+          <span
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+              startup.has_tshirt
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : "bg-slate-100 text-slate-500 border-slate-200"
+            }`}
+          >
+            {startup.has_tshirt ? "T-shirt ✓" : "No T-shirt"}
+          </span>
+          <span
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+              startup.has_waistcoat
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : "bg-slate-100 text-slate-500 border-slate-200"
+            }`}
+          >
+            {startup.has_waistcoat ? "Waistcoat ✓" : "No Waistcoat"}
+          </span>
         </div>
 
         {/* Allocations summary counters */}
