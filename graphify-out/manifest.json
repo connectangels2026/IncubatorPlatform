@@ -2130,9 +2130,9 @@
     "semantic_hash": ""
   },
   "src/app/auth/incubator-plans/page.tsx": {
-    "mtime": 1795269905.7432292,
-    "seen": 1795274974.7140663,
-    "ast_hash": "9d5883bdc41c3422cf928654f238e1dc",
+    "mtime": 1796373990.6223843,
+    "seen": 1796374076.129281,
+    "ast_hash": "0f5d31e9f3059a8e9c8773f169da83c1",
     "semantic_hash": ""
   },
   "src/app/choose-role/page.tsx": {
@@ -2172,8 +2172,8 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/OverviewTab.tsx": {
-    "mtime": 1796220853.65136,
-    "seen": 1796220980.2471695,
+    "mtime": 1796220989.4379475,
+    "seen": 1796374076.253137,
     "ast_hash": "7ae42a0d9cf8c1deb1c4990883ed97c9",
     "semantic_hash": ""
   },
@@ -2202,8 +2202,8 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/types.ts": {
-    "mtime": 1796220857.2704062,
-    "seen": 1796220980.252249,
+    "mtime": 1796220989.6659863,
+    "seen": 1796374076.2634068,
     "ast_hash": "d1633fa4b01da5c745f8ace7b0e4f356",
     "semantic_hash": ""
   },
