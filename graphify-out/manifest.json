@@ -1860,9 +1860,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/AddCoIncubatorModal.tsx": {
-    "mtime": 1796220721.9323883,
-    "seen": 1796220980.2552483,
-    "ast_hash": "6d9070d4a13750bb845a3b8db2086729",
+    "mtime": 1796375038.8192909,
+    "seen": 1796375125.8024638,
+    "ast_hash": "f1b6c5c027c1d2748158e7012b3479d2",
     "semantic_hash": ""
   },
   "src/frontend/components/startups/AllocateInvestorModal.tsx": {
