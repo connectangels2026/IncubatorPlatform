@@ -3,9 +3,9 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { 
-  Building2, Globe, Mail, MapPin, Sparkles, Check, ArrowRight, ArrowLeft, 
-  Palette, ShieldCheck, Zap, Rocket, Crown, AlertCircle, 
+import {
+  Building2, Globe, Mail, MapPin, Sparkles, Check, ArrowRight, ArrowLeft,
+  Palette, ShieldCheck, Zap, Rocket, Crown, AlertCircle,
   RefreshCw, Layers, Users, ExternalLink, CheckCircle2,
   Upload, Eye, Info
 } from 'lucide-react';
@@ -273,7 +273,9 @@ function SignupIncubatorContent() {
       setCreatedOrg({ id: org?.id, slug: org?.slug || formData.slug });
       setIsSuccess(true);
     } catch (err: any) {
-      setErrors({ form: err?.response?.data?.error || err.message || 'Failed to register incubator' });
+      const msg = err?.response?.data?.error || err.message || 'Failed to register incubator';
+      console.error('Incubator registration error:', msg, err);
+      setErrors({ form: msg });
     } finally {
       setIsSubmitting(false);
     }
@@ -335,15 +337,13 @@ function SignupIncubatorContent() {
         {/* Wizard Progress Bar */}
         <div className="mb-10 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-md shadow-slate-200/40">
           <div className="grid grid-cols-3 gap-2 sm:gap-4">
-            <div 
+            <div
               onClick={() => currentStep > 1 && setCurrentStep(1)}
-              className={`flex items-center space-x-3 p-2 sm:p-3 rounded-xl transition-all ${
-                currentStep >= 1 ? 'cursor-pointer' : ''
-              } ${currentStep === 1 ? 'bg-blue-50/80 border border-blue-200' : ''}`}
+              className={`flex items-center space-x-3 p-2 sm:p-3 rounded-xl transition-all ${currentStep >= 1 ? 'cursor-pointer' : ''
+                } ${currentStep === 1 ? 'bg-blue-50/80 border border-blue-200' : ''}`}
             >
-              <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs transition-all ${
-                currentStep > 1 ? 'bg-emerald-500 text-white' : currentStep === 1 ? 'bg-[#0066ff] text-white shadow-md shadow-blue-500/30' : 'bg-slate-100 text-slate-400'
-              }`}>
+              <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs transition-all ${currentStep > 1 ? 'bg-emerald-500 text-white' : currentStep === 1 ? 'bg-[#0066ff] text-white shadow-md shadow-blue-500/30' : 'bg-slate-100 text-slate-400'
+                }`}>
                 {currentStep > 1 ? <Check className="w-4 h-4" /> : '1'}
               </div>
               <div className="hidden md:block">
@@ -354,15 +354,13 @@ function SignupIncubatorContent() {
               </div>
             </div>
 
-            <div 
+            <div
               onClick={() => currentStep > 2 && setCurrentStep(2)}
-              className={`flex items-center space-x-3 p-2 sm:p-3 rounded-xl transition-all ${
-                currentStep >= 2 ? 'cursor-pointer' : ''
-              } ${currentStep === 2 ? 'bg-blue-50/80 border border-blue-200' : ''}`}
+              className={`flex items-center space-x-3 p-2 sm:p-3 rounded-xl transition-all ${currentStep >= 2 ? 'cursor-pointer' : ''
+                } ${currentStep === 2 ? 'bg-blue-50/80 border border-blue-200' : ''}`}
             >
-              <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs transition-all ${
-                currentStep > 2 ? 'bg-emerald-500 text-white' : currentStep === 2 ? 'bg-[#0066ff] text-white shadow-md shadow-blue-500/30' : 'bg-slate-100 text-slate-400'
-              }`}>
+              <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs transition-all ${currentStep > 2 ? 'bg-emerald-500 text-white' : currentStep === 2 ? 'bg-[#0066ff] text-white shadow-md shadow-blue-500/30' : 'bg-slate-100 text-slate-400'
+                }`}>
                 {currentStep > 2 ? <Check className="w-4 h-4" /> : '2'}
               </div>
               <div className="hidden md:block">
@@ -373,14 +371,12 @@ function SignupIncubatorContent() {
               </div>
             </div>
 
-            <div 
-              className={`flex items-center space-x-3 p-2 sm:p-3 rounded-xl transition-all ${
-                currentStep === 3 ? 'bg-blue-50/80 border border-blue-200' : ''
-              }`}
+            <div
+              className={`flex items-center space-x-3 p-2 sm:p-3 rounded-xl transition-all ${currentStep === 3 ? 'bg-blue-50/80 border border-blue-200' : ''
+                }`}
             >
-              <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs transition-all ${
-                currentStep === 3 ? 'bg-[#0066ff] text-white shadow-md shadow-blue-500/30' : 'bg-slate-100 text-slate-400'
-              }`}>
+              <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs transition-all ${currentStep === 3 ? 'bg-[#0066ff] text-white shadow-md shadow-blue-500/30' : 'bg-slate-100 text-slate-400'
+                }`}>
                 3
               </div>
               <div className="hidden md:block">
@@ -395,11 +391,11 @@ function SignupIncubatorContent() {
 
         {/* 2-Column Desktop Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
+
           {/* LEFT COLUMN: Form Container */}
           <div className="lg:col-span-7 space-y-6">
             <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xl shadow-slate-200/50">
-              
+
               {errors.form && (
                 <div className="mb-6 p-4 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-medium">
                   {errors.form}
@@ -428,11 +424,10 @@ function SignupIncubatorContent() {
                       value={formData.name}
                       onChange={handleChange}
                       placeholder="e.g. Nexus Tech Accelerator"
-                      className={`w-full px-4 py-3 rounded-xl border ${
-                        errors.name ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-[#0066ff]'
-                      } focus:ring-2 focus:ring-blue-500/20 outline-none transition text-slate-800 text-sm`}
+                      className={`w-full px-4 py-3 rounded-xl border ${errors.name ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-[#0066ff]'
+                        } focus:ring-2 focus:ring-blue-500/20 outline-none transition text-slate-800 text-sm`}
                     />
-                    {errors.name && <p className="text-xs text-rose-500 mt-1 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5"/>{errors.name}</p>}
+                    {errors.name && <p className="text-xs text-rose-500 mt-1 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5" />{errors.name}</p>}
                   </div>
 
                   <div>
@@ -445,11 +440,10 @@ function SignupIncubatorContent() {
                       value={formData.description}
                       onChange={handleChange}
                       placeholder="Describe your incubator's focus areas (e.g. FinTech, AI, SaaS, HealthTech)..."
-                      className={`w-full px-4 py-3 rounded-xl border ${
-                        errors.description ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-[#0066ff]'
-                      } focus:ring-2 focus:ring-blue-500/20 outline-none transition text-slate-800 text-sm resize-none`}
+                      className={`w-full px-4 py-3 rounded-xl border ${errors.description ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-[#0066ff]'
+                        } focus:ring-2 focus:ring-blue-500/20 outline-none transition text-slate-800 text-sm resize-none`}
                     />
-                    {errors.description && <p className="text-xs text-rose-500 mt-1 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5"/>{errors.description}</p>}
+                    {errors.description && <p className="text-xs text-rose-500 mt-1 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5" />{errors.description}</p>}
                   </div>
 
                   <div>
@@ -576,11 +570,10 @@ function SignupIncubatorContent() {
                       value={formData.founder_name}
                       onChange={handleChange}
                       placeholder="e.g. Dr. Sarah Jenkins"
-                      className={`w-full px-4 py-3 rounded-xl border ${
-                        errors.founder_name ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-[#0066ff]'
-                      } focus:ring-2 focus:ring-blue-500/20 outline-none text-sm text-slate-800`}
+                      className={`w-full px-4 py-3 rounded-xl border ${errors.founder_name ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-[#0066ff]'
+                        } focus:ring-2 focus:ring-blue-500/20 outline-none text-sm text-slate-800`}
                     />
-                    {errors.founder_name && <p className="text-xs text-rose-500 mt-1 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5"/>{errors.founder_name}</p>}
+                    {errors.founder_name && <p className="text-xs text-rose-500 mt-1 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5" />{errors.founder_name}</p>}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -594,11 +587,10 @@ function SignupIncubatorContent() {
                         value={formData.founder_email}
                         onChange={handleChange}
                         placeholder="s.jenkins@incubator.org"
-                        className={`w-full px-3 py-2.5 rounded-xl border ${
-                          errors.founder_email ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-[#0066ff]'
-                        } focus:ring-2 focus:ring-blue-500/20 outline-none text-xs text-slate-800`}
+                        className={`w-full px-3 py-2.5 rounded-xl border ${errors.founder_email ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-[#0066ff]'
+                          } focus:ring-2 focus:ring-blue-500/20 outline-none text-xs text-slate-800`}
                       />
-                      {errors.founder_email && <p className="text-xs text-rose-500 mt-1 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5"/>{errors.founder_email}</p>}
+                      {errors.founder_email && <p className="text-xs text-rose-500 mt-1 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5" />{errors.founder_email}</p>}
                     </div>
 
                     <div>
@@ -612,9 +604,8 @@ function SignupIncubatorContent() {
                         value={formData.billing_email}
                         onChange={handleChange}
                         placeholder="billing@incubator.org"
-                        className={`w-full px-3 py-2.5 rounded-xl border ${
-                          formData.sameAsFounderEmail ? 'bg-slate-100 text-slate-500 border-slate-200' : 'border-slate-300 focus:border-[#0066ff]'
-                        } outline-none text-xs`}
+                        className={`w-full px-3 py-2.5 rounded-xl border ${formData.sameAsFounderEmail ? 'bg-slate-100 text-slate-500 border-slate-200' : 'border-slate-300 focus:border-[#0066ff]'
+                          } outline-none text-xs`}
                       />
                     </div>
                   </div>
@@ -657,12 +648,11 @@ function SignupIncubatorContent() {
                           value={formData.phone}
                           onChange={handleChange}
                           placeholder="9876543210"
-                          className={`w-full px-3 py-2 rounded-xl border ${
-                            errors.phone ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-[#0066ff]'
-                          } focus:ring-2 focus:ring-blue-500/20 outline-none text-xs text-slate-800`}
+                          className={`w-full px-3 py-2 rounded-xl border ${errors.phone ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-[#0066ff]'
+                            } focus:ring-2 focus:ring-blue-500/20 outline-none text-xs text-slate-800`}
                         />
                       </div>
-                      {errors.phone && <p className="text-xs text-rose-500 mt-1 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5"/>{errors.phone}</p>}
+                      {errors.phone && <p className="text-xs text-rose-500 mt-1 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5" />{errors.phone}</p>}
                     </div>
 
                     <div>
@@ -693,7 +683,7 @@ function SignupIncubatorContent() {
                         placeholder="e.g. Bengaluru"
                         className={`w-full px-3 py-2 rounded-xl border ${errors.city ? 'border-rose-500' : 'border-slate-300'} text-xs text-slate-800`}
                       />
-                      {errors.city && <p className="text-xs text-rose-500 mt-1 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5"/>{errors.city}</p>}
+                      {errors.city && <p className="text-xs text-rose-500 mt-1 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5" />{errors.city}</p>}
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1.5">
@@ -733,18 +723,16 @@ function SignupIncubatorContent() {
                         <button
                           type="button"
                           onClick={() => setBillingCycle('monthly')}
-                          className={`px-3 py-1 rounded-lg font-semibold transition ${
-                            billingCycle === 'monthly' ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-500'
-                          }`}
+                          className={`px-3 py-1 rounded-lg font-semibold transition ${billingCycle === 'monthly' ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-500'
+                            }`}
                         >
                           Monthly
                         </button>
                         <button
                           type="button"
                           onClick={() => setBillingCycle('annual')}
-                          className={`px-3 py-1 rounded-lg font-semibold transition flex items-center gap-1 ${
-                            billingCycle === 'annual' ? 'bg-[#1A2151] text-white shadow-xs' : 'text-slate-500'
-                          }`}
+                          className={`px-3 py-1 rounded-lg font-semibold transition flex items-center gap-1 ${billingCycle === 'annual' ? 'bg-[#1A2151] text-white shadow-xs' : 'text-slate-500'
+                            }`}
                         >
                           Annual <span className="bg-cyan-400 text-slate-900 text-[10px] px-1 rounded font-bold">20% OFF</span>
                         </button>
@@ -761,23 +749,21 @@ function SignupIncubatorContent() {
                           <div
                             key={plan.id}
                             onClick={() => setSelectedPlan(plan.id)}
-                            className={`cursor-pointer rounded-2xl p-4 border transition-all relative flex flex-col justify-between ${
-                              isSelected 
-                                ? 'border-[#0066ff] bg-blue-50/40 ring-2 ring-blue-500/20 shadow-md' 
+                            className={`cursor-pointer rounded-2xl p-4 border transition-all relative flex flex-col justify-between ${isSelected
+                                ? 'border-[#0066ff] bg-blue-50/40 ring-2 ring-blue-500/20 shadow-md'
                                 : 'border-slate-200 hover:border-slate-300 bg-white'
-                            }`}
+                              }`}
                           >
                             <div>
-                              <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                                isSelected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'
-                              }`}>
+                              <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${isSelected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'
+                                }`}>
                                 {plan.badge}
                               </span>
                               <h3 className="font-bold text-slate-800 text-sm mt-1.5">{plan.name}</h3>
                               <p className="text-xl font-extrabold text-[#1A2151] mt-1">
                                 ₹{price.toLocaleString('en-IN')}<span className="text-xs font-normal text-slate-500">/mo</span>
                               </p>
-                              
+
                               <ul className="mt-2.5 space-y-1 text-xs text-slate-600 border-t border-slate-100 pt-2.5">
                                 <li className="font-medium text-slate-800 flex items-center gap-1">
                                   <Users className="w-3.5 h-3.5 text-blue-500" /> {plan.startups}
@@ -789,9 +775,8 @@ function SignupIncubatorContent() {
                             </div>
 
                             <div className="mt-3 pt-2 border-t border-slate-100">
-                              <span className={`text-xs font-bold block text-center py-1.5 rounded-lg transition ${
-                                isSelected ? 'bg-[#1A2151] text-white' : 'text-slate-500 bg-slate-100'
-                              }`}>
+                              <span className={`text-xs font-bold block text-center py-1.5 rounded-lg transition ${isSelected ? 'bg-[#1A2151] text-white' : 'text-slate-500 bg-slate-100'
+                                }`}>
                                 {isSelected ? 'Selected' : 'Select'}
                               </span>
                             </div>
@@ -830,7 +815,7 @@ function SignupIncubatorContent() {
                     </label>
                     {errors.agreedToTerms && (
                       <p className="text-xs text-rose-500 mt-1 flex items-center gap-1">
-                        <AlertCircle className="w-3.5 h-3.5"/>{errors.agreedToTerms}
+                        <AlertCircle className="w-3.5 h-3.5" />{errors.agreedToTerms}
                       </p>
                     )}
                   </div>
@@ -893,11 +878,11 @@ function SignupIncubatorContent() {
 
             {/* Live Card */}
             <div className="bg-white rounded-3xl border border-slate-200/90 overflow-hidden shadow-2xl shadow-slate-300/40">
-              <div 
+              <div
                 className="p-6 transition-colors duration-300 text-white relative overflow-hidden"
                 style={{ backgroundColor: formData.primary_color }}
               >
-                <div 
+                <div
                   className="absolute -right-10 -top-10 w-40 h-40 rounded-full opacity-30 blur-2xl pointer-events-none"
                   style={{ backgroundColor: formData.secondary_color }}
                 />
@@ -921,7 +906,7 @@ function SignupIncubatorContent() {
                     </div>
                   </div>
 
-                  <span 
+                  <span
                     className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full text-white shadow-2xs shrink-0"
                     style={{ backgroundColor: formData.secondary_color }}
                   >
@@ -1001,7 +986,7 @@ function SignupIncubatorContent() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md">
           <div className="bg-white rounded-3xl p-8 max-w-md w-full border border-slate-100 shadow-2xl text-center relative overflow-hidden">
             <div className="absolute top-0 left-0 right-0 h-3 bg-gradient-to-r from-[#0066ff] to-[#00d4ff]" />
-            
+
             <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-500/20">
               <CheckCircle2 className="w-9 h-9" />
             </div>
@@ -1028,7 +1013,10 @@ function SignupIncubatorContent() {
 
             <div className="mt-6">
               <button
-                onClick={() => router.push(createdOrg?.id ? `/incubator?org=${createdOrg.id}` : '/incubator')}
+                onClick={() => {
+                  const target = createdOrg?.id ? `/incubator?org=${createdOrg.id}` : '/incubator';
+                  window.location.href = target;
+                }}
                 className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#0066ff] to-[#00d4ff] hover:opacity-95 text-white font-bold text-sm shadow-lg shadow-blue-500/25 transition cursor-pointer"
               >
                 Go to Admin Dashboard

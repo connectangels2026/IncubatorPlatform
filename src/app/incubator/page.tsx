@@ -143,9 +143,41 @@ export default function DashboardPage() {
         return;
       }
 
+      // If AuthContext hasn't refreshed after incubator signup, verify live via /api/v1/auth/me
+      if (!isStartupUserRole) {
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          const meRes = await fetch('/api/v1/auth/me', {
+            headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+          });
+          if (meRes.ok) {
+            const meData = await meRes.json();
+            const liveRole = (meData?.user?.role || '').toLowerCase();
+            if (meData?.organization?.id || liveRole === 'admin' || liveRole === 'incubator_admin' || liveRole === 'incubator') {
+              if (meData?.organization?.name) {
+                setActiveOrgName(meData.organization.name);
+                setActiveOrgSlug(meData.organization.slug || 'hub');
+              }
+              return;
+            }
+            if (liveRole === 'pending_incubator' || role === 'pending_incubator' || role === 'incubator_admin') {
+              router.replace('/auth/signup-incubator');
+              return;
+            }
+          }
+        } catch {
+          // Fall through
+        }
+      }
+
       // If user has not chosen a role yet, strictly redirect to choose-role
       if (!role) {
         router.replace('/auth/choose-role');
+        return;
+      }
+
+      if (role === 'pending_incubator' || role === 'incubator_admin') {
+        router.replace('/auth/signup-incubator');
         return;
       }
 

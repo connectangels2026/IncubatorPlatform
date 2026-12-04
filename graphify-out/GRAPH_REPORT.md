@@ -1,7 +1,7 @@
-# Graph Report - Incubator-WebApp  (2026-12-02)
+# Graph Report - Incubator-WebApp  (2026-12-04)
 
 ## Corpus Check
-- 453 files · ~405,548 words
+- 453 files · ~405,674 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 100 file(s) not represented in the graph (top: .ttf 54, .csv 39, (none) 3)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `96f3894f`
+- Built from commit: `9a0a0c3a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
