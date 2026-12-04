@@ -58,3 +58,31 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     return handleApiError(error);
   }
 }
+
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { id } = await params;
+    const { user, errorResponse: authError } = await verifyAuth(req);
+    if (authError) return authError;
+
+    const body = await req.json().catch(() => ({}));
+    if (!body.co_incubator_id) {
+      return NextResponse.json({ error: 'Partner incubator is required' }, { status: 400 });
+    }
+
+    const created = await CoIncubationService.requestCoIncubationFromStartup(
+      {
+        startup_id: id,
+        co_incubator_id: body.co_incubator_id,
+        shared_scope: body.shared_scope,
+        message: body.message,
+      },
+      user!
+    );
+
+    return NextResponse.json({ success: true, data: created }, { status: 201 });
+  } catch (err: any) {
+    const status = err.message?.includes('Forbidden') ? 403 : 400;
+    return NextResponse.json({ success: false, error: err.message }, { status });
+  }
+}

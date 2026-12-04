@@ -360,9 +360,9 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/co-incubations/[id]/status/route.ts": {
-    "mtime": 1796220884.15108,
-    "seen": 1796220980.0832233,
-    "ast_hash": "b77771c83ab70eb753ee8cb638bb998d",
+    "mtime": 1796379405.9085853,
+    "seen": 1796379438.6769917,
+    "ast_hash": "e0b81d853e8eef318a46024a7d762255",
     "semantic_hash": ""
   },
   "src/app/api/v1/co-incubations/route.ts": {
@@ -612,9 +612,9 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/startups/[id]/co-incubations/route.ts": {
-    "mtime": 1794631810.48194,
-    "seen": 1794633368.088879,
-    "ast_hash": "fdab865c1f67134ecfd4cfbfc47c8672",
+    "mtime": 1796377852.7907162,
+    "seen": 1796378078.9927742,
+    "ast_hash": "6828ac15dc7ecb09ad1f1f833a053735",
     "semantic_hash": ""
   },
   "src/app/api/v1/startups/[id]/investors/[investorId]/route.ts": {
@@ -1140,9 +1140,9 @@
     "semantic_hash": ""
   },
   "src/modules/co_incubations/services/index.ts": {
-    "mtime": 1794631810.9429955,
-    "seen": 1794633368.1543,
-    "ast_hash": "f6b6ab69d746d1993aab4a43bc25deae",
+    "mtime": 1796380251.1786773,
+    "seen": 1796380358.469387,
+    "ast_hash": "a646aca7ad3b5574f47e3e8774190bd9",
     "semantic_hash": ""
   },
   "src/modules/collaborators/routes/index.ts": {
@@ -1860,9 +1860,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/AddCoIncubatorModal.tsx": {
-    "mtime": 1796375038.8192909,
-    "seen": 1796375125.8024638,
-    "ast_hash": "f1b6c5c027c1d2748158e7012b3479d2",
+    "mtime": 1796380174.5332737,
+    "seen": 1796380185.763164,
+    "ast_hash": "aff7412b8f59dc9ca4330930a3a92354",
     "semantic_hash": ""
   },
   "src/frontend/components/startups/AllocateInvestorModal.tsx": {
@@ -2172,9 +2172,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/OverviewTab.tsx": {
-    "mtime": 1796220989.4379475,
-    "seen": 1796374076.253137,
-    "ast_hash": "7ae42a0d9cf8c1deb1c4990883ed97c9",
+    "mtime": 1796378020.611258,
+    "seen": 1796378079.1096065,
+    "ast_hash": "1abe6c5a292391eb43fbbf49be3ba5fc",
     "semantic_hash": ""
   },
   "src/frontend/components/startup-dashboard/PitchPrototypeTab.tsx": {
@@ -2232,9 +2232,9 @@
     "semantic_hash": ""
   },
   "src/app/incubator/co-incubations/page.tsx": {
-    "mtime": 1796220721.6205978,
-    "seen": 1796220980.177165,
-    "ast_hash": "7f26a7bbd619392ac01ae3836958739e",
+    "mtime": 1796380262.2621267,
+    "seen": 1796380358.3213284,
+    "ast_hash": "ddafa649e88036b8aca0225b6db115a5",
     "semantic_hash": ""
   },
   "src/app/incubator/collaborators/page.tsx": {
@@ -2556,9 +2556,9 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/startups/my-startups/route.ts": {
-    "mtime": 1796141021.2435117,
-    "seen": 1796184387.029522,
-    "ast_hash": "7568f1030dc2f058374451559ff27278",
+    "mtime": 1796378519.6540484,
+    "seen": 1796378620.7644022,
+    "ast_hash": "9c1c91a69a3e7e78fa924e1e02059925",
     "semantic_hash": ""
   },
   "src/app/choose-startup/page.tsx": {

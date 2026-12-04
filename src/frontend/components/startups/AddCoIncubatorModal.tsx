@@ -20,6 +20,8 @@ interface AddCoIncubatorModalProps {
   onSuccess?: () => void;
   startupName: string;
   startupId?: string;
+  mode?: 'incubator' | 'startup';
+  homeIncubatorId?: string | null;
   preselectedPartner?: {
     id?: string;
     co_incubator_id?: string;
@@ -43,8 +45,11 @@ export const AddCoIncubatorModal: React.FC<AddCoIncubatorModalProps> = ({
   onSuccess,
   startupName,
   startupId,
+  mode = 'incubator',
+  homeIncubatorId,
   preselectedPartner,
 }) => {
+  const isStartupMode = mode === 'startup';
   const [organizations, setOrganizations] = useState<OrganizationOption[]>([]);
   const [loadingOrgs, setLoadingOrgs] = useState(false);
   const [orgSearch, setOrgSearch] = useState('');
@@ -85,9 +90,11 @@ export const AddCoIncubatorModal: React.FC<AddCoIncubatorModalProps> = ({
         if (res.ok) {
           const json = await res.json();
           const list: OrganizationOption[] = json.data || [];
-          const currentOrgId = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
-          // Filter out current user's organization
-          const available = list.filter((o) => o.id !== currentOrgId);
+          const excludeOrgId =
+            homeIncubatorId ||
+            (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null);
+          // Filter out current/home organization
+          const available = list.filter((o) => o.id !== excludeOrgId);
           if (mounted) {
             setOrganizations(available);
 
@@ -162,11 +169,14 @@ export const AddCoIncubatorModal: React.FC<AddCoIncubatorModalProps> = ({
     const nextFieldErrors: Record<string, string> = {};
     if (!selectedOrgId) nextFieldErrors.org = 'Please select a partner incubator.';
     if (selectedScopes.length === 0) nextFieldErrors.scopes = 'Please select at least one shared item.';
-    if (!pocName.trim()) nextFieldErrors.pocName = 'Contact name is required.';
-    if (!pocEmail.trim()) {
-      nextFieldErrors.pocEmail = 'Contact email is required.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pocEmail.trim())) {
-      nextFieldErrors.pocEmail = 'Enter a valid email address.';
+    if (!isStartupMode) {
+      if (!mouFile) nextFieldErrors.mouFile = 'MOU document (PDF) is required.';
+      if (!pocName.trim()) nextFieldErrors.pocName = 'Contact name is required.';
+      if (!pocEmail.trim()) {
+        nextFieldErrors.pocEmail = 'Contact email is required.';
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pocEmail.trim())) {
+        nextFieldErrors.pocEmail = 'Enter a valid email address.';
+      }
     }
 
     setFieldErrors(nextFieldErrors);
@@ -180,15 +190,21 @@ export const AddCoIncubatorModal: React.FC<AddCoIncubatorModalProps> = ({
     setToast(null);
 
     try {
-      const res = await apiClient.post('/co-incubations', {
-        startup_id: startupId,
-        co_incubator_id: selectedOrgId,
-        shared_scope: selectedScopes,
-        message: message.trim() || undefined,
-      });
+      const res = isStartupMode
+        ? await apiClient.post(`/startups/${startupId}/co-incubations`, {
+            co_incubator_id: selectedOrgId,
+            shared_scope: selectedScopes,
+            message: message.trim() || undefined,
+          })
+        : await apiClient.post('/co-incubations', {
+            startup_id: startupId,
+            co_incubator_id: selectedOrgId,
+            shared_scope: selectedScopes,
+            message: message.trim() || undefined,
+          });
 
       const createdCollab = res.data?.data;
-      if (mouFile || startDate || endDate || pocName.trim() || pocEmail.trim()) {
+      if (!isStartupMode && (mouFile || startDate || endDate || pocName.trim() || pocEmail.trim())) {
         const fd = new FormData();
         fd.append('type', 'incubator');
         fd.append('title', `Co-incubation MOU${startupName ? `: ${startupName}` : ''}`);
@@ -350,14 +366,17 @@ export const AddCoIncubatorModal: React.FC<AddCoIncubatorModalProps> = ({
             </div>
           </div>
 
-          {/* 2b. MOU & Partnership Details */}
+          {/* 2b. MOU & Partnership Details (Incubator mode only) */}
+          {!isStartupMode && (
           <div className="space-y-3 pt-1 border-t border-slate-100">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                MOU upload <span className="text-slate-400 font-normal">(PDF, max 5MB, optional)</span>
+                MOU upload <span className="text-red-500">*</span>{' '}
+                <span className="text-slate-400 font-normal">(PDF, max 5MB)</span>
               </label>
               <input
                 type="file"
+                required
                 accept="application/pdf,.pdf"
                 onChange={(e) => {
                   const f = e.target.files?.[0] || null;
@@ -367,10 +386,16 @@ export const AddCoIncubatorModal: React.FC<AddCoIncubatorModalProps> = ({
                     return;
                   }
                   setErrorMessage(null);
+                  setFieldErrors((prev) => ({ ...prev, mouFile: '' }));
                   setMouFile(f);
                 }}
-                className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 file:mr-2.5 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-slate-100 file:text-slate-700"
+                className={`w-full text-xs border rounded-lg px-2.5 py-1.5 text-slate-700 file:mr-2.5 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-slate-100 file:text-slate-700 ${
+                  fieldErrors.mouFile ? 'border-red-300' : 'border-slate-200'
+                }`}
               />
+              {fieldErrors.mouFile && (
+                <p className="text-[11px] text-red-600 mt-1">{fieldErrors.mouFile}</p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -449,6 +474,7 @@ export const AddCoIncubatorModal: React.FC<AddCoIncubatorModalProps> = ({
               />
             </div>
           </div>
+          )}
 
           {/* 3. Optional Message */}
           <div className="space-y-1.5">
