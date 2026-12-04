@@ -3,6 +3,7 @@ import { verifyAuth } from '@/backend/middleware/auth';
 import { requireOrg } from '@/backend/middleware/tenant';
 import { handleApiError } from '@/backend/middleware/errorHandler';
 import { CoIncubationService } from '@/modules/co_incubations/services';
+import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -32,6 +33,46 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       updated = await CoIncubationService.endCoIncubation(id, user!, body.reason);
     } else {
       return NextResponse.json({ error: `Invalid status transition: '${targetStatus}'` }, { status: 400 });
+    }
+
+    if (targetStatus === 'active' || targetStatus === 'rejected' || targetStatus === 'ended') {
+      await supabaseAdmin.from('mous').update({ status: targetStatus }).eq('collab_id', id);
+    }
+
+    if (targetStatus === 'active' || targetStatus === 'ended') {
+      try {
+        const { data: collab } = await supabaseAdmin
+          .from('co_incubations')
+          .select('startup_id, co_incubator_id')
+          .eq('id', id)
+          .maybeSingle();
+
+        if (collab?.startup_id) {
+          const { data: st } = await supabaseAdmin
+            .from('startups')
+            .select('founder_id, organization_id')
+            .eq('id', collab.startup_id)
+            .maybeSingle();
+
+          if (st?.founder_id && st?.organization_id) {
+            await supabaseAdmin.from('notifications').insert({
+              organization_id: st.organization_id,
+              recipient_id: st.founder_id,
+              title: targetStatus === 'active' ? 'Co-incubation accepted' : 'Co-incubation ended',
+              message:
+                targetStatus === 'active'
+                  ? 'Your startup co-incubation partnership has been accepted and is now active.'
+                  : 'A co-incubation partnership for your startup has ended.',
+              notification_type: 'co_incubation_status',
+              related_entity_type: 'co_incubation',
+              related_entity_id: id,
+              is_read: false,
+            });
+          }
+        }
+      } catch {
+        // Non-blocking notification
+      }
     }
 
     return NextResponse.json({

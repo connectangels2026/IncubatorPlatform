@@ -2,9 +2,23 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
 import { Button } from '@/frontend/components/ui/button';
 import { supabase } from '@/backend/lib/supabase';
+import { ProgramFormShell, ProgramStepDef } from '@/frontend/components/programs/ProgramFormShell';
+
+const INCUBATOR_STEPS: ProgramStepDef[] = [
+  { title: 'Idea Evaluation', subtitle: 'Define your startup idea, target market, and validation.' },
+  { title: 'Market Fit Validation', subtitle: 'Describe customer problems, feedback, and research.' },
+  { title: 'Scalability Validation', subtitle: 'Outline growth projections, challenges, and metrics.' },
+  { title: 'Product Validation', subtitle: 'Share product status, differentiation, and roadmap.' },
+  { title: 'Business Model Validation', subtitle: 'Detail revenue model, unit economics, and profitability.' },
+  { title: 'Financial Projection', subtitle: 'Provide revenue projections and funding requirements.' },
+  { title: 'Founder Skills Validation', subtitle: 'Highlight founder background, team, and leadership.' },
+];
+
+const INCUBATOR_DRAFT_KEY = 'incubator_app_draft_v1';
 
 type FormStep = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
@@ -13,6 +27,8 @@ interface FormData {
   businessName: string;
   businessDescription: string;
   website?: string;
+  is_registered: boolean;
+  registration_number: string;
   problemSolved: string;
   targetMarket: string;
   ideaStage: string;
@@ -66,6 +82,8 @@ const INITIAL_FORM_DATA: FormData = {
   businessName: "",
   businessDescription: "",
   website: "",
+  is_registered: false,
+  registration_number: "",
   problemSolved: "",
   targetMarket: "",
   ideaStage: "",
@@ -110,15 +128,35 @@ const INITIAL_FORM_DATA: FormData = {
 };
 
 export default function IncubatorForm() {
+  const router = useRouter();
   const [currentStep, setCurrentStep] = useState<FormStep>(1);
   const [formData, setFormData] = useState<FormData>(INITIAL_FORM_DATA);
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [mounted, setMounted] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [isAutoSaving, setIsAutoSaving] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
 
   useEffect(() => {
     setMounted(true);
+    try {
+      const saved = localStorage.getItem(INCUBATOR_DRAFT_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.formData) {
+          setFormData((prev) => ({ ...prev, ...parsed.formData }));
+          if (parsed.currentStep) setCurrentStep(parsed.currentStep);
+          showToast('Loaded your saved draft');
+        }
+      }
+    } catch {}
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
         fetch('/api/v1/auth/me', {
@@ -135,6 +173,27 @@ export default function IncubatorForm() {
       }
     });
   }, []);
+
+  useEffect(() => {
+    if (!mounted || submitted) return;
+    setIsAutoSaving(true);
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(INCUBATOR_DRAFT_KEY, JSON.stringify({ formData, currentStep }));
+        setLastSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      } catch {}
+      setIsAutoSaving(false);
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [formData, currentStep, mounted, submitted]);
+
+  const saveDraft = () => {
+    try {
+      localStorage.setItem(INCUBATOR_DRAFT_KEY, JSON.stringify({ formData, currentStep }));
+      setLastSavedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      showToast('Draft saved');
+    } catch {}
+  };
 
   const handleNext = () => {
     if (validateStep(currentStep)) {
@@ -369,7 +428,7 @@ export default function IncubatorForm() {
         const applicantEmail = session?.user?.email || (typeof window !== 'undefined' ? localStorage.getItem('user_email') || '' : '');
         const applicantName = (formData.fullName || '').trim() || session?.user?.user_metadata?.full_name || 'Founder';
 
-        await fetch('/api/v1/applications', {
+        const res = await fetch('/api/v1/applications', {
           method: 'POST',
           headers,
           body: JSON.stringify({
@@ -378,6 +437,11 @@ export default function IncubatorForm() {
             applicant_email: applicantEmail,
             startup_name: formData.businessName,
             pitch: formData.businessDescription,
+            is_registered: Boolean(formData.is_registered),
+            registration_number:
+              formData.is_registered && formData.registration_number.trim()
+                ? formData.registration_number.trim()
+                : null,
             form_data: {
               ...formData,
               fullName: applicantName,
@@ -386,11 +450,15 @@ export default function IncubatorForm() {
             },
           }),
         });
+        const json = await res.json().catch(() => null);
+        const createdId = json?.data?.id || json?.id || json?.application?.id || '';
+        setIsSubmitting(false);
+        router.push(`/programs/incubator/status${createdId ? `?id=${createdId}` : ''}`);
+        return;
       } catch (err) {
         console.warn('Error submitting incubator application:', err);
       } finally {
         setIsSubmitting(false);
-        setSubmitted(true);
       }
     }
   };
@@ -411,94 +479,32 @@ export default function IncubatorForm() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-slate-50 to-slate-100 text-slate-900">
-      <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
-          <Link href="/programs" className="flex items-center gap-2 hover:opacity-80 transition">
-            <ArrowLeft className="w-5 h-5" />
-            <span className="text-xl font-bold">Incubator Program</span>
-          </Link>
-          <div className="text-sm text-slate-500">Section {currentStep} of 7</div>
-        </div>
-      </nav>
-
-      <div className="py-12 px-4">
-        <div className="max-w-3xl mx-auto">
-          <div className="mb-12">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-3xl font-bold">{getSectionTitle(currentStep)}</h2>
-              <div className="text-sm text-slate-500">{Math.round((currentStep / 7) * 100)}%</div>
-            </div>
-            <div className="w-full bg-white rounded-full h-2">
-              <div
-                className="bg-gradient-to-r from-cyan-500 to-purple-500 h-2 rounded-full transition-all duration-300"
-                style={{ width: `${(currentStep / 7) * 100}%` }}
-              ></div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl border border-slate-200 p-8">
-            {renderFormSection(currentStep, formData, setFormData, errors)}
-          </div>
-
-          <div className="flex gap-4 mt-8">
-            <Button
-              onClick={handlePrev}
-              disabled={currentStep === 1}
-              className="flex-1 bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Previous
-            </Button>
-
-            {currentStep < 7 ? (
-              <Button
-                onClick={handleNext}
-                className="flex-1 bg-gradient-to-r from-cyan-500 to-purple-500 hover:from-cyan-600 hover:to-purple-600"
-              >
-                Next
-                <ArrowRight className="w-4 h-4 ml-2" />
-              </Button>
-            ) : (
-              <Button
-                onClick={handleSubmit}
-                disabled={isSubmitting}
-                className="flex-1 bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 disabled:opacity-60"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Submitting Application...
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle className="w-4 h-4 mr-2" />
-                    Submit Application
-                  </>
-                )}
-              </Button>
-            )}
-          </div>
-
-          {Object.keys(errors).length > 0 && (
-            <div className="mt-6 p-4 bg-amber-500/10 border border-amber-400/50 rounded-lg flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-amber-700 mt-0.5 flex-shrink-0" />
-              <div>
-                <p className="font-semibold text-amber-700">Please fill in the required details</p>
-                <p className="text-sm text-amber-700 mt-1">We noticed some fields are incomplete. Please review and complete all required information before proceeding.</p>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <footer className="border-t border-slate-200 py-8 px-4 bg-white mt-20">
-        <div className="max-w-4xl mx-auto text-center text-slate-500 text-sm">
-          <p>ARBA Accelerator - Incubator Program Application</p>
-          <p className="mt-2">Comprehensive validation of your startup | Section {currentStep} of 7</p>
-        </div>
-      </footer>
-    </div>
+    <ProgramFormShell
+      steps={INCUBATOR_STEPS}
+      currentStep={currentStep}
+      backHref="/startup/application"
+      lastSavedAt={lastSavedAt}
+      isAutoSaving={isAutoSaving}
+      onSaveDraft={saveDraft}
+      toastMessage={toastMessage}
+      isStepCompleted={(stepNum) => stepNum < currentStep}
+      onGoToStep={(stepNum) => {
+        if (stepNum <= currentStep) {
+          setCurrentStep(stepNum as FormStep);
+          window.scrollTo(0, 0);
+        }
+      }}
+      hasValidationError={Object.keys(errors).length > 0}
+      onPrev={handlePrev}
+      onNext={handleNext}
+      onSubmit={handleSubmit}
+      isSubmitting={isSubmitting}
+      submitted={submitted}
+    >
+      <form onSubmit={(e) => e.preventDefault()} className="space-y-6">
+        {renderFormSection(currentStep, formData, setFormData, errors)}
+      </form>
+    </ProgramFormShell>
   );
 }
 
@@ -551,19 +557,19 @@ function FormInput({
   return (
     <div>
       {label && (
-        <label className="block text-sm font-medium mb-2">
+        <label className="block text-xs font-medium text-slate-700 mb-1.5">
           {label} {required && <span className="text-red-500">*</span>}
         </label>
       )}
       <input
         {...props}
-        className={`w-full px-4 py-2 bg-white border rounded-lg focus:outline-none transition ${
+        className={`w-full px-3.5 py-2.5 text-sm bg-white border rounded-lg focus:outline-none transition ${
           error
-            ? "border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-500/50"
-            : "border-slate-300 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-500/50"
-        } text-slate-900 placeholder-slate-400`}
+            ? "border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
+            : "border-slate-300 focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
+        } text-slate-900 placeholder:text-slate-400`}
       />
-      {error && <p className="text-red-500 text-sm mt-1">{error}</p>}
+      {error && <p className="text-rose-600 text-xs mt-1">{error}</p>}
     </div>
   );
 }
@@ -577,19 +583,19 @@ function FormTextarea({
   return (
     <div>
       {label && (
-        <label className="block text-sm font-medium mb-2">
+        <label className="block text-xs font-medium text-slate-700 mb-1.5">
           {label} {required && <span className="text-red-500">*</span>}
         </label>
       )}
       <textarea
         {...props}
-        className={`w-full px-4 py-2 bg-white border rounded-lg focus:outline-none transition resize-none ${
+        className={`w-full px-3.5 py-2.5 text-sm bg-white border rounded-lg focus:outline-none transition resize-none ${
           error
-            ? "border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-500/50"
-            : "border-slate-300 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-500/50"
-        } text-slate-900 placeholder-slate-400`}
+            ? "border-rose-400 focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
+            : "border-slate-300 focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
+        } text-slate-900 placeholder:text-slate-400`}
       />
-      {error && <p className="text-red-500 text-sm mt-1">{error}</p>}
+      {error && <p className="text-rose-600 text-xs mt-1">{error}</p>}
     </div>
   );
 }
@@ -749,6 +755,35 @@ function Section1({ formData, setFormData, errors }: any) {
         placeholder="https://yourstartup.com (optional)"
         error={errors.website}
       />
+
+      <div className="space-y-3">
+        <label className="inline-flex items-center gap-2.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={Boolean(formData.is_registered)}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              setFormData({
+                ...formData,
+                is_registered: checked,
+                registration_number: checked ? formData.registration_number : '',
+              });
+            }}
+            className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 accent-blue-600 cursor-pointer"
+          />
+          <span>My Startup is registered</span>
+        </label>
+
+        {formData.is_registered && (
+          <FormInput
+            label="Registration Number"
+            required={false}
+            value={formData.registration_number || ''}
+            onChange={(e) => setFormData({ ...formData, registration_number: e.target.value })}
+            placeholder="e.g. U72900KA2024PTC123456 (optional)"
+          />
+        )}
+      </div>
 
       <FormTextarea
         label="Problem Solved"
@@ -1192,7 +1227,7 @@ function SubmissionSuccess() {
             Keep an eye on your email for updates.
           </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-          <Link href="/programs">
+          <Link href="/startup/application">
             <Button variant="outline" className="w-full sm:w-auto px-6 py-5 text-sm font-semibold border-slate-300 text-slate-700 hover:bg-slate-50">
               Explore Programs
             </Button>

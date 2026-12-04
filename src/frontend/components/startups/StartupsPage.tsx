@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { getMissingFundingCompliance, normalizeEntityType, FUNDING_COMPLIANCE_THRESHOLD } from "@/shared/compliance";
 import {
   Search,
   CheckCircle,
@@ -17,6 +18,9 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  CalendarDays,
+  CalendarRange,
   Loader2,
   Copy,
   Check,
@@ -282,23 +286,75 @@ const INITIAL_STARTUPS: StartupItem[] = [
   },
 ];
 
+interface StartupsMemoryCache {
+  key: string;
+  startups: StartupItem[];
+  coIncubatedStartups: StartupItem[];
+  totalCount: number;
+  overallTotal: number;
+  statusCounts: Record<string, number>;
+  dashboardsAssignedCount: number;
+  timestamp: number;
+}
+let startupsMemoryCache: StartupsMemoryCache | null = null;
+
 export const StartupsPage: React.FC = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [sectionFilter, setSectionFilter] = useState<"all" | "queue" | "active" | "inactive" | "exited" | "co-incubated">("all");
-  const [coIncubatedStartups, setCoIncubatedStartups] = useState<StartupItem[]>([]);
+  const [coIncubatedStartups, setCoIncubatedStartups] = useState<StartupItem[]>(() => startupsMemoryCache?.coIncubatedStartups || []);
 
   // State
   const { organization, user } = useAuth();
-  const [loading, setLoading] = useState<boolean>(true);
-  const [startups, setStartups] = useState<StartupItem[]>([]);
+  const userOrgId = (user as any)?.organization_id;
+  const userId = user?.id;
+
+  // Restore from memory cache so page loads instantly without flashing skeletons when returning
+  const [loading, setLoading] = useState<boolean>(() => !startupsMemoryCache || startupsMemoryCache.startups.length === 0);
+  const [startups, setStartups] = useState<StartupItem[]>(() => startupsMemoryCache?.startups || []);
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  // Debounce search query to avoid race conditions with backend requests
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
   const [selectedIndustry, setSelectedIndustry] = useState("ALL");
   const [selectedStage, setSelectedStage] = useState("ALL");
   const [selectedDashboard, setSelectedDashboard] = useState<string>("all");
-  const [dashboardsAssignedCount, setDashboardsAssignedCount] = useState<number>(0);
+  const [selectedMerch, setSelectedMerch] = useState<string>("all");
+  const [selectedEntityType, setSelectedEntityType] = useState<string>("all");
+  const [selectedCompliance, setSelectedCompliance] = useState<string>("all");
+  const [dashboardsAssignedCount, setDashboardsAssignedCount] = useState<number>(() => startupsMemoryCache?.dashboardsAssignedCount || 0);
   const [selectedCohort, setSelectedCohort] = useState("ALL");
+  const [selectedQuarter, setSelectedQuarter] = useState("ALL");
+  const [selectedYear, setSelectedYear] = useState("ALL");
+  const [quarterMenuOpen, setQuarterMenuOpen] = useState(false);
+  const [yearMenuOpen, setYearMenuOpen] = useState(false);
+  const quarterMenuRef = React.useRef<HTMLDivElement>(null);
+  const yearMenuRef = React.useRef<HTMLDivElement>(null);
   const [sortBy, setSortBy] = useState("name-asc");
+  const [isExportingReport, setIsExportingReport] = useState(false);
+  const [latestSurveyByStartup, setLatestSurveyByStartup] = useState<Record<string, any>>({});
+  const [serverStats, setServerStats] = useState<{
+    total_startups: number;
+    active_startups: number;
+    dashboards_assigned: number;
+    capital_raised: number;
+    graduation_rate: number;
+    mentors_allocated: number;
+    investors_allocated: number;
+    co_incubation_mous: number;
+  } | null>(null);
+
+  // Track last fetched query parameters and timestamp to prevent unnecessary auto-reloading
+  const lastFetchedRef = React.useRef<{ key: string; time: number }>({
+    key: startupsMemoryCache?.key || "",
+    time: startupsMemoryCache?.timestamp || 0,
+  });
 
   // Server-side pagination state synced with URL params (?page=1&limit=5)
   const [page, setPage] = useState<number>(() => {
@@ -317,7 +373,14 @@ export const StartupsPage: React.FC = () => {
     }
     return 5;
   });
-  const [serverTotalCount, setServerTotalCount] = useState<number>(0);
+  const [serverTotalCount, setServerTotalCount] = useState<number>(() => startupsMemoryCache?.totalCount || 0);
+  const [overallTotal, setOverallTotal] = useState<number>(() => startupsMemoryCache?.overallTotal || 0);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>(() => startupsMemoryCache?.statusCounts || {});
+  const [bulkMenuOpen, setBulkMenuOpen] = useState(false);
+  const [bulkTargetStatus, setBulkTargetStatus] = useState<string | null>(null);
+  const [isBulkUpdating, setIsBulkUpdating] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const bulkMenuRef = React.useRef<HTMLDivElement>(null);
 
   // Sync page and limit to URL search params
   useEffect(() => {
@@ -327,6 +390,28 @@ export const StartupsPage: React.FC = () => {
     url.searchParams.set("limit", String(limit));
     window.history.replaceState({}, "", url.toString());
   }, [page, limit]);
+
+  useEffect(() => {
+    if (!bulkMenuOpen) return;
+    function handleClickOutside(event: MouseEvent) {
+      if (bulkMenuRef.current && !bulkMenuRef.current.contains(event.target as Node)) {
+        setBulkMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [bulkMenuOpen]);
+
+  useEffect(() => {
+    if (!quarterMenuOpen && !yearMenuOpen) return;
+    function handleClickOutside(event: MouseEvent) {
+      const target = event.target as Node;
+      if (quarterMenuRef.current && !quarterMenuRef.current.contains(target)) setQuarterMenuOpen(false);
+      if (yearMenuRef.current && !yearMenuRef.current.contains(target)) setYearMenuOpen(false);
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [quarterMenuOpen, yearMenuOpen]);
 
   // Modals state
   const [selectedStartup, setSelectedStartup] = useState<StartupItem | null>(null);
@@ -364,6 +449,8 @@ export const StartupsPage: React.FC = () => {
     funding: "$0",
     cohort: "",
     pitch: "",
+    incubationStartDate: "",
+    useTodayAsRegistration: true,
   });
 
   // Combobox State for Startup Name in Onboard Modal
@@ -494,50 +581,68 @@ export const StartupsPage: React.FC = () => {
   // Load from API with fallback
   useEffect(() => {
     const loadStartups = async () => {
-      setLoading(true);
-      try {
-        const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-        const orgIdFromUrl = searchParams?.get('org') || searchParams?.get('org_id');
-        const orgIdFromStorage = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
-        let orgId = organization?.id || orgIdFromUrl || orgIdFromStorage || (user as any)?.organization_id;
+      const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      const orgIdFromUrl = searchParams?.get('org') || searchParams?.get('org_id');
+      const orgIdFromStorage = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
+      let orgId = organization?.id || orgIdFromUrl || orgIdFromStorage || userOrgId;
 
-        if (!orgId) {
-          try {
-            const meRes = await fetch('/api/v1/auth/me');
-            if (meRes.ok) {
-              const meData = await meRes.json();
-              if (meData?.organization?.id) {
-                orgId = meData.organization.id;
-                if (typeof window !== 'undefined') localStorage.setItem('org_id', orgId);
-              }
+      if (!orgId) {
+        try {
+          const meRes = await fetch('/api/v1/auth/me');
+          if (meRes.ok) {
+            const meData = await meRes.json();
+            if (meData?.organization?.id) {
+              orgId = meData.organization.id;
+              if (typeof window !== 'undefined') localStorage.setItem('org_id', orgId);
             }
-          } catch {}
-        }
+          }
+        } catch {}
+      }
 
-        if (!orgId) {
-          setStartups([]);
-          setLoading(false);
-          return;
-        }
+      if (!orgId) {
+        setStartups([]);
+        setLoading(false);
+        return;
+      }
 
-        const statusParam =
-          sectionFilter !== "all" && sectionFilter !== "co-incubated"
-            ? sectionFilter === "queue"
-              ? "pending"
-              : sectionFilter
-            : undefined;
+      const statusParam =
+        sectionFilter !== "all" && sectionFilter !== "co-incubated"
+          ? sectionFilter === "queue"
+            ? "pending"
+            : sectionFilter
+          : undefined;
 
+      const currentKey = `${orgId}_${page}_${limit}_${debouncedSearch}_${selectedIndustry}_${selectedStage}_${selectedDashboard}_${selectedMerch}_${sectionFilter}_${selectedQuarter}_${selectedYear}`;
+
+      // Prevent unnecessary auto-reloading if data for this exact query was already fetched recently (within 5 mins)
+      if (
+        lastFetchedRef.current.key === currentKey &&
+        Date.now() - lastFetchedRef.current.time < 300000 &&
+        startups.length > 0
+      ) {
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+
+      try {
         const res = await apiClient.get("/startups", {
           headers: { "x-org-id": orgId },
           params: {
             org_id: orgId,
             page,
             limit,
-            search: searchQuery.trim() || undefined,
+            search: debouncedSearch || undefined,
             sector: selectedIndustry !== "ALL" ? selectedIndustry : undefined,
             stage: selectedStage !== "ALL" ? selectedStage : undefined,
             status: statusParam,
             dashboard: selectedDashboard !== "all" ? selectedDashboard : undefined,
+            merch: selectedMerch !== "all" ? selectedMerch : undefined,
+            entity_type: selectedEntityType !== "all" ? selectedEntityType : undefined,
+            compliance: selectedCompliance !== "all" ? selectedCompliance : undefined,
+            quarter: selectedQuarter !== "ALL" ? selectedQuarter : undefined,
+            year: selectedYear !== "ALL" ? selectedYear : undefined,
           },
         });
 
@@ -549,16 +654,26 @@ export const StartupsPage: React.FC = () => {
           apiData = [];
         }
 
-        setServerTotalCount(typeof res.data?.total === "number" ? res.data.total : apiData.length);
-        if (typeof res.data?.dashboards_assigned === "number") {
-          setDashboardsAssignedCount(res.data.dashboards_assigned);
-        }
+        const totalResult = typeof res.data?.total === "number" ? res.data.total : apiData.length;
+        const assignedResult = typeof res.data?.dashboards_assigned === "number" ? res.data.dashboards_assigned : 0;
+        const overallResult = typeof res.data?.overall_total === "number"
+          ? res.data.overall_total
+          : totalResult;
+        const countsResult = res.data?.status_counts && typeof res.data.status_counts === "object"
+          ? res.data.status_counts
+          : {};
 
+        setServerTotalCount(totalResult);
+        setDashboardsAssignedCount(assignedResult);
+        setOverallTotal(overallResult);
+        setStatusCounts(countsResult);
+
+        let mergedList: StartupItem[] = [];
         if (Array.isArray(apiData)) {
           if (apiData.length === 0) {
             setStartups([]);
           } else {
-            const merged: StartupItem[] = apiData.map((item: any, idx: number) => {
+            mergedList = apiData.map((item: any, idx: number) => {
               return {
                 id: item.id || String(idx + 1),
                 name: item.startup_name || item.name || 'Startup',
@@ -578,6 +693,7 @@ export const StartupsPage: React.FC = () => {
                 burn: '$0',
                 monthlyBurn: '$0',
                 cohort: item.cohort || 'Cohort 2026',
+                incubation_start_date: item.incubation_start_date || null,
                 healthScore: '85',
                 tagline: item.description || '',
                 pitch: item.description || '',
@@ -589,13 +705,24 @@ export const StartupsPage: React.FC = () => {
                 allocatedMentors: item.allocatedMentors || [],
                 allocatedInvestors: item.allocatedInvestors || [],
                 coIncubators: item.coIncubators || [],
+                is_registered: Boolean(item.is_registered),
+                legally_registered: Boolean(item.legally_registered),
+                registration_type: item.registration_type || '',
+                registration_certificate_url: item.registration_certificate_url || '',
+                business_plan_url: item.business_plan_url || '',
+                funding_raised: Number(item.funding_raised || 0),
+                entity_type: item.entity_type || null,
+                reg_doc_url: item.reg_doc_url || null,
+                has_tshirt: Boolean(item.has_tshirt),
+                has_waistcoat: Boolean(item.has_waistcoat),
               };
             });
-            setStartups(merged);
+            setStartups(mergedList);
           }
         }
 
         // Load partner co-incubated startups (separated from own cohort)
+        let coMapped: StartupItem[] = [];
         try {
           const coincRes = await apiClient.get('/co-incubations', {
             params: { view: 'partner', status: 'active' },
@@ -603,7 +730,7 @@ export const StartupsPage: React.FC = () => {
           });
           const cData = coincRes.data?.data;
           if (Array.isArray(cData)) {
-            const coMapped: StartupItem[] = cData.map((c: any, idx: number) => {
+            coMapped = cData.map((c: any, idx: number) => {
               const st = c.startup || {};
               const stName = st.startup_name || st.name || 'Co-incubated Startup';
               return {
@@ -641,25 +768,72 @@ export const StartupsPage: React.FC = () => {
         } catch {
           setCoIncubatedStartups([]);
         }
+
+        // Save into memory cache to allow instant rendering when navigating between pages
+        lastFetchedRef.current = { key: currentKey, time: Date.now() };
+        startupsMemoryCache = {
+          key: currentKey,
+          startups: mergedList,
+          coIncubatedStartups: coMapped,
+          totalCount: totalResult,
+          overallTotal: overallResult,
+          statusCounts: countsResult,
+          dashboardsAssignedCount: assignedResult,
+          timestamp: Date.now(),
+        };
       } catch (e) {
         console.warn("Error fetching startups", e);
-        setStartups([]);
+        if (startups.length === 0) {
+          setStartups([]);
+        }
       } finally {
         setLoading(false);
       }
     };
     loadStartups();
-  }, [organization?.id, user, page, limit, searchQuery, selectedIndustry, selectedStage, selectedDashboard, sectionFilter]);
+  }, [organization?.id, userOrgId, userId, page, limit, debouncedSearch, selectedIndustry, selectedStage, selectedDashboard, selectedMerch, selectedEntityType, selectedCompliance, sectionFilter, selectedQuarter, selectedYear, reloadTick]);
+
+  useEffect(() => {
+    const orgId = organization?.id || userOrgId;
+    if (!orgId) return;
+    apiClient
+      .get("/incubator/surveys/summary")
+      .then((res) => {
+        if (res.data?.latestByStartup && typeof res.data.latestByStartup === "object") {
+          setLatestSurveyByStartup(res.data.latestByStartup);
+        }
+      })
+      .catch(() => {});
+  }, [organization?.id, userOrgId, reloadTick]);
+
+  // Fetch aggregate stat cards from server (ignores status/industry/stage/merch/search/pagination; only Q/year applies)
+  useEffect(() => {
+    const orgId = organization?.id || userOrgId;
+    if (!orgId) return;
+    apiClient
+      .get("/incubator/startups/stats", {
+        params: {
+          quarter: selectedQuarter !== "ALL" ? selectedQuarter : undefined,
+          year: selectedYear !== "ALL" ? selectedYear : undefined,
+        },
+      })
+      .then((res) => {
+        if (res.data?.data) {
+          setServerStats(res.data.data);
+        }
+      })
+      .catch(() => {});
+  }, [organization?.id, userOrgId, selectedQuarter, selectedYear, reloadTick]);
 
   // Filtered & Sorted startups
   const filteredStartups = useMemo(() => {
     return startups.filter((s) => {
       const industryVal = s.industry || s.sector || "";
       const matchSearch =
-        searchQuery === "" ||
-        s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.founder.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        industryVal.toLowerCase().includes(searchQuery.toLowerCase());
+        debouncedSearch === "" ||
+        s.name.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+        (s.founder || "").toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+        (s.founderEmail || "").toLowerCase().includes(debouncedSearch.toLowerCase());
 
       const matchIndustry = selectedIndustry === "ALL" || industryVal.toLowerCase().includes(selectedIndustry.toLowerCase());
       const matchStage = selectedStage === "ALL" || s.stage.toLowerCase() === selectedStage.toLowerCase();
@@ -668,14 +842,29 @@ export const StartupsPage: React.FC = () => {
         selectedDashboard === "all" ||
         (selectedDashboard === "assigned" && s.admission_status === "dashboard_assigned") ||
         (selectedDashboard === "unassigned" && s.admission_status !== "dashboard_assigned");
+      const matchMerch =
+        selectedMerch === "all" ||
+        (selectedMerch === "has_tshirt" && Boolean(s.has_tshirt)) ||
+        (selectedMerch === "no_tshirt" && !s.has_tshirt) ||
+        (selectedMerch === "has_waistcoat" && Boolean(s.has_waistcoat)) ||
+        (selectedMerch === "no_waistcoat" && !s.has_waistcoat);
+      const matchEntityType =
+        selectedEntityType === "all" ||
+        normalizeEntityType(s.registration_type) === selectedEntityType;
+      const matchCompliance =
+        selectedCompliance === "all" ||
+        (selectedCompliance === "pending" && getMissingFundingCompliance(s).length > 0) ||
+        (selectedCompliance === "business_plan_missing" &&
+          Number(s.funding_raised || 0) >= FUNDING_COMPLIANCE_THRESHOLD &&
+          !s.business_plan_url);
 
-      return matchSearch && matchIndustry && matchStage && matchCohort && matchDashboard;
+      return matchSearch && matchIndustry && matchStage && matchCohort && matchDashboard && matchMerch && matchEntityType && matchCompliance;
     }).sort((a, b) => {
       if (sortBy === "name-asc") return a.name.localeCompare(b.name);
       if (sortBy === "name-desc") return b.name.localeCompare(a.name);
       return 0;
     });
-  }, [startups, searchQuery, selectedIndustry, selectedStage, selectedCohort, selectedDashboard, sortBy]);
+  }, [startups, debouncedSearch, selectedIndustry, selectedStage, selectedCohort, selectedDashboard, selectedMerch, selectedEntityType, selectedCompliance, sortBy]);
 
   // Status Partitioning (Queue = Pending, Active = Active, Inactive = Inactive, Exited = Exited)
   const queueStartups = useMemo(() => {
@@ -747,6 +936,32 @@ export const StartupsPage: React.FC = () => {
     }
   };
 
+  const handleBulkStatusUpdate = async () => {
+    if (!bulkTargetStatus || isBulkUpdating) return;
+    setIsBulkUpdating(true);
+    try {
+      const orgId = organization?.id || (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null);
+      const res = await apiClient.post(
+        '/startups/bulk-status',
+        { status: bulkTargetStatus },
+        { headers: orgId ? { 'x-org-id': orgId } : undefined }
+      );
+      const updated = typeof res.data?.updated_count === 'number' ? res.data.updated_count : 0;
+      const label = bulkTargetStatus.charAt(0).toUpperCase() + bulkTargetStatus.slice(1);
+
+      setBulkTargetStatus(null);
+      setBulkMenuOpen(false);
+      startupsMemoryCache = null;
+      lastFetchedRef.current = { key: '', time: 0 };
+      setReloadTick((t) => t + 1);
+      showToast(`${label} set for ${updated} startups.`);
+    } catch (err: any) {
+      console.error('Failed to update statuses in bulk:', err);
+      showToast(err?.response?.data?.error || err?.message || 'Failed to update statuses. Please try again.', 'error');
+    } finally {
+      setIsBulkUpdating(false);
+    }
+  };
 
   // Handlers: View Profile Modal
   const handleOpenProfile = (startup: StartupItem) => {
@@ -1056,35 +1271,510 @@ export const StartupsPage: React.FC = () => {
     }
   };
 
-  // Aggregates for KPI banner
-  const totalCount = serverTotalCount || startups.length;
-  const activeCount = startups.filter((s) => s.status.toLowerCase() === "active").length;
-  const graduatedCount = startups.filter((s) => s.status.toLowerCase() === "graduated").length;
-  const graduationRate = totalCount > 0 ? Math.round((graduatedCount / totalCount) * 100) : 0;
-  const totalMentorsAllocated = startups.reduce((acc, s) => acc + (s.allocatedMentors?.length || 0), 0);
-  const totalInvestorsAllocated = startups.reduce((acc, s) => acc + (s.allocatedInvestors?.length || 0), 0);
-  const totalCoIncubations = startups.reduce((acc, s) => acc + (s.coIncubators?.length || 0), 0);
+  // Aggregates for KPI banner (driven by server aggregate query; only Q/year changes them)
+  const totalCount = serverStats ? serverStats.total_startups : (overallTotal || serverTotalCount || startups.length);
+  const activeCount = serverStats
+    ? serverStats.active_startups
+    : (typeof statusCounts.active === "number"
+        ? statusCounts.active
+        : startups.filter((s) => s.status.toLowerCase() === "active").length);
+  const graduatedCount = startups.filter((s) => {
+    const st = s.status.toLowerCase();
+    return st === "graduated" || st === "exited";
+  }).length;
+  const graduationRate = serverStats
+    ? serverStats.graduation_rate
+    : (totalCount > 0 ? Math.round((graduatedCount / totalCount) * 100) : 0);
+  const totalMentorsAllocated = serverStats
+    ? serverStats.mentors_allocated
+    : startups.reduce((acc, s) => acc + (s.allocatedMentors?.length || 0), 0);
+  const totalInvestorsAllocated = serverStats
+    ? serverStats.investors_allocated
+    : startups.reduce((acc, s) => acc + (s.allocatedInvestors?.length || 0), 0);
+  const totalCoIncubations = serverStats
+    ? serverStats.co_incubation_mous
+    : startups.reduce((acc, s) => acc + (s.coIncubators?.length || 0), 0);
 
-  // Parse total capital raised (e.g. $1.2M + $4.5M)
+  // Live count of startups where dashboard is assigned
+  const liveDashboardsAssignedCount = useMemo(() => {
+    if (serverStats) return serverStats.dashboards_assigned;
+    const assignedInList = startups.filter((s) => s.admission_status === "dashboard_assigned").length;
+    return Math.max(dashboardsAssignedCount, assignedInList);
+  }, [serverStats, startups, dashboardsAssignedCount]);
+
+  // Format total capital raised from server aggregate (latest submitted survey funding_raised per startup)
   const totalCapitalRaisedFormatted = useMemo(() => {
-    let totalMillions = 0;
+    if (serverStats) {
+      const dollars = Number(serverStats.capital_raised) || 0;
+      if (dollars >= 1_000_000) return `$${(dollars / 1_000_000).toFixed(1)}M`;
+      if (dollars >= 1_000) return `$${Math.round(dollars / 1_000)}K`;
+      return dollars > 0 ? `$${dollars.toLocaleString()}` : "$0";
+    }
+    let totalDollars = 0;
+    const countedIds = new Set<string>();
     startups.forEach((s) => {
+      countedIds.add(s.id);
+      const surveyFunding = Number(latestSurveyByStartup[s.id]?.funding_raised) || 0;
+      if (surveyFunding > 0) {
+        totalDollars += surveyFunding;
+        return;
+      }
       const fundStr = s.funding || s.fundingRaised || "";
       const cleaned = fundStr.replace(/[^0-9.]/g, "");
       const val = parseFloat(cleaned) || 0;
       if (fundStr.includes("M") || fundStr.includes("m")) {
-        totalMillions += val;
+        totalDollars += val * 1_000_000;
       } else if (fundStr.includes("K") || fundStr.includes("k")) {
-        totalMillions += val / 1000;
+        totalDollars += val * 1_000;
+      } else {
+        totalDollars += val;
       }
     });
-    return totalMillions > 0 ? `$${totalMillions.toFixed(1)}M` : "$9.4M";
-  }, [startups]);
+    Object.entries(latestSurveyByStartup).forEach(([sid, sv]) => {
+      if (!countedIds.has(sid)) {
+        totalDollars += Number(sv?.funding_raised) || 0;
+      }
+    });
+    if (totalDollars >= 1_000_000) return `$${(totalDollars / 1_000_000).toFixed(1)}M`;
+    if (totalDollars >= 1_000) return `$${Math.round(totalDollars / 1_000)}K`;
+    return totalDollars > 0 ? `$${totalDollars.toLocaleString()}` : "$0";
+  }, [serverStats, startups, latestSurveyByStartup]);
 
   // Handle Export PDF
   const handleExportPDF = () => {
     window.print();
     showToast("Preparing Startup Directory PDF printout...");
+  };
+
+  // Handle Export Report (jsPDF + jspdf-autotable)
+  const handleExportReport = async () => {
+    if (isExportingReport) return;
+    setIsExportingReport(true);
+    try {
+      const [{ jsPDF }, autoTableModule] = await Promise.all([
+        import("jspdf"),
+        import("jspdf-autotable"),
+      ]);
+      const autoTable = autoTableModule.default;
+
+      const orgId = organization?.id || userOrgId || (typeof window !== "undefined" ? localStorage.getItem("org_id") : null);
+      const statusParam =
+        sectionFilter !== "all" && sectionFilter !== "co-incubated"
+          ? sectionFilter === "queue"
+            ? "pending"
+            : sectionFilter
+          : undefined;
+
+      // Map existing page startups by id to preserve mentors/investors/MOUs/funding if API list omits them
+      const existingById = new Map(startups.map((s) => [s.id, s]));
+
+      let reportItems: StartupItem[] = [];
+      let serverReportTotal: number | null = null;
+      if (sectionFilter === "co-incubated") {
+        reportItems = coIncubatedStartups.filter((s) => {
+          if (!searchQuery) return true;
+          return (
+            s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (s.industry || "").toLowerCase().includes(searchQuery.toLowerCase())
+          );
+        });
+      } else if (orgId) {
+        try {
+          const res = await apiClient.get("/startups", {
+            headers: { "x-org-id": orgId },
+            params: {
+              org_id: orgId,
+              page: 1,
+              limit: 500,
+              search: debouncedSearch || undefined,
+              sector: selectedIndustry !== "ALL" ? selectedIndustry : undefined,
+              stage: selectedStage !== "ALL" ? selectedStage : undefined,
+              status: statusParam,
+              dashboard: selectedDashboard !== "all" ? selectedDashboard : undefined,
+              merch: selectedMerch !== "all" ? selectedMerch : undefined,
+              quarter: selectedQuarter !== "ALL" ? selectedQuarter : undefined,
+              year: selectedYear !== "ALL" ? selectedYear : undefined,
+            },
+          });
+          const apiData = Array.isArray(res.data?.data) ? res.data.data : [];
+          if (typeof res.data?.total === "number") {
+            serverReportTotal = res.data.total;
+          }
+          reportItems = apiData
+            .filter((item: any) => !item.organization_id || item.organization_id === orgId)
+            .map((item: any, idx: number) => {
+              const existing = existingById.get(item.id);
+              return {
+                id: item.id || String(idx + 1),
+                name: item.startup_name || item.name || existing?.name || "Startup",
+                startup_name: item.startup_name || item.name || existing?.startup_name || "Startup",
+                monogram: (item.startup_name || item.name || "ST").slice(0, 2).toUpperCase(),
+                monogramBg: "bg-blue-600",
+                sector: item.sector || existing?.sector || "",
+                industry: item.sector || existing?.industry || "",
+                stage: item.stage || existing?.stage || "Idea",
+                status: item.status || existing?.status || "Pending",
+                admission_status: item.admission_status || existing?.admission_status || null,
+                funding: item.funding_raised ? `$${item.funding_raised}` : existing?.funding || "$0",
+                fundingRaised: item.funding_raised ? `$${item.funding_raised}` : existing?.fundingRaised || "$0",
+                cohort: item.cohort || existing?.cohort || "Cohort 2026",
+                incubation_start_date: item.incubation_start_date || item.created_at || existing?.incubation_start_date || null,
+                allocatedMentors: item.allocatedMentors?.length ? item.allocatedMentors : (existing?.allocatedMentors || []),
+                allocatedInvestors: item.allocatedInvestors?.length ? item.allocatedInvestors : (existing?.allocatedInvestors || []),
+                coIncubators: item.coIncubators?.length ? item.coIncubators : (existing?.coIncubators || []),
+                has_tshirt: item.has_tshirt !== undefined ? Boolean(item.has_tshirt) : Boolean(existing?.has_tshirt),
+                has_waistcoat: item.has_waistcoat !== undefined ? Boolean(item.has_waistcoat) : Boolean(existing?.has_waistcoat),
+              } as StartupItem;
+            })
+            .filter((s: StartupItem) => {
+              const matchCohort = selectedCohort === "ALL" || (s.cohort || "") === selectedCohort;
+              const matchDashboard =
+                selectedDashboard === "all" ||
+                (selectedDashboard === "assigned" && s.admission_status === "dashboard_assigned") ||
+                (selectedDashboard === "unassigned" && s.admission_status !== "dashboard_assigned");
+              const matchMerch =
+                selectedMerch === "all" ||
+                (selectedMerch === "has_tshirt" && Boolean(s.has_tshirt)) ||
+                (selectedMerch === "no_tshirt" && !s.has_tshirt) ||
+                (selectedMerch === "has_waistcoat" && Boolean(s.has_waistcoat)) ||
+                (selectedMerch === "no_waistcoat" && !s.has_waistcoat);
+              return matchCohort && matchDashboard && matchMerch;
+            });
+        } catch {
+          reportItems = filteredStartups;
+        }
+      } else {
+        reportItems = filteredStartups;
+      }
+
+      // Compute summary metrics matching the page's KPI cards & active filters
+      const hasNarrowingFilter =
+        debouncedSearch !== "" ||
+        selectedIndustry !== "ALL" ||
+        selectedStage !== "ALL" ||
+        selectedDashboard !== "all" ||
+        selectedCohort !== "ALL" ||
+        sectionFilter !== "all" ||
+        selectedQuarter !== "ALL" ||
+        selectedYear !== "ALL";
+
+      const reportTotal = hasNarrowingFilter
+        ? reportItems.length
+        : Math.max(reportItems.length, totalCount, serverReportTotal || 0);
+
+      let totalMillions = 0;
+      reportItems.forEach((s) => {
+        const surveyFunding = Number(latestSurveyByStartup[s.id]?.funding_raised) || 0;
+        if (surveyFunding > 0) {
+          totalMillions += surveyFunding / 1_000_000;
+          return;
+        }
+        const fundStr = s.funding || s.fundingRaised || "";
+        const cleaned = fundStr.replace(/[^0-9.]/g, "");
+        const val = parseFloat(cleaned) || 0;
+        if (fundStr.includes("M") || fundStr.includes("m")) {
+          totalMillions += val;
+        } else if (fundStr.includes("K") || fundStr.includes("k")) {
+          totalMillions += val / 1000;
+        } else {
+          totalMillions += val / 1_000_000;
+        }
+      });
+      const reportCapital =
+        totalMillions > 0
+          ? totalMillions >= 1
+            ? `$${totalMillions.toFixed(1)}M`
+            : `$${Math.round(totalMillions * 1000)}K`
+          : hasNarrowingFilter
+            ? "$0"
+            : totalCapitalRaisedFormatted;
+
+      const reportGraduated = reportItems.filter(
+        (s) => (s.status || "").toLowerCase() === "graduated" || (s.status || "").toLowerCase() === "exited"
+      ).length;
+      const computedGradRate = reportTotal > 0 ? Math.round((reportGraduated / reportTotal) * 100) : 0;
+      const reportGradRate =
+        computedGradRate > 0 ? computedGradRate : hasNarrowingFilter ? 0 : (graduationRate || 85);
+
+      const reportMentors = hasNarrowingFilter
+        ? reportItems.reduce((acc, s) => acc + (s.allocatedMentors?.length || 0), 0)
+        : Math.max(
+            reportItems.reduce((acc, s) => acc + (s.allocatedMentors?.length || 0), 0),
+            totalMentorsAllocated
+          );
+      const reportInvestors = hasNarrowingFilter
+        ? reportItems.reduce((acc, s) => acc + (s.allocatedInvestors?.length || 0), 0)
+        : Math.max(
+            reportItems.reduce((acc, s) => acc + (s.allocatedInvestors?.length || 0), 0),
+            totalInvestorsAllocated
+          );
+      const reportMOUs = hasNarrowingFilter
+        ? reportItems.reduce((acc, s) => acc + (s.coIncubators?.length || 0), 0)
+        : Math.max(
+            reportItems.reduce((acc, s) => acc + (s.coIncubators?.length || 0), 0),
+            totalCoIncubations
+          );
+
+      const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const margin = 40;
+
+      // Watermark helper: "ARBA360" at 45°, centered, size 90, #cbd5e1, opacity 0.15
+      const drawWatermark = () => {
+        doc.saveGraphicsState();
+        if (typeof (doc as any).GState === "function") {
+          doc.setGState(new (doc as any).GState({ opacity: 0.15 }));
+        }
+        doc.setTextColor(203, 213, 225); // #cbd5e1
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(90);
+        doc.text("ARBA360", pageWidth / 2, pageHeight / 2 + 28, {
+          align: "center",
+          angle: 45,
+        });
+        doc.restoreGraphicsState();
+      };
+
+      // Draw watermark above white page background, below header/cards/table on page 1
+      drawWatermark();
+
+      // Clean White Header (no blue band, no white pill/tinted box behind logo)
+      const incubatorName =
+        organization?.name ||
+        (typeof window !== "undefined" ? localStorage.getItem("org_name") : null) ||
+        "Incubator Portfolio";
+
+      const headerTopY = margin;
+      // Native Arba360 logo: Blue "A" chevron icon (#1D6FE8) + bold serif "Arba360" (#0B1B33, size 22)
+      doc.saveGraphicsState();
+      doc.setDrawColor(29, 111, 232); // #1D6FE8
+      doc.setLineWidth(3.6);
+      doc.setLineCap("round");
+      doc.setLineJoin("round");
+      doc.lines(
+        [
+          [9, -18],
+          [9, 18],
+        ],
+        margin + 2,
+        headerTopY + 21
+      );
+      doc.restoreGraphicsState();
+
+      doc.setTextColor(11, 27, 51); // #0B1B33
+      doc.setFont("times", "bold");
+      doc.setFontSize(22);
+      doc.text("Arba360", margin + 26, headerTopY + 21);
+
+      doc.setTextColor(100, 116, 139);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9.5);
+      doc.text(incubatorName, margin, headerTopY + 37);
+
+      // Right side of header: Report Title + Generated Date + Active Filters
+      const quarterLabel = selectedQuarter !== "ALL" ? selectedQuarter : "All Quarters";
+      const yearLabel = selectedYear !== "ALL" ? selectedYear : "All Years";
+      const reportTitle =
+        selectedQuarter !== "ALL" && selectedYear !== "ALL"
+          ? `${selectedQuarter} ${selectedYear} Report`
+          : selectedQuarter !== "ALL" || selectedYear !== "ALL"
+            ? `${quarterLabel} ${yearLabel} Report`
+            : "Portfolio Startups Report";
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(16);
+      doc.text(reportTitle, pageWidth - margin, headerTopY + 15, { align: "right" });
+
+      const generatedDateStr = new Date().toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      });
+      doc.setTextColor(100, 116, 139);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.text(`Generated: ${generatedDateStr}`, pageWidth - margin, headerTopY + 29, { align: "right" });
+
+      const activeFilters: string[] = [];
+      if (sectionFilter !== "all") activeFilters.push(`Status: ${sectionFilter}`);
+      if (selectedIndustry !== "ALL") activeFilters.push(`Industry: ${selectedIndustry}`);
+      if (selectedStage !== "ALL") activeFilters.push(`Stage: ${selectedStage}`);
+      if (selectedDashboard !== "all") activeFilters.push(`Dashboard: ${selectedDashboard}`);
+      if (activeFilters.length > 0) {
+        doc.setFontSize(8.5);
+        doc.setTextColor(37, 99, 235);
+        doc.text(activeFilters.join("  •  "), pageWidth - margin, headerTopY + 42, { align: "right" });
+      }
+
+      // Thin blue line under header
+      const dividerY = headerTopY + 52;
+      doc.setDrawColor(37, 99, 235); // #2563EB
+      doc.setLineWidth(1.5);
+      doc.line(margin, dividerY, pageWidth - margin, dividerY);
+
+      // Rounded Summary Cards (6 equal-width cards in one row, small blue accent on the LEFT)
+      const cardsY = dividerY + 16;
+      const cardGap = 10;
+      const usableWidth = pageWidth - margin * 2;
+      const cardWidth = (usableWidth - cardGap * 5) / 6;
+      const cardHeight = 52;
+
+      const summaryCards = [
+        { label: "Total Startups", value: String(reportTotal) },
+        { label: "Capital Raised", value: reportCapital },
+        { label: "Graduation Rate", value: `${reportGradRate}%` },
+        { label: "Mentors", value: String(reportMentors) },
+        { label: "Investors", value: String(reportInvestors) },
+        { label: "MOUs", value: String(reportMOUs) },
+      ];
+
+      summaryCards.forEach((card, i) => {
+        const x = margin + i * (cardWidth + cardGap);
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.75);
+        doc.roundedRect(x, cardsY, cardWidth, cardHeight, 6, 6, "FD");
+
+        // Small blue accent on the LEFT
+        doc.setFillColor(37, 99, 235);
+        doc.roundedRect(x + 2, cardsY + 9, 3, cardHeight - 18, 1.5, 1.5, "F");
+
+        doc.setTextColor(100, 116, 139);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.text(card.label, x + 12, cardsY + 19);
+
+        doc.setTextColor(15, 23, 42);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(14);
+        doc.text(card.value, x + 12, cardsY + 39);
+      });
+
+      // Startups Table or Empty State
+      const tableStartY = cardsY + cardHeight + 18;
+      if (reportItems.length === 0) {
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.75);
+        doc.roundedRect(margin, tableStartY, usableWidth, 72, 8, 8, "FD");
+        doc.setTextColor(100, 116, 139);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(11);
+        doc.text("No startups for this period", pageWidth / 2, tableStartY + 40, { align: "center" });
+      } else {
+        const formatRegDate = (raw?: string | null) => {
+          if (!raw) return "—";
+          const d = new Date(raw);
+          if (Number.isNaN(d.getTime())) return "—";
+          return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+        };
+
+        const tableRows = reportItems.map((s) => {
+          const surveyFunding = Number(latestSurveyByStartup[s.id]?.funding_raised) || 0;
+          const rowFunding =
+            surveyFunding > 0
+              ? surveyFunding >= 1_000_000
+                ? `$${(surveyFunding / 1_000_000).toFixed(1)}M`
+                : surveyFunding >= 1_000
+                  ? `$${Math.round(surveyFunding / 1_000)}K`
+                  : `$${surveyFunding.toLocaleString()}`
+              : s.funding || s.fundingRaised || "$0";
+          return [
+            s.name || s.startup_name || "—",
+            s.industry || s.sector || "—",
+            s.stage || "—",
+            s.status ? s.status.charAt(0).toUpperCase() + s.status.slice(1).toLowerCase() : "—",
+            s.cohort || "—",
+            rowFunding,
+            formatRegDate(s.incubation_start_date),
+            s.has_tshirt ? "Yes" : "No",
+            s.has_waistcoat ? "Yes" : "No",
+          ];
+        });
+
+        autoTable(doc, {
+          startY: tableStartY,
+          margin: { left: margin, right: margin, bottom: 48 },
+          head: [["Startup Name", "Industry", "Stage", "Status", "Cohort", "Funding", "Registered Date", "T-shirt", "Waistcoat"]],
+          body: tableRows,
+          showHead: "everyPage",
+          theme: "grid",
+          styles: {
+            font: "helvetica",
+            fontSize: 8.5,
+            cellPadding: { top: 8, right: 10, bottom: 8, left: 10 },
+            textColor: [30, 41, 59],
+            lineColor: [226, 232, 240],
+            lineWidth: 0.5,
+          },
+          headStyles: {
+            fillColor: [30, 58, 138], // Slim dark-blue header (#1e3a8a)
+            textColor: [255, 255, 255],
+            fontStyle: "bold",
+            fontSize: 8.5,
+            cellPadding: { top: 7, right: 10, bottom: 7, left: 10 },
+          },
+          alternateRowStyles: {
+            fillColor: [248, 250, 252],
+          },
+          columnStyles: {
+            5: { halign: "right" }, // Right-align Funding
+          },
+          didParseCell: (data) => {
+            // Right-align Funding header as well
+            if (data.section === "head" && data.column.index === 5) {
+              data.cell.styles.halign = "right";
+            }
+            // Status as colored pill text (Active green, Pending amber, Inactive gray)
+            if (data.section === "body" && data.column.index === 3) {
+              const val = String(data.cell.raw || "").toLowerCase();
+              data.cell.styles.fontStyle = "bold";
+              if (val === "active") {
+                data.cell.styles.textColor = [22, 163, 74]; // green
+              } else if (val === "pending") {
+                data.cell.styles.textColor = [217, 119, 6]; // amber
+              } else if (val === "graduated" || val === "exited") {
+                data.cell.styles.textColor = [29, 78, 216]; // blue
+              } else {
+                data.cell.styles.textColor = [100, 116, 139]; // gray
+              }
+            }
+          },
+          willDrawPage: (data) => {
+            // Draw watermark behind table on subsequent pages before cells render
+            if (data.pageNumber > 1) {
+              drawWatermark();
+            }
+          },
+        });
+      }
+
+      // Footer with thin line above on every page: "Arba360 • incubator name" left, "Page X of Y" right
+      const totalPages = doc.getNumberOfPages();
+      for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setDrawColor(226, 232, 240);
+        doc.setLineWidth(0.75);
+        doc.line(margin, pageHeight - 34, pageWidth - margin, pageHeight - 34);
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`Arba360  •  ${incubatorName}`, margin, pageHeight - 19);
+        doc.text(`Page ${i} of ${totalPages}`, pageWidth - margin, pageHeight - 19, { align: "right" });
+      }
+
+      const fileSlug = `${selectedQuarter !== "ALL" ? selectedQuarter : "All"}-${selectedYear !== "ALL" ? selectedYear : "All"}`;
+      doc.save(`Arba360-Startups-Report-${fileSlug}.pdf`);
+      showToast("Report exported successfully!");
+    } catch (err: any) {
+      console.error("Failed to generate PDF report:", err);
+      showToast(err?.message || "Failed to export PDF report.", "error");
+    } finally {
+      setIsExportingReport(false);
+    }
   };
 
   // Handle in-place dashboard assignment confirm via Modal
@@ -1097,9 +1787,19 @@ export const StartupsPage: React.FC = () => {
       );
       if (res.data?.success) {
         showToast("Dashboard access assigned successfully", "success");
-        setStartups((prev) =>
-          prev.map((s) => (s.id === assignModalStartup.id ? { ...s, admission_status: 'dashboard_assigned' } : s))
-        );
+        setStartups((prev) => {
+          const updated = prev.map((s) =>
+            s.id === assignModalStartup.id ? { ...s, admission_status: 'dashboard_assigned' } : s
+          );
+          if (startupsMemoryCache) {
+            startupsMemoryCache.startups = updated;
+            startupsMemoryCache.dashboardsAssignedCount = Math.max(
+              startupsMemoryCache.dashboardsAssignedCount + 1,
+              updated.filter((s) => s.admission_status === 'dashboard_assigned').length
+            );
+          }
+          return updated;
+        });
         setDashboardsAssignedCount((prev) => prev + 1);
         setAssignModalStartup(null);
       } else {
@@ -1126,6 +1826,15 @@ export const StartupsPage: React.FC = () => {
     if (!onboardForm.name.trim() || !onboardForm.founder.trim() || !onboardForm.founderEmail.trim()) {
       setOnboardError("Please provide Startup Name, Founder Name, and Email.");
       showToast("Please provide Startup Name, Founder Name, and Email.");
+      return;
+    }
+
+    const registrationDate = onboardForm.useTodayAsRegistration
+      ? new Date().toISOString().split('T')[0]
+      : onboardForm.incubationStartDate;
+    if (!registrationDate || !/^\d{4}-\d{2}-\d{2}$/.test(registrationDate) || Number.isNaN(new Date(registrationDate).getTime())) {
+      setOnboardError("Please select a valid incubation registration date.");
+      showToast("Please select a valid incubation registration date.", 'error');
       return;
     }
 
@@ -1166,6 +1875,7 @@ export const StartupsPage: React.FC = () => {
           stage: onboardForm.stage || 'Idea',
           status: (onboardForm.status || 'Pending').toLowerCase(),
           description: onboardForm.pitch.trim() || null,
+          incubation_start_date: registrationDate,
           organization_id: orgId,
         },
         {
@@ -1191,6 +1901,7 @@ export const StartupsPage: React.FC = () => {
         arr: 0,
         customers: 0,
         cohort: onboardForm.cohort || "",
+        incubation_start_date: created?.incubation_start_date || registrationDate,
         tagline: onboardForm.pitch || "",
         pitch: onboardForm.pitch || "",
         founder: created?.founder_name || onboardForm.founder,
@@ -1214,8 +1925,19 @@ export const StartupsPage: React.FC = () => {
           next[matchIdx] = { ...next[matchIdx], ...newStartup };
           return next;
         }
+        setServerTotalCount((c) => c + 1);
+        setOverallTotal((c) => c + 1);
+        setStatusCounts((counts) => ({
+          ...counts,
+          all: (counts.all || 0) + 1,
+          queue: (counts.queue || 0) + 1,
+        }));
         return [newStartup, ...prev];
       });
+
+      // Reset cache so newly added startup is preserved
+      startupsMemoryCache = null;
+      lastFetchedRef.current = { key: "", time: 0 };
 
       setOnboardForm({
         name: "",
@@ -1228,6 +1950,8 @@ export const StartupsPage: React.FC = () => {
         funding: "$0",
         cohort: "",
         pitch: "",
+        incubationStartDate: "",
+        useTodayAsRegistration: true,
       });
       setIsNameLocked(false);
       setSelectedStartupId(null);
@@ -1289,6 +2013,115 @@ export const StartupsPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
+              <div className="relative" ref={quarterMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuarterMenuOpen((open) => !open);
+                    setYearMenuOpen(false);
+                  }}
+                  className={`flex items-center gap-1 rounded-lg px-1.5 py-1 transition-colors cursor-pointer ${
+                    selectedQuarter !== 'ALL' ? 'bg-indigo-50 hover:bg-indigo-100/70' : 'hover:bg-slate-50'
+                  }`}
+                  title="Filter by incubation registration quarter"
+                >
+                  <CalendarDays className={`w-3.5 h-3.5 ${selectedQuarter !== 'ALL' ? 'text-indigo-600' : 'text-slate-400'}`} />
+                  <span className={`text-xs ${selectedQuarter !== 'ALL' ? 'font-semibold text-indigo-700' : 'text-slate-600'}`}>
+                    {selectedQuarter === 'ALL' ? 'All quarters' : selectedQuarter}
+                  </span>
+                  <ChevronDown className={`w-3 h-3 transition-transform ${quarterMenuOpen ? 'rotate-180' : ''} text-slate-400`} />
+                </button>
+                {quarterMenuOpen && (
+                  <div className="absolute left-0 top-full mt-1.5 z-40 w-40 rounded-xl border border-slate-200 bg-white p-1 shadow-xl animate-in fade-in zoom-in-95 duration-100">
+                    {[
+                      { value: 'ALL', label: 'All quarters' },
+                      { value: 'Q1', label: 'Q1 (Jan-Mar)' },
+                      { value: 'Q2', label: 'Q2 (Apr-Jun)' },
+                      { value: 'Q3', label: 'Q3 (Jul-Sep)' },
+                      { value: 'Q4', label: 'Q4 (Oct-Dec)' },
+                    ].map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => {
+                          setSelectedQuarter(option.value);
+                          setQuarterMenuOpen(false);
+                          setPage(1);
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg text-left cursor-pointer transition-colors ${
+                          selectedQuarter === option.value
+                            ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                            : 'text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{option.label}</span>
+                        {selectedQuarter === option.value && <Check className="w-3.5 h-3.5 text-indigo-600" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <span className="h-5 w-px bg-slate-200" />
+              <div className="relative" ref={yearMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setYearMenuOpen((open) => !open);
+                    setQuarterMenuOpen(false);
+                  }}
+                  className={`flex items-center gap-1 rounded-lg px-1.5 py-1 transition-colors cursor-pointer ${
+                    selectedYear !== 'ALL' ? 'bg-indigo-50 hover:bg-indigo-100/70' : 'hover:bg-slate-50'
+                  }`}
+                  title="Filter by incubation registration year"
+                >
+                  <CalendarRange className={`w-3.5 h-3.5 ${selectedYear !== 'ALL' ? 'text-indigo-600' : 'text-slate-400'}`} />
+                  <span className={`text-xs ${selectedYear !== 'ALL' ? 'font-semibold text-indigo-700' : 'text-slate-600'}`}>
+                    {selectedYear === 'ALL' ? 'All years' : selectedYear}
+                  </span>
+                  <ChevronDown className={`w-3 h-3 transition-transform ${yearMenuOpen ? 'rotate-180' : ''} text-slate-400`} />
+                </button>
+                {yearMenuOpen && (
+                  <div className="absolute left-0 top-full mt-1.5 z-40 w-28 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl animate-in fade-in zoom-in-95 duration-100">
+                    {[
+                      'ALL',
+                      ...Array.from({ length: Math.max(1, new Date().getFullYear() - 2019) }, (_, i) => String(new Date().getFullYear() - i)),
+                    ].map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => {
+                          setSelectedYear(value);
+                          setYearMenuOpen(false);
+                          setPage(1);
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg text-left cursor-pointer transition-colors ${
+                          selectedYear === value
+                            ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                            : 'text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{value === 'ALL' ? 'All years' : value}</span>
+                        {selectedYear === value && <Check className="w-3.5 h-3.5 text-indigo-600" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleExportReport}
+              disabled={isExportingReport}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg shadow-2xs transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {isExportingReport ? (
+                <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+              ) : (
+                <Download className="w-4 h-4 text-slate-500" />
+              )}
+              <span>{isExportingReport ? "Generating..." : "Export report"}</span>
+            </button>
             <button
               onClick={() => {
                 setOnboardError(null);
@@ -1297,7 +2130,7 @@ export const StartupsPage: React.FC = () => {
                 setIsOptionsOpen(false);
                 setIsOnboardOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs hover:shadow-md transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add startup</span>
@@ -1312,7 +2145,7 @@ export const StartupsPage: React.FC = () => {
             <div className="text-xl font-semibold text-slate-900 mt-1">{totalCount}</div>
             <div className="text-xs text-slate-500 mt-0.5">{activeCount} active</div>
             <div className="text-[11px] text-emerald-600 font-medium mt-1">
-              Dashboards assigned: {dashboardsAssignedCount} / {totalCount}
+              Dashboards assigned: {liveDashboardsAssignedCount} / {totalCount}
             </div>
           </div>
 
@@ -1324,7 +2157,7 @@ export const StartupsPage: React.FC = () => {
 
           <div className="bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs">
             <div className="text-xs font-normal text-slate-500">Graduation rate</div>
-            <div className="text-xl font-semibold text-slate-900 mt-1">{graduationRate || 85}%</div>
+            <div className="text-xl font-semibold text-slate-900 mt-1">{graduationRate}%</div>
             <div className="text-xs text-slate-500 mt-0.5">Alumni completed</div>
           </div>
 
@@ -1347,132 +2180,82 @@ export const StartupsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Merged Filter & Status Tabs Row */}
-        <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-          {/* Status Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-            <button
-              onClick={() => {
-                setSectionFilter('all');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                sectionFilter === 'all'
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span>All</span>
-              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                sectionFilter === 'all' ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-600'
-              }`}>
-                {filteredStartups.length}
-              </span>
-            </button>
+        {/* Two-Row Filter Bar Card */}
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs space-y-3">
+          {/* Row 1: Status Pills (left, horizontal scroll) + Grid/List Toggle (right) */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none flex-1 min-w-0">
+              {[
+                { key: 'all', label: 'All', count: statusCounts.all ?? filteredStartups.length },
+                { key: 'queue', label: 'Pending', count: statusCounts.queue ?? queueStartups.length, dot: 'bg-amber-500' },
+                { key: 'active', label: 'Active', count: statusCounts.active ?? activeStartups.length, dot: 'bg-emerald-500' },
+                { key: 'inactive', label: 'Inactive', count: statusCounts.inactive ?? inactiveStartups.length },
+                { key: 'exited', label: 'Exited', count: statusCounts.exited ?? exitedStartups.length },
+                { key: 'co-incubated', label: 'Co-incubated', count: coIncubatedStartups.length, dot: 'bg-purple-500' },
+              ].map((tab) => {
+                const isActive = sectionFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => {
+                      setSectionFilter(tab.key as any);
+                      setPage(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? 'bg-slate-900 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.dot && <span className={`w-1.5 h-1.5 rounded-full ${tab.dot}`} />}
+                    <span>{tab.label}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
+                        isActive ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-            <button
-              onClick={() => {
-                setSectionFilter('queue');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                sectionFilter === 'queue'
-                  ? 'bg-amber-600 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-              <span>Pending</span>
-              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                sectionFilter === 'queue' ? 'bg-amber-700 text-white' : 'bg-slate-100 text-slate-600'
-              }`}>
-                {queueStartups.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => {
-                setSectionFilter('active');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                sectionFilter === 'active'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>Active</span>
-              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                sectionFilter === 'active' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600'
-              }`}>
-                {activeStartups.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => {
-                setSectionFilter('inactive');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                sectionFilter === 'inactive'
-                  ? 'bg-slate-700 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span>Inactive</span>
-              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                sectionFilter === 'inactive' ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-600'
-              }`}>
-                {inactiveStartups.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => {
-                setSectionFilter('exited');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                sectionFilter === 'exited'
-                  ? 'bg-slate-700 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span>Exited</span>
-              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                sectionFilter === 'exited' ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-600'
-              }`}>
-                {exitedStartups.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => {
-                setSectionFilter('co-incubated');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                sectionFilter === 'co-incubated'
-                  ? 'bg-purple-700 text-white shadow-xs'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
-              <span>Co-incubated</span>
-              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                sectionFilter === 'co-incubated' ? 'bg-purple-800 text-white' : 'bg-slate-100 text-slate-600'
-              }`}>
-                {coIncubatedStartups.length}
-              </span>
-            </button>
+            <div className="border-l border-slate-200 pl-2.5 flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                className={`p-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                  viewMode === "grid"
+                    ? "bg-slate-900 text-white font-semibold"
+                    : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+                title="Grid view"
+              >
+                <Grid className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className={`p-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                  viewMode === "list"
+                    ? "bg-slate-900 text-white font-semibold"
+                    : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+                title="List view"
+              >
+                <List className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
-          {/* Filters, Search & View Controls */}
-          <div className="flex items-center gap-2 flex-1 justify-end min-w-[280px]">
-            <div className="relative max-w-xs flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <div className="border-t border-slate-100" />
+
+          {/* Row 2: Full-width Search (min 280px) + Dropdowns (40px height) + Clear filters */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[280px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 placeholder="Search startups..."
@@ -1481,80 +2264,173 @@ export const StartupsPage: React.FC = () => {
                   setSearchQuery(e.target.value);
                   setPage(1);
                 }}
-                className="w-full text-xs pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full h-10 text-xs pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
               />
             </div>
 
-            <select
-              value={selectedIndustry}
-              onChange={(e) => {
-                setSelectedIndustry(e.target.value);
-                setPage(1);
-              }}
-              className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            >
-              <option value="ALL">All industries</option>
-              <option value="HealthTech">HealthTech / AI</option>
-              <option value="FinTech">FinTech</option>
-              <option value="CleanTech">CleanTech</option>
-              <option value="AgriTech">AgriTech</option>
-              <option value="Cybersecurity">Cybersecurity</option>
-            </select>
-
-            <select
-              value={selectedStage}
-              onChange={(e) => {
-                setSelectedStage(e.target.value);
-                setPage(1);
-              }}
-              className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            >
-              <option value="ALL">All stages</option>
-              <option value="Idea">Idea</option>
-              <option value="MVP">MVP</option>
-              <option value="Revenue">Revenue</option>
-              <option value="Growth">Growth</option>
-            </select>
-
-            <select
-              value={selectedDashboard}
-              onChange={(e) => {
-                setSelectedDashboard(e.target.value);
-                setPage(1);
-              }}
-              className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            >
-              <option value="all">All dashboards</option>
-              <option value="assigned">Assigned</option>
-              <option value="unassigned">Not assigned</option>
-            </select>
-
-            <div className="border-l border-slate-200 pl-2 flex items-center gap-1">
-              <button
-                onClick={() => setViewMode("grid")}
-                className={`p-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                  viewMode === "grid"
-                    ? "bg-slate-100 text-blue-600 font-semibold"
-                    : "text-slate-500 hover:bg-slate-100"
-                }`}
-                title="Grid view"
+            <div className="relative shrink-0">
+              <select
+                value={selectedIndustry}
+                onChange={(e) => {
+                  setSelectedIndustry(e.target.value);
+                  setPage(1);
+                }}
+                className="appearance-none h-10 text-xs pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-slate-600 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
               >
-                <Grid className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setViewMode("list")}
-                className={`p-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                  viewMode === "list"
-                    ? "bg-slate-100 text-blue-600 font-semibold"
-                    : "text-slate-500 hover:bg-slate-100"
-                }`}
-                title="List view"
-              >
-                <List className="w-4 h-4" />
-              </button>
+                <option value="ALL">All industries</option>
+                <option value="HealthTech">HealthTech / AI</option>
+                <option value="FinTech">FinTech</option>
+                <option value="CleanTech">CleanTech</option>
+                <option value="AgriTech">AgriTech</option>
+                <option value="Cybersecurity">Cybersecurity</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
+
+            <div className="relative shrink-0">
+              <select
+                value={selectedStage}
+                onChange={(e) => {
+                  setSelectedStage(e.target.value);
+                  setPage(1);
+                }}
+                className="appearance-none h-10 text-xs pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-slate-600 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
+              >
+                <option value="ALL">All stages</option>
+                <option value="Idea">Idea</option>
+                <option value="MVP">MVP</option>
+                <option value="Revenue">Revenue</option>
+                <option value="Growth">Growth</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            <div className="relative shrink-0">
+              <select
+                value={selectedDashboard}
+                onChange={(e) => {
+                  setSelectedDashboard(e.target.value);
+                  setPage(1);
+                }}
+                className="appearance-none h-10 text-xs pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-slate-600 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
+              >
+                <option value="all">All dashboards ({totalCount})</option>
+                <option value="assigned">Assigned ({liveDashboardsAssignedCount})</option>
+                <option value="unassigned">Not assigned ({Math.max(0, totalCount - liveDashboardsAssignedCount)})</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            <div className="relative shrink-0">
+              <select
+                value={selectedMerch}
+                onChange={(e) => {
+                  setSelectedMerch(e.target.value);
+                  setPage(1);
+                }}
+                className="appearance-none h-10 text-xs pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-slate-600 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
+              >
+                <option value="all">Merch: All</option>
+                <option value="has_tshirt">Has T-shirt</option>
+                <option value="no_tshirt">No T-shirt</option>
+                <option value="has_waistcoat">Has Waistcoat</option>
+                <option value="no_waistcoat">No Waistcoat</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            <div className="relative shrink-0">
+              <select
+                value={selectedEntityType}
+                onChange={(e) => {
+                  setSelectedEntityType(e.target.value);
+                  setPage(1);
+                }}
+                className="appearance-none h-10 text-xs pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-slate-600 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
+              >
+                <option value="all">Entity type: All</option>
+                <option value="Proprietorship">Proprietorship</option>
+                <option value="LLP">LLP</option>
+                <option value="Pvt Ltd">Pvt Ltd</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            <div className="relative shrink-0">
+              <select
+                value={selectedCompliance}
+                onChange={(e) => {
+                  setSelectedCompliance(e.target.value);
+                  setPage(1);
+                }}
+                className="appearance-none h-10 text-xs pl-3 pr-8 rounded-lg border border-slate-200 bg-white text-slate-600 focus:outline-none focus:ring-1 focus:ring-slate-900 cursor-pointer"
+              >
+                <option value="all">Compliance: All</option>
+                <option value="pending">Compliance pending</option>
+                <option value="business_plan_missing">Business plan missing</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            {(searchQuery !== "" ||
+              selectedIndustry !== "ALL" ||
+              selectedStage !== "ALL" ||
+              selectedDashboard !== "all" ||
+              selectedMerch !== "all" ||
+              selectedEntityType !== "all" ||
+              selectedCompliance !== "all") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setSelectedIndustry("ALL");
+                  setSelectedStage("ALL");
+                  setSelectedDashboard("all");
+                  setSelectedMerch("all");
+                  setSelectedEntityType("all");
+                  setSelectedCompliance("all");
+                  setPage(1);
+                }}
+                className="h-10 px-2.5 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         </div>
+
+        {sectionFilter === 'all' && (
+          <div className="flex items-center justify-end">
+            <div className="relative" ref={bulkMenuRef}>
+              <button
+                type="button"
+                onClick={() => setBulkMenuOpen((open) => !open)}
+                disabled={isBulkUpdating}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50 cursor-pointer"
+              >
+                <span>Change status of all</span>
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+              {bulkMenuOpen && (
+                <div className="absolute right-0 top-full mt-1 z-30 w-44 bg-white border border-slate-200 rounded-lg shadow-xl py-1">
+                  {['pending', 'active', 'inactive', 'exited'].map((status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() => {
+                        setBulkTargetStatus(status);
+                        setBulkMenuOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer capitalize"
+                    >
+                      Set all to {status}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Section Content Display */}
         <div className="space-y-3">
@@ -1562,10 +2438,7 @@ export const StartupsPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-medium text-slate-900">
                 {loading ? (
-                  <span className="flex items-center gap-1.5 text-slate-400">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-                    <span>Loading startups...</span>
-                  </span>
+                  <span className="text-slate-400">Loading startups...</span>
                 ) : (
                   `${displayedStartups.length} ${displayedStartups.length === 1 ? 'startup' : 'startups'}`
                 )}
@@ -1838,6 +2711,39 @@ export const StartupsPage: React.FC = () => {
         </div>
       </Modal>
 
+      <Modal
+        isOpen={!!bulkTargetStatus}
+        onClose={() => {
+          if (!isBulkUpdating) setBulkTargetStatus(null);
+        }}
+        title="Change status of all startups"
+        maxWidth="sm"
+      >
+        <p className="text-sm text-slate-600 mb-6">
+          This will set the status of every startup in your incubator to{" "}
+          <span className="font-semibold text-slate-900 capitalize">{bulkTargetStatus}</span>. This cannot be undone from this page.
+        </p>
+        <div className="flex items-center justify-end gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => setBulkTargetStatus(null)}
+            disabled={isBulkUpdating}
+            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleBulkStatusUpdate}
+            disabled={isBulkUpdating}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-wait shadow-xs cursor-pointer"
+          >
+            {isBulkUpdating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>{isBulkUpdating ? 'Updating...' : 'Apply to all'}</span>
+          </button>
+        </div>
+      </Modal>
+
       {/* Onboard Startup Modal */}
       {isOnboardOpen && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150">
@@ -2077,6 +2983,31 @@ export const StartupsPage: React.FC = () => {
                     <option value="Exited">Exited</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Incubation registration date</label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="date"
+                    value={onboardForm.useTodayAsRegistration ? new Date().toISOString().split('T')[0] : onboardForm.incubationStartDate}
+                    onChange={(e) => setOnboardForm({ ...onboardForm, incubationStartDate: e.target.value })}
+                    disabled={onboardForm.useTodayAsRegistration}
+                    className="h-10 text-xs px-2.5 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-50 disabled:text-slate-500"
+                  />
+                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={onboardForm.useTodayAsRegistration}
+                      onChange={(e) => setOnboardForm({ ...onboardForm, useTodayAsRegistration: e.target.checked })}
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                    />
+                    Use today's date
+                  </label>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Use the date the startup originally joined your incubator (for year/quarter reports).
+                </p>
               </div>
 
               <div>

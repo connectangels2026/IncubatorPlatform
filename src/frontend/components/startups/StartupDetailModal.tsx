@@ -22,6 +22,7 @@ import { StartupProfilePreview } from './profile/StartupProfilePreview';
 import { TeamContactSection } from './profile/TeamContactSection';
 import { NetworkTabSection } from './profile/NetworkTabSection';
 import { ActivityTabSection } from './profile/ActivityTabSection';
+import { IncubatorSurveysSection } from './profile/IncubatorSurveysSection';
 import { RequestChangeModal } from './profile/RequestChangeModal';
 import StartupLogo from '@/frontend/components/ui/StartupLogo';
 import { apiClient } from '@/services/apiClient';
@@ -74,7 +75,7 @@ export const StartupDetailModal: React.FC<StartupDetailModalProps> = ({
   onUpdateStartup,
   isReadOnly = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'team' | 'network' | 'activity'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'team' | 'network' | 'activity' | 'surveys'>('overview');
   const [fullStartup, setFullStartup] = useState<StartupItem | null>(null);
   const [liveMentors, setLiveMentors] = useState<AllocatedMentor[]>([]);
   const [liveInvestors, setLiveInvestors] = useState<AllocatedInvestor[]>([]);
@@ -256,6 +257,11 @@ export const StartupDetailModal: React.FC<StartupDetailModalProps> = ({
         is_active: s.is_active !== false,
         incubation_start_date: s.incubation_start_date || '',
         incubation_end_date: s.incubation_end_date || '',
+        is_registered: Boolean(s.is_registered),
+        entity_type: s.entity_type || 'Pvt Ltd',
+        reg_doc_url: s.reg_doc_url || '',
+        has_tshirt: Boolean(s.has_tshirt),
+        has_waistcoat: Boolean(s.has_waistcoat),
       });
     } else if (section === 'milestones') {
       setDraftForm({
@@ -326,6 +332,12 @@ export const StartupDetailModal: React.FC<StartupDetailModalProps> = ({
   const arrVal = Number(activeStartup.arr || activeStartup.annual_revenue || mrrVal * 12);
   const fundingVal = activeStartup.funding || (activeStartup.funding_raised ? `$${Number(activeStartup.funding_raised).toLocaleString()}` : '$0');
   const customerCount = activeStartup.customers ?? activeStartup.customer_count ?? 0;
+  const registrationDateValue = activeStartup.incubation_start_date
+    ? new Date(`${String(activeStartup.incubation_start_date).slice(0, 10)}T00:00:00`)
+    : null;
+  const registrationDateLabel = registrationDateValue && !Number.isNaN(registrationDateValue.getTime())
+    ? registrationDateValue.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    : null;
 
   return (
     <div className="fixed inset-0 z-[100] flex justify-end bg-black/40 backdrop-blur-sm transition-opacity font-sans animate-in fade-in duration-150">
@@ -355,6 +367,12 @@ export const StartupDetailModal: React.FC<StartupDetailModalProps> = ({
                 <span className="text-[11px] px-2 py-0.5 rounded-md font-medium bg-slate-100 text-slate-600">
                   {activeStartup.cohort || <span className="text-slate-400">Not provided</span>}
                 </span>
+                {registrationDateLabel && (
+                  <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md font-medium bg-indigo-50 text-indigo-700">
+                    <Clock className="w-3 h-3" />
+                    Registered: {registrationDateLabel}
+                  </span>
+                )}
 
                 {/* Status Badge / Dropdown */}
                 {isReadOnly ? (
@@ -586,6 +604,18 @@ export const StartupDetailModal: React.FC<StartupDetailModalProps> = ({
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('surveys')}
+            className={`py-3 border-b-2 transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
+              activeTab === 'surveys'
+                ? 'border-indigo-600 text-indigo-600 font-semibold'
+                : 'border-transparent text-slate-500 hover:text-slate-800 font-medium'
+            }`}
+          >
+            Surveys
+          </button>
         </div>
 
         {/* 4. Tab Content Body */}
@@ -656,6 +686,10 @@ export const StartupDetailModal: React.FC<StartupDetailModalProps> = ({
               startup={activeStartup}
               onRequestChange={handleOpenRequestChange}
             />
+          )}
+
+          {activeTab === 'surveys' && (
+            <IncubatorSurveysSection startup={activeStartup} />
           )}
         </div>
 

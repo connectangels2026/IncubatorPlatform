@@ -69,6 +69,7 @@ export function OverviewTab({
   const [scheduleEvents, setScheduleEvents] = useState<ScheduleEventItem[]>([]);
   const [isLoadingSchedule, setIsLoadingSchedule] = useState(true);
   const [coIncubations, setCoIncubations] = useState<any[]>([]);
+  const [coIncubMous, setCoIncubMous] = useState<any[]>([]);
   const [isLoadingCoIncubations, setIsLoadingCoIncubations] = useState(true);
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [availableMentors, setAvailableMentors] = useState<any[]>([]);
@@ -104,10 +105,16 @@ export function OverviewTab({
         return;
       }
       try {
-        const res = await apiClient.get(`/startups/${startup.id}/co-incubations`);
+        const [res, mouRes] = await Promise.all([
+          apiClient.get(`/startups/${startup.id}/co-incubations`),
+          apiClient.get('/startup/mous', { params: { startup_id: startup.id } }).catch(() => null),
+        ]);
         if (isMounted && res.data?.success && Array.isArray(res.data.data)) {
           const active = res.data.data.filter((item: any) => item.status?.toLowerCase() === 'active');
           setCoIncubations(active);
+        }
+        if (isMounted && mouRes?.data?.success && Array.isArray(mouRes.data.data)) {
+          setCoIncubMous(mouRes.data.data);
         }
       } catch (err) {
         console.warn('Failed to load co-incubations in OverviewTab:', err);
@@ -626,6 +633,21 @@ export function OverviewTab({
                 {coIncubations.map((item) => {
                   const partnerName = item.co_incubator?.name || item.co_incubator_name || 'Partner incubator';
                   const scopes: string[] = Array.isArray(item.shared_scope) ? item.shared_scope : [];
+                  const matchedMou = coIncubMous.find(
+                    (m) =>
+                      m.collab_id === item.id ||
+                      (m.type === 'incubator' &&
+                        (m.party_a_id === item.co_incubator_id || m.party_b_id === item.co_incubator_id))
+                  );
+                  const mouEndMs = matchedMou?.end_date ? new Date(matchedMou.end_date).getTime() : NaN;
+                  const mouDaysLeft = !Number.isNaN(mouEndMs)
+                    ? Math.ceil((mouEndMs - Date.now()) / (1000 * 60 * 60 * 24))
+                    : null;
+                  const mouExpiringSoon =
+                    matchedMou?.status?.toLowerCase() === 'active' &&
+                    mouDaysLeft !== null &&
+                    mouDaysLeft >= 0 &&
+                    mouDaysLeft <= 30;
                   return (
                     <div key={item.id} className="pt-3.5 first:pt-0 space-y-2">
                       <div className="flex items-center justify-between gap-2">
@@ -643,9 +665,16 @@ export function OverviewTab({
                           )}
                           <p className="text-sm font-semibold text-slate-900 truncate">{partnerName}</p>
                         </div>
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                          Active
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {mouExpiringSoon && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                              Expiring soon
+                            </span>
+                          )}
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 capitalize">
+                            {matchedMou?.status ? `MOU: ${matchedMou.status}` : 'Active'}
+                          </span>
+                        </div>
                       </div>
 
                       <div>
@@ -665,6 +694,30 @@ export function OverviewTab({
                           <span className="text-xs text-slate-400 italic">Incubation support</span>
                         )}
                       </div>
+
+                      {(matchedMou?.end_date || matchedMou?.signed_file_url) && (
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 pt-0.5">
+                          <span>
+                            {matchedMou?.end_date
+                              ? `Ends ${new Date(matchedMou.end_date).toLocaleDateString('en-US', {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  year: 'numeric',
+                                })}`
+                              : ''}
+                          </span>
+                          {matchedMou?.signed_file_url && (
+                            <a
+                              href={matchedMou.signed_file_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-blue-600 hover:underline font-medium"
+                            >
+                              Download MOU
+                            </a>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

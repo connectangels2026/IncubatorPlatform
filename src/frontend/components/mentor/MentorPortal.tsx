@@ -21,6 +21,7 @@ import {
   MessageSquare,
   Plus,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Star,
   User,
@@ -28,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { Sidebar, NavItem } from '@/frontend/components/layouts/Sidebar';
+import { PublishedPoliciesView } from '@/frontend/components/policies/PublishedPoliciesView';
 import { useAuth } from '@/frontend/context/AuthContext';
 import { supabase } from '@/backend/lib/supabase';
 import { apiClient } from '@/services/apiClient';
@@ -38,6 +40,7 @@ export type MentorRouteKey =
   | 'startups'
   | 'availability'
   | 'feedback'
+  | 'policies'
   | 'profile';
 
 interface MentorPortalProps {
@@ -94,6 +97,7 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
     if (pathname?.includes('/mentor/startups')) return 'startups';
     if (pathname?.includes('/mentor/availability')) return 'availability';
     if (pathname?.includes('/mentor/feedback')) return 'feedback';
+    if (pathname?.includes('/mentor/policies')) return 'policies';
     if (pathname?.includes('/mentor/profile')) return 'profile';
     return 'dashboard';
   }, [initialRoute, pathname]);
@@ -287,6 +291,7 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
       { label: 'My Startups', href: '/mentor/startups', icon: Building2 },
       { label: 'Availability', href: '/mentor/availability', icon: Clock },
       { label: 'Feedback', href: '/mentor/feedback', icon: MessageSquare, count: feedbackDueCount || undefined },
+      { label: 'Policies', href: '/mentor/policies', icon: ShieldCheck },
       { label: 'Profile', href: '/mentor/profile', icon: User },
     ],
     [pendingSessionCount, feedbackDueCount]
@@ -603,6 +608,7 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
                   onRefresh={loadDashboard}
                 />
               )}
+              {currentRoute === 'policies' && <PublishedPoliciesView />}
               {currentRoute === 'profile' && (
                 <ProfileView
                   userInfo={userInfo}
