@@ -273,9 +273,19 @@ export const IncubatorMouTab: React.FC = () => {
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  MOU Document (PDF, max 5MB)
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-medium text-slate-700">
+                    MOU Document (PDF, max 5MB)
+                  </label>
+                  <a
+                    href="/samples/mou.docx"
+                    download="sample-mou.docx"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-semibold transition"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>Sample MOU (.docx)</span>
+                  </a>
+                </div>
                 <input
                   type="file"
                   accept="application/pdf,.pdf"
