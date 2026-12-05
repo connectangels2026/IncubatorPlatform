@@ -774,8 +774,8 @@
     "semantic_hash": ""
   },
   "src/app/programs/incubator/page.tsx": {
-    "mtime": 1796447584.8405063,
-    "seen": 1796447674.5570366,
+    "mtime": 1796447701.5184276,
+    "seen": 1796448295.0613718,
     "ast_hash": "7c8248d9b02b5e70bd6ffcb1d4dd73b0",
     "semantic_hash": ""
   },
@@ -1860,9 +1860,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/startups/AddCoIncubatorModal.tsx": {
-    "mtime": 1796381372.8408651,
-    "seen": 1796447674.6235795,
-    "ast_hash": "5ca7dd88c16c02d91dcef9d69a2ea0ec",
+    "mtime": 1796448180.871652,
+    "seen": 1796448295.1549733,
+    "ast_hash": "8eaa3d8f55f6eab63c3010bb96846503",
     "semantic_hash": ""
   },
   "src/frontend/components/startups/AllocateInvestorModal.tsx": {
