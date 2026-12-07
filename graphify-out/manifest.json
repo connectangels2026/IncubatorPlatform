@@ -210,9 +210,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1796138434.890386,
-    "seen": 1796138838.66772,
-    "ast_hash": "f7d76f55ed1cb7329ae664d541a6be6e",
+    "mtime": 1796635766.7425864,
+    "seen": 1796636230.0493822,
+    "ast_hash": "f9ee63ff9be2b84a9030e8533c338940",
     "semantic_hash": ""
   },
   "postcss.config.mjs": {
@@ -312,9 +312,9 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/auth/me/route.ts": {
-    "mtime": 1795269905.730944,
-    "seen": 1795274974.6216693,
-    "ast_hash": "b93541acf53070e6c580fb322a1fdf40",
+    "mtime": 1796635937.287566,
+    "seen": 1796636230.078719,
+    "ast_hash": "316ae7465a301b4a9d09f19caae25e89",
     "semantic_hash": ""
   },
   "src/app/api/v1/auth/profile/route.ts": {
@@ -822,9 +822,9 @@
     "semantic_hash": ""
   },
   "src/app/super-admin/organizations/page.tsx": {
-    "mtime": 1796634963.9566941,
-    "seen": 1796635008.7944913,
-    "ast_hash": "3d686fd4900e80824bed27036e455060",
+    "mtime": 1796635787.047711,
+    "seen": 1796636230.2274916,
+    "ast_hash": "01b65717be3b24104c797ed7a0297d54",
     "semantic_hash": ""
   },
   "src/app/super-admin/page.tsx": {
@@ -924,9 +924,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/ProtectedRoute.tsx": {
-    "mtime": 1795269889.4797454,
-    "seen": 1795274974.772551,
-    "ast_hash": "2570b643add07a87eeed6ec0d35a0e9d",
+    "mtime": 1796636077.3449473,
+    "seen": 1796636230.244984,
+    "ast_hash": "934a139155905a3f60cd40a791fe0f77",
     "semantic_hash": ""
   },
   "src/frontend/components/charts/Charts.tsx": {
@@ -2850,15 +2850,27 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/super-admin/organizations/route.ts": {
-    "mtime": 1796633719.9430063,
-    "seen": 1796634158.949313,
-    "ast_hash": "03b708602c28a13c5c41a3b450a68c85",
+    "mtime": 1796635717.3223934,
+    "seen": 1796636230.175664,
+    "ast_hash": "52ac7633f9bb55d5dfb0799eb0fc22e8",
     "semantic_hash": ""
   },
   "src/app/api/v1/super-admin/organizations/[id]/route.ts": {
     "mtime": 1796635033.7346973,
     "seen": 1796635132.0448246,
     "ast_hash": "f4d42b6966764f47adb6317ed45c05e1",
+    "semantic_hash": ""
+  },
+  "src/app/api/v1/auth/change-password/route.ts": {
+    "mtime": 1796635878.330163,
+    "seen": 1796636230.0743818,
+    "ast_hash": "dc837ef815b5a0e6c571521841ec5921",
+    "semantic_hash": ""
+  },
+  "src/frontend/components/super-admin/AddOrganizationDrawer.tsx": {
+    "mtime": 1796635786.9333284,
+    "seen": 1796636230.3031971,
+    "ast_hash": "45696071f78f066a82988f0ceda2cbfc",
     "semantic_hash": ""
   }
 }

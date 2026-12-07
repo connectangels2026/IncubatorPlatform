@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
         if (isValidUUID(user.id)) {
           const { data: byId } = await supabaseAdmin
             .from('users')
-            .select('id, organization_id, email, full_name, first_name, last_name, role')
+            .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password')
             .eq('id', user.id)
             .maybeSingle();
           if (byId) uRec = byId;
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
         if (!uRec && cleanEmail) {
           const { data: byEmail } = await supabaseAdmin
             .from('users')
-            .select('id, organization_id, email, full_name, first_name, last_name, role')
+            .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password')
             .ilike('email', cleanEmail)
             .maybeSingle();
           if (byEmail) uRec = byEmail;
@@ -89,6 +89,7 @@ export async function GET(req: NextRequest) {
           ...user,
           role: resolvedRole,
           is_super_admin: isSuperAdmin,
+          must_change_password: Boolean(userProfile?.must_change_password),
           full_name: userProfile?.full_name || [userProfile?.first_name, userProfile?.last_name].filter(Boolean).join(' ') || orgData?.founder_name,
           user_table_full_name: userProfile?.full_name || [userProfile?.first_name, userProfile?.last_name].filter(Boolean).join(' ') || null,
           founder_name: orgData?.founder_name || userProfile?.full_name,

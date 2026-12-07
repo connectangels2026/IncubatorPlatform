@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import SuperAdminSidebar from '@/frontend/components/super-admin/Sidebar';
 import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
+import AddOrganizationDrawer, { PricingTierOption } from '@/frontend/components/super-admin/AddOrganizationDrawer';
 import { supabase } from '@/backend/lib/supabase';
 import {
   Search,
@@ -134,6 +135,14 @@ export default function OrganizationsPage() {
     onConfirm: () => Promise<void>;
   } | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [isAddOrgOpen, setIsAddOrgOpen] = useState(false);
+  const [pricingTiers, setPricingTiers] = useState<PricingTierOption[]>([]);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    orgId: string;
+    orgName: string;
+    email: string;
+    password: string;
+  } | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [tierFilter, setTierFilter] = useState('All');
@@ -211,6 +220,9 @@ export default function OrganizationsPage() {
 
       setOrgs(mapped);
       setTotalCount(Number(json.total || 0));
+      if (Array.isArray(json.pricing_tiers)) {
+        setPricingTiers(json.pricing_tiers);
+      }
     } catch (err: any) {
       setLoadError(err?.message || 'Failed to load organizations');
       setOrgs([]);
@@ -464,7 +476,7 @@ export default function OrganizationsPage() {
 
             <button
               type="button"
-              onClick={() => alert('New organization modal')}
+              onClick={() => setIsAddOrgOpen(true)}
               className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white text-xs font-semibold shadow-2xs flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ml-auto"
             >
               <Plus className="w-4 h-4" />
@@ -864,6 +876,103 @@ export default function OrganizationsPage() {
           </div>
         </main>
       </div>
+
+      {/* Add Organization Drawer */}
+      <AddOrganizationDrawer
+        isOpen={isAddOrgOpen}
+        onClose={() => setIsAddOrgOpen(false)}
+        pricingTiers={pricingTiers}
+        onCreated={({ id, name, credentials }) => {
+          setIsAddOrgOpen(false);
+          setSortBy('recent');
+          setPage(1);
+          showToast(`Organization "${name}" created.`);
+          setCreatedCredentials({
+            orgId: id,
+            orgName: name,
+            email: credentials.email,
+            password: credentials.password,
+          });
+          fetchOrganizations();
+        }}
+      />
+
+      {/* One-time Credentials Success Dialog */}
+      {createdCredentials && (
+        <div className="fixed inset-0 z-[75] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 text-xs">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {createdCredentials.orgName} Created
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Save these admin login credentials now — they are shown once.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[11px] text-slate-400 block">Admin Email</span>
+                  <span className="font-semibold text-slate-900 truncate block">
+                    {createdCredentials.email}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(createdCredentials.email);
+                    showToast('Email copied');
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  <span>Copy</span>
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/80">
+                <div className="min-w-0">
+                  <span className="text-[11px] text-slate-400 block">Temporary Password</span>
+                  <span className="font-semibold text-slate-900 truncate block">
+                    {createdCredentials.password}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(createdCredentials.password);
+                    showToast('Password copied');
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  <span>Copy</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const newId = createdCredentials.orgId;
+                  setCreatedCredentials(null);
+                  openOrgDrawer(newId);
+                }}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer"
+              >
+                Done &amp; Open Organization
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Toast */}
       {toast && (

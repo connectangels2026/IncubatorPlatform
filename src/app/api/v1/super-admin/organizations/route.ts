@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { verifyAuth } from '@/backend/middleware/auth';
 import { isSuperAdminEmail } from '@/backend/lib/superadmin';
 import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
@@ -66,7 +67,15 @@ export async function GET(req: NextRequest) {
 
     query = query.range(from, to);
 
-    const { data, count, error } = await query;
+    const [{ data, count, error }, { data: tiers }] = await Promise.all([
+      query,
+      supabaseAdmin
+        .from('pricing_tiers')
+        .select('tier_name, display_name, monthly_price')
+        .eq('is_active', true)
+        .order('display_order', { ascending: true }),
+    ]);
+
     if (error) {
       return NextResponse.json(
         { success: false, error: error.message },
@@ -77,6 +86,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       data: data || [],
+      pricing_tiers: tiers || [],
       total: count ?? 0,
       page,
       limit,
@@ -154,6 +164,154 @@ export async function PATCH(req: NextRequest) {
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || 'Failed to update organization' },
+      { status: 500 }
+    );
+  }
+}
+
+const createOrgSchema = z.object({
+  name: z.string().trim().min(2, 'Organization name must be at least 2 characters'),
+  org_type: z.enum(['Incubator', 'Accelerator']).default('Incubator'),
+  logo_url: z.string().trim().optional().or(z.literal('')),
+  website: z.string().trim().optional().or(z.literal('')),
+  admin_name: z.string().trim().min(2, 'Admin full name is required'),
+  admin_email: z.string().trim().email('Valid admin email is required'),
+  phone: z.string().trim().optional().or(z.literal('')),
+  address: z.string().trim().optional().or(z.literal('')),
+  tier: z.string().trim().min(1, 'Subscription tier is required'),
+  trial_days: z.coerce.number().int().min(0).max(365).default(14),
+  billing_email: z.string().trim().email('Valid billing email is required').optional().or(z.literal('')),
+  status: z.enum(['Active', 'Suspended']).default('Active'),
+});
+
+export async function POST(req: NextRequest) {
+  let createdAuthUserId: string | null = null;
+  try {
+    const { errorResponse } = await requireSuperAdmin(req);
+    if (errorResponse) return errorResponse;
+
+    const rawBody = await req.json();
+    const parsed = createOrgSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { success: false, error: parsed.error.issues[0]?.message || 'Validation failed' },
+        { status: 400 }
+      );
+    }
+
+    const v = parsed.data;
+    const cleanEmail = v.admin_email.toLowerCase();
+    const orgToken = v.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!orgToken) {
+      return NextResponse.json(
+        { success: false, error: 'Organization name must contain alphanumeric characters for password generation' },
+        { status: 400 }
+      );
+    }
+    const generatedPassword = `${orgToken}@arba360`;
+    if (generatedPassword.length < 8) {
+      return NextResponse.json(
+        { success: false, error: 'Generated password is too short (minimum 8 characters)' },
+        { status: 400 }
+      );
+    }
+
+    // Pre-check duplicate org name or admin email
+    const [{ data: dupOrg }, { data: dupUser }] = await Promise.all([
+      supabaseAdmin
+        .from('organizations')
+        .select('id')
+        .ilike('name', v.name)
+        .is('deleted_at', null)
+        .limit(1)
+        .maybeSingle(),
+      supabaseAdmin
+        .from('users')
+        .select('id')
+        .ilike('email', cleanEmail)
+        .is('deleted_at', null)
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    if (dupOrg) {
+      return NextResponse.json(
+        { success: false, error: `An organization named "${v.name}" already exists.` },
+        { status: 409 }
+      );
+    }
+    if (dupUser) {
+      return NextResponse.json(
+        { success: false, error: `An account with email "${cleanEmail}" already exists.` },
+        { status: 409 }
+      );
+    }
+
+    // 1. Create auth user (no invite email)
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+      email: cleanEmail,
+      password: generatedPassword,
+      email_confirm: true,
+      user_metadata: { full_name: v.admin_name, role: 'admin' },
+    });
+
+    if (authErr || !authData?.user?.id) {
+      const msg = authErr?.message || 'Failed to create admin auth user';
+      const status = msg.toLowerCase().includes('already') ? 409 : 400;
+      return NextResponse.json({ success: false, error: msg }, { status });
+    }
+
+    createdAuthUserId = authData.user.id;
+    const slugBase = v.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'org';
+    const slug = `${slugBase}-${Date.now().toString().slice(-4)}`;
+
+    // 2. Atomic DB transaction via RPC
+    const { data: newOrgId, error: rpcErr } = await supabaseAdmin.rpc(
+      'create_organization_with_admin',
+      {
+        p_admin_user_id: createdAuthUserId,
+        p_org_name: v.name,
+        p_org_slug: slug,
+        p_org_type: v.org_type,
+        p_logo_url: v.logo_url || '',
+        p_website: v.website || '',
+        p_admin_name: v.admin_name,
+        p_admin_email: cleanEmail,
+        p_phone: v.phone || '',
+        p_address: v.address || '',
+        p_tier: v.tier,
+        p_trial_days: v.trial_days,
+        p_billing_email: v.billing_email || cleanEmail,
+        p_status: v.status,
+      }
+    );
+
+    if (rpcErr || !newOrgId) {
+      // Rollback created auth user so no partial/orphan records exist
+      await supabaseAdmin.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
+      return NextResponse.json(
+        { success: false, error: rpcErr?.message || 'Failed to create organization records' },
+        { status: 400 }
+      );
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        id: newOrgId,
+        credentials: {
+          email: cleanEmail,
+          password: generatedPassword,
+        },
+      },
+      { status: 201 }
+    );
+  } catch (err: any) {
+    if (createdAuthUserId) {
+      await supabaseAdmin.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
+    }
+    return NextResponse.json(
+      { success: false, error: err?.message || 'Failed to create organization' },
       { status: 500 }
     );
   }
