@@ -822,9 +822,9 @@
     "semantic_hash": ""
   },
   "src/app/super-admin/organizations/page.tsx": {
-    "mtime": 1796634099.620984,
-    "seen": 1796634159.004313,
-    "ast_hash": "391d04d8c31f713386eeaf0844c607ef",
+    "mtime": 1796634963.9566941,
+    "seen": 1796635008.7944913,
+    "ast_hash": "3d686fd4900e80824bed27036e455060",
     "semantic_hash": ""
   },
   "src/app/super-admin/page.tsx": {
@@ -2853,6 +2853,12 @@
     "mtime": 1796633719.9430063,
     "seen": 1796634158.949313,
     "ast_hash": "03b708602c28a13c5c41a3b450a68c85",
+    "semantic_hash": ""
+  },
+  "src/app/api/v1/super-admin/organizations/[id]/route.ts": {
+    "mtime": 1796635033.7346973,
+    "seen": 1796635132.0448246,
+    "ast_hash": "f4d42b6966764f47adb6317ed45c05e1",
     "semantic_hash": ""
   }
 }

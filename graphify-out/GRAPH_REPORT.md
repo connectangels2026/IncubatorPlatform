@@ -1,17 +1,17 @@
 # Graph Report - Incubator-WebApp  (2026-12-07)
 
 ## Corpus Check
-- 458 files · ~411,102 words
+- 460 files · ~414,486 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 100 file(s) not represented in the graph (top: .ttf 54, .csv 39, (none) 3)
 
 ## Summary
-- 3868 nodes · 7191 edges · 249 communities (171 shown, 78 thin omitted)
+- 3875 nodes · 7211 edges · 253 communities (174 shown, 79 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 37 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `026adf21`
+- Built from commit: `c74cf8fb`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -58,17 +58,17 @@
 - States and Variants
 - Workflow
 - Design System
-- documents/[id]/route.ts
+- ProtectedRoute
 - Tailwind CSS Customization
 - package.json
 - icon/generate.py
 - generate-slide.py
-- services/auth.ts
+- session.ts
 - compilerOptions
 - Routing by Task Type
-- fetch-background.py
-- MentorApplicationContent
-- lucide-react
+- json
+- application-form/page.tsx
+- organizations/page.tsx
 - Asset Organization Guide
 - Primary Color Meanings
 - Core Logo Types
@@ -76,7 +76,7 @@
 - Brand Consistency Checklist
 - CIP Mockup Prompt Engineering
 - Color Semantics
-- StartupsPage.tsx
+- startups/StartupDetailModal.tsx
 - startup-reviews/[id]/route.ts
 - Design Principles
 - Design Principles
@@ -103,7 +103,7 @@
 - useAuth
 - Token Architecture
 - design-tokens-starter.json
-- reviews/route.ts
+- CoIncubationService
 - evaluations/[id]/route.ts
 - Primitive Tokens
 - embed-tokens.cjs
@@ -120,15 +120,15 @@
 - generate-tokens.cjs
 - button
 - Slide Strategies
-- cip/generate.py
+- argparse
 - TestShadcnInstaller
 - notifications/[id]/route.ts
 - check_users.js
 - BM25
 - legal/page.tsx
-- json
+- design_system.py
 - Email Verification → Role Selection Flow - Implementation
-- OverviewTab.tsx
+- StartupsPage.tsx
 - input
 - radius
 - ARBA Accelerator
@@ -175,11 +175,11 @@
 - slides-create.md
 - create.md
 - test-roles-and-security.mjs
-- [id]/video-submission/route.ts
+- logo/core.py
 - notificationService.ts
 - @supabase/supabase-js
-- type/route.ts
-- startup/surveys/route.ts
+- scripts/core.py
+- one-pager-reminder/route.ts
 - checked-components/page.tsx
 - startupService.ts
 - logo/search.py
@@ -202,7 +202,7 @@
 - database.ts
 - 🚨 CRITICAL: Tenant Isolation Bug Fix
 - ✅ Email Verification Fix - Test Summary
-- choose-role/route.ts
+- choose-startup/page.tsx
 - 16
 - 1
 - 3
@@ -214,9 +214,10 @@
 - Select.tsx
 - PageHeader.tsx
 - availability/route.ts
-- [id]/surveys/route.ts
+- csv/route.ts
 - Badge.tsx
 - validation.ts
+- shared/onePagerPdf.ts
 - FileUpload.tsx
 - MultiSelect.tsx
 - Textarea.tsx
@@ -225,14 +226,16 @@
 - Spinner.tsx
 - vercel.json
 - Tabs.tsx
+- score/route.ts
+- read/route.ts
 
 ## God Nodes (most connected - your core abstractions)
-1. `verifyAuth()` - 281 edges
+1. `verifyAuth()` - 283 edges
 2. `handleApiError()` - 188 edges
-3. `next` - 182 edges
+3. `next` - 184 edges
 4. `requireOrg()` - 161 edges
 5. `react` - 125 edges
-6. `supabaseAdmin` - 107 edges
+6. `supabaseAdmin` - 108 edges
 7. `lucide-react` - 101 edges
 8. `useAuth()` - 61 edges
 9. `TailwindConfigGenerator` - 60 edges
@@ -253,39 +256,39 @@
 ## Import Cycles
 - None detected.
 
-## Communities (249 total, 78 thin omitted)
+## Communities (253 total, 79 thin omitted)
 
 ### Community 0 - "CollaboratorService"
 Cohesion: 0.16
 Nodes (10): POST(), GET(), PUT(), GET(), POST(), GET(), POST(), Collaborator (+2 more)
 
 ### Community 1 - "StartupDashboard.tsx"
-Cohesion: 0.05
-Nodes (48): swr, StartupDashboardContent(), StartupDashboardPage(), NotificationBell(), NotificationItem, formatDate(), parsePolicyContent(), PublishedPoliciesView() (+40 more)
+Cohesion: 0.06
+Nodes (41): axios, swr, formatDate(), parsePolicyContent(), PublishedPoliciesView(), PublishedPolicy, ActivityLogTab(), getDomainOnly() (+33 more)
 
 ### Community 2 - "react"
 Cohesion: 0.05
-Nodes (56): react, ApplyPage(), Incubator, MOCK_INCUBATORS, ChooseRolePage(), faqs, IncubatorPlansPage(), Plan (+48 more)
+Nodes (52): lucide-react, react, ApplyPage(), Incubator, MOCK_INCUBATORS, ChooseRolePage(), faqs, IncubatorPlansPage() (+44 more)
 
 ### Community 3 - "StartupProfileManager.tsx"
-Cohesion: 0.08
-Nodes (35): axios, ChooseStartupContent(), ChooseStartupPage(), getStageBadgeClasses(), StartupItem, StartupDetailPage(), detectFileType(), FileViewerModal() (+27 more)
+Cohesion: 0.10
+Nodes (35): PublicSharedOnePagerPage(), StartupDetailPage(), downloadInvestorOnePagerPdf(), formatOnePagerDate(), formatTractionText(), OnePagerStartupData, OnePagerSurveyData, OnePagersSection() (+27 more)
 
 ### Community 4 - "gray"
 Cohesion: 0.05
 Nodes (53): $type, $value, $type, $value, $type, $value, $type, $value (+45 more)
 
 ### Community 5 - "test_sync_brand_to_tokens.py"
-Cohesion: 0.08
-Nodes (19): _run(), test_creates_default_output_directory_when_missing(), test_dark_base_color_does_not_collapse_shades_to_black(), test_force_allows_sync_with_existing_css_token_source(), test_ignores_commented_root_custom_properties(), test_ignores_custom_properties_outside_root(), test_ignores_external_css_imports(), test_refuses_css_custom_property_source_without_force() (+11 more)
+Cohesion: 0.07
+Nodes (20): _run(), test_creates_default_output_directory_when_missing(), test_dark_base_color_does_not_collapse_shades_to_black(), test_force_allows_sync_with_existing_css_token_source(), test_ignores_commented_root_custom_properties(), test_ignores_custom_properties_outside_root(), test_ignores_external_css_imports(), test_refuses_css_custom_property_source_without_force() (+12 more)
 
 ### Community 7 - "taskService.ts"
 Cohesion: 0.08
 Nodes (30): GET(), isValidUUID(), resolveOrg(), RouteParams, DELETE(), GET(), isValidUUID(), PUT() (+22 more)
 
 ### Community 8 - "mentorship-sessions/[id]/route.ts"
-Cohesion: 0.08
-Nodes (37): calcSessionMinutes(), dynamic, GET(), isValidUUID(), normalizeStartup(), PATCH(), resolveUserAndMentor(), isValidUUID() (+29 more)
+Cohesion: 0.07
+Nodes (44): calcSessionMinutes(), dynamic, GET(), isValidUUID(), normalizeStartup(), PATCH(), resolveUserAndMentor(), isValidUUID() (+36 more)
 
 ### Community 9 - "Tailwind CSS Utility Reference"
 Cohesion: 0.05
@@ -360,12 +363,12 @@ Cohesion: 0.07
 Nodes (28): Alert, Anatomy, Anatomy, Anatomy, Anatomy, Anatomy, Badge, Button (+20 more)
 
 ### Community 31 - "MentorPortal.tsx"
-Cohesion: 0.14
-Nodes (21): MentorAvailabilityPage(), MentorDashboardPage(), MentorFeedbackPage(), MentorPoliciesPage(), MentorProfilePage(), MentorSessionsPage(), MentorStartupsPage(), AvailabilityView() (+13 more)
+Cohesion: 0.13
+Nodes (22): MentorAvailabilityPage(), MentorDashboardPage(), MentorFeedbackPage(), MentorPoliciesPage(), MentorProfilePage(), MentorSessionsPage(), MentorStartupsPage(), NavItem (+14 more)
 
 ### Community 33 - "verifyAuth"
-Cohesion: 0.10
-Nodes (31): dynamic, GET(), PATCH(), POST(), resolveSessionIncubatorId(), dynamic, GET(), PATCH() (+23 more)
+Cohesion: 0.08
+Nodes (39): GET(), PUT(), dynamic, GET(), PATCH(), POST(), resolveSessionIncubatorId(), dynamic (+31 more)
 
 ### Community 34 - "Asset Approval Checklist"
 Cohesion: 0.08
@@ -381,7 +384,7 @@ Nodes (25): Accessibility Patterns, Alternative: Tailwind-Only Setup, Best Pract
 
 ### Community 37 - "handleApiError"
 Cohesion: 0.05
-Nodes (74): GET(), isValidUUID(), Params, resolveOrg(), POST(), DELETE(), GET(), PUT() (+66 more)
+Nodes (92): POST(), PUT(), POST(), POST(), POST(), PUT(), GET(), DELETE() (+84 more)
 
 ### Community 38 - "Color Palette Management"
 Cohesion: 0.08
@@ -403,9 +406,9 @@ Nodes (23): Art Direction Styles (Reuse from Banner), Color & Contrast, Design B
 Cohesion: 0.08
 Nodes (23): Best Practices, Chart.js Integration, Command, Component Spec Pattern, Contextual Decision Flow, Decision System CSVs, Design System, Integration (+15 more)
 
-### Community 43 - "documents/[id]/route.ts"
-Cohesion: 0.27
-Nodes (13): DELETE(), GET(), isValidUUID(), PUT(), resolveOrg(), RouteContext, ALLOWED_EXTENSIONS, calculateExpiryInfo() (+5 more)
+### Community 43 - "ProtectedRoute"
+Cohesion: 0.11
+Nodes (25): ErrorBoundary(), CoIncubationRecord, CoIncubationsPage(), PartnerGroup, Collaborator, CollaboratorsPage(), defaultCollaborators, defaultEvents (+17 more)
 
 ### Community 44 - "Tailwind CSS Customization"
 Cohesion: 0.09
@@ -413,7 +416,7 @@ Nodes (22): @apply Directive, Best Practices, Color Customization, Complete Tail
 
 ### Community 45 - "package.json"
 Cohesion: 0.10
-Nodes (20): name, private, version, @base-ui/react, class-variance-authority, eslint, eslint-config-next, framer-motion (+12 more)
+Nodes (19): name, private, version, @base-ui/react, class-variance-authority, eslint, eslint-config-next, framer-motion (+11 more)
 
 ### Community 46 - "icon/generate.py"
 Cohesion: 0.16
@@ -423,9 +426,9 @@ Nodes (8): apply_color(), apply_viewbox_size(), extract_svgs(), generate_batch()
 Cohesion: 0.13
 Nodes (11): _e(), generate_chart_slide(), generate_cta_slide(), generate_deck(), generate_metrics_slide(), generate_problem_slide(), generate_solution_slide(), generate_testimonial_slide() (+3 more)
 
-### Community 48 - "services/auth.ts"
-Cohesion: 0.09
-Nodes (32): POST(), POST(), POST(), POST(), POST(), validateEmail(), validateFounderName(), validatePassword() (+24 more)
+### Community 48 - "session.ts"
+Cohesion: 0.10
+Nodes (30): @upstash/redis, POST(), POST(), POST(), POST(), validateEmail(), validateFounderName(), validatePassword() (+22 more)
 
 ### Community 49 - "compilerOptions"
 Cohesion: 0.10
@@ -435,17 +438,17 @@ Nodes (20): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModu
 Cohesion: 0.10
 Nodes (19): Banner Design Tasks, Brand Identity Tasks, Component Creation, Corporate Identity Program Tasks, Design Routing Guide, Design System Migration, Icon Design Tasks, Implementation Tasks (+11 more)
 
-### Community 51 - "fetch-background.py"
+### Community 51 - "json"
 Cohesion: 0.15
 Nodes (9): generate_css_for_background(), get_background_image(), get_curated_images(), get_overlay_css(), get_pexels_search_url(), load_backgrounds_config(), load_brand_colors(), main() (+1 more)
 
-### Community 52 - "MentorApplicationContent"
-Cohesion: 0.07
-Nodes (30): Base Color Presets, Best Practices, Color Customization, Color Format, Component Customization, CSS Variable System, Customize Styles, Customize Variants (+22 more)
+### Community 52 - "application-form/page.tsx"
+Cohesion: 0.06
+Nodes (37): Base Color Presets, Best Practices, Color Customization, Color Format, Component Customization, CSS Variable System, Customize Styles, Customize Variants (+29 more)
 
-### Community 53 - "lucide-react"
-Cohesion: 0.11
-Nodes (23): lucide-react, AuditEvent, INITIAL_EVENTS, ApplicationRecord, SuperAdminApplicationsPage(), SuperAdminDashboard(), INITIAL_INVOICES, Invoice (+15 more)
+### Community 53 - "organizations/page.tsx"
+Cohesion: 0.10
+Nodes (23): AuditEvent, INITIAL_EVENTS, SuperAdminApplicationsPage(), SuperAdminDashboard(), INITIAL_INVOICES, Invoice, SuperAdminInvoicesPage(), extractFeatures() (+15 more)
 
 ### Community 54 - "Asset Organization Guide"
 Cohesion: 0.11
@@ -475,9 +478,9 @@ Nodes (17): Apparel (Polo/T-Shirt), Base Prompt Structure, Business Card, CIP Mo
 Cohesion: 0.11
 Nodes (17): Accent, Applying Semantic Tokens, Background & Foreground, Border & Ring, Color Semantics, Dark Mode Overrides, Destructive, Interactive States (+9 more)
 
-### Community 61 - "StartupsPage.tsx"
-Cohesion: 0.05
-Nodes (60): jspdf-autotable, StartupsDirectoryRoute(), AllocateInvestorModal(), AllocateInvestorModalProps, FALLBACK_INVESTORS, AllocateMentorModal(), AllocateMentorModalProps, LiveMentorOption (+52 more)
+### Community 61 - "startups/StartupDetailModal.tsx"
+Cohesion: 0.06
+Nodes (39): detectFileType(), FileViewerModal(), AllocateInvestorModalProps, FALLBACK_INVESTORS, AllocateMentorModalProps, LiveMentorOption, ActivityTabSection(), ActivityTabSectionProps (+31 more)
 
 ### Community 62 - "startup-reviews/[id]/route.ts"
 Cohesion: 0.22
@@ -516,8 +519,8 @@ Cohesion: 0.13
 Nodes (14): AIDA (Attention-Interest-Desire-Action), Before-After-Bridge, Contrast Patterns, Copywriting Formulas, Core Formulas, Cost of Inaction, FAB (Features-Advantages-Benefits), Formula-to-Slide Mapping (+6 more)
 
 ### Community 71 - "cip/core.py"
-Cohesion: 0.07
-Nodes (16): detect_domain(), get_cip_brief(), _load_csv(), search(), search_all(), _search_csv(), detect_domain(), _load_csv() (+8 more)
+Cohesion: 0.19
+Nodes (6): detect_domain(), get_cip_brief(), _load_csv(), search(), search_all(), _search_csv()
 
 ### Community 72 - "Copywriting Formulas"
 Cohesion: 0.13
@@ -572,8 +575,8 @@ Cohesion: 0.15
 Nodes (12): Available Styles, Color Psychology, Commands, Design Brief (Start Here), Detailed References, Generate Logo, Industry Defaults, Logo Design Reference (+4 more)
 
 ### Community 85 - "useAuth"
-Cohesion: 0.08
-Nodes (46): ErrorBoundary(), ApplicationItem, ApplicationsPage(), INITIAL_APPLICATIONS, LEGACY_MOCK_APPLICATIONS, ScoreBadge(), StatusBadge(), TypeBadge() (+38 more)
+Cohesion: 0.10
+Nodes (29): ApplicationItem, ApplicationsPage(), INITIAL_APPLICATIONS, LEGACY_MOCK_APPLICATIONS, ScoreBadge(), StatusBadge(), TypeBadge(), MentorExpertise (+21 more)
 
 ### Community 86 - "Token Architecture"
 Cohesion: 0.15
@@ -583,13 +586,13 @@ Nodes (12): Categories, Dark Mode, File Organization, Layer 1: Primitive Tokens,
 Cohesion: 0.15
 Nodes (12): component, $type, $value, dark, semantic, $schema, $type, $value (+4 more)
 
-### Community 88 - "reviews/route.ts"
-Cohesion: 0.60
-Nodes (4): GET(), isValidUUID(), Params, resolveOrg()
+### Community 88 - "CoIncubationService"
+Cohesion: 0.11
+Nodes (15): POST(), GET(), DELETE(), GET(), PUT(), PUT(), GET(), POST() (+7 more)
 
 ### Community 89 - "evaluations/[id]/route.ts"
-Cohesion: 0.27
-Nodes (10): isValidUUID(), Params, PUT(), resolveEvaluatorId(), resolveOrg(), escapeCsvValue(), GET(), isValidUUID() (+2 more)
+Cohesion: 0.60
+Nodes (5): isValidUUID(), Params, PUT(), resolveEvaluatorId(), resolveOrg()
 
 ### Community 90 - "Primitive Tokens"
 Cohesion: 0.17
@@ -651,9 +654,9 @@ Nodes (10): fg, font-size, hover-bg, button, $type, $value, $type, $value (+2 mo
 Cohesion: 0.20
 Nodes (9): Common Structures, Duarte Sparkline Pattern, Matching Strategy to Context, Product Demo (6 slides), Sales Pitch (9 slides), Search Commands, Slide Strategies, Strategy Selection (+1 more)
 
-### Community 106 - "cip/generate.py"
-Cohesion: 0.19
-Nodes (7): build_cip_prompt(), check_logo_required(), generate_cip_set(), generate_with_nano_banana(), load_env(), load_logo_image(), main()
+### Community 106 - "argparse"
+Cohesion: 0.09
+Nodes (11): build_cip_prompt(), check_logo_required(), generate_cip_set(), generate_with_nano_banana(), load_env(), load_logo_image(), main(), format_brief() (+3 more)
 
 ### Community 108 - "notifications/[id]/route.ts"
 Cohesion: 0.67
@@ -664,20 +667,20 @@ Cohesion: 0.29
 Nodes (5): { createClient }, env, envFile, fs, supabase
 
 ### Community 111 - "legal/page.tsx"
-Cohesion: 0.08
-Nodes (38): jspdf, dynamic, GET(), handleReminderCron(), isAuthorizedCron(), POST(), formatDate(), getStatusBadge() (+30 more)
+Cohesion: 0.10
+Nodes (25): jspdf, jspdf-autotable, formatDate(), getStatusBadge(), getTemplateIcon(), IncubatorLegalPage(), LegalDocument, LegalPageContent() (+17 more)
 
-### Community 112 - "json"
-Cohesion: 0.09
-Nodes (10): format_brief(), format_results(), main(), main(), main(), main(), format_ascii_box(), format_markdown() (+2 more)
+### Community 112 - "design_system.py"
+Cohesion: 0.16
+Nodes (4): format_ascii_box(), format_markdown(), generate_design_system(), format_output()
 
 ### Community 113 - "Email Verification → Role Selection Flow - Implementation"
 Cohesion: 0.05
 Nodes (37): ✅ ACCEPTANCE CRITERIA - ALL MET, 📊 API Contract Summary, Backend Logic:, ✅ COMPLETE IMPLEMENTATION, 🔄 Complete User Flow, 🚀 Deployment Notes, Email Verification → Role Selection Flow - Implementation, Error Codes and Responses (+29 more)
 
-### Community 114 - "OverviewTab.tsx"
-Cohesion: 0.18
-Nodes (9): getDomainOnly(), MergedMember, OverviewTab(), OverviewTabProps, SCOPE_LABELS, AddCoIncubatorModal(), AddCoIncubatorModalProps, OrganizationOption (+1 more)
+### Community 114 - "StartupsPage.tsx"
+Cohesion: 0.11
+Nodes (27): formatCurrency(), formatDate(), StartupSurvey, SurveysTab(), SurveysTabProps, AddCoIncubatorModal(), AllocateInvestorModal(), AllocateMentorModal() (+19 more)
 
 ### Community 115 - "input"
 Cohesion: 0.29
@@ -827,33 +830,33 @@ Nodes (3): secondary-foreground, $type, $value
 Cohesion: 0.29
 Nodes (8): assignDashboard(), checkCanCreateOrg(), checkStartupDashboardAccess(), DEFAULT_SUPERADMIN_EMAILS, isValidMockOrRealToken(), renderLandingButtons(), run(), verifyStartupOwnership()
 
-### Community 163 - "[id]/video-submission/route.ts"
-Cohesion: 0.35
-Nodes (9): dynamic, GET(), isValidUUID(), POST(), resolvePlaybackUrl(), resolveStartup(), dynamic, GET() (+1 more)
+### Community 163 - "logo/core.py"
+Cohesion: 0.21
+Nodes (5): detect_domain(), _load_csv(), search(), search_all(), _search_csv()
 
 ### Community 164 - "notificationService.ts"
-Cohesion: 0.06
-Nodes (37): dynamic, POST(), dynamic, POST(), GET(), isValidUUID(), POST(), resolveOrg() (+29 more)
+Cohesion: 0.09
+Nodes (31): POST(), POST(), GET(), isValidUUID(), normalizeStage(), PUT(), VALID_TRANSITIONS, GET() (+23 more)
 
 ### Community 165 - "@supabase/supabase-js"
 Cohesion: 0.10
 Nodes (9): @supabase/supabase-js, supabase, GET(), handleOAuthCallback(), POST(), config, runTests(), supabaseAdmin (+1 more)
 
-### Community 166 - "type/route.ts"
-Cohesion: 0.60
-Nodes (4): isValidUUID(), Params, PUT(), resolveOrg()
+### Community 166 - "scripts/core.py"
+Cohesion: 0.21
+Nodes (5): detect_domain(), _load_csv(), search(), _search_csv(), search_stack()
 
-### Community 167 - "startup/surveys/route.ts"
-Cohesion: 0.27
-Nodes (8): dynamic, GET(), isUuid(), PATCH(), POST(), resolveSessionStartupId(), normalizeStage(), getMissingFundingCompliance()
+### Community 167 - "one-pager-reminder/route.ts"
+Cohesion: 0.48
+Nodes (6): dynamic, GET(), handleReminderCron(), isAuthorizedCron(), POST(), isOnePagerUpdateDue()
 
 ### Community 168 - "checked-components/page.tsx"
 Cohesion: 0.27
 Nodes (9): Alert(), AlertProps, Card(), CardContent(), CardDescription(), CardFooter(), CardHeader(), CardProps (+1 more)
 
 ### Community 169 - "startupService.ts"
-Cohesion: 0.07
-Nodes (29): GET(), isValidUUID(), normalizeStage(), PUT(), VALID_TRANSITIONS, dynamic, GET(), isUuid() (+21 more)
+Cohesion: 0.08
+Nodes (29): dynamic, GET(), isUuid(), resolveSessionStartupId(), signMouUrl(), dynamic, GET(), isUuid() (+21 more)
 
 ### Community 171 - "incubator/profile/page.tsx"
 Cohesion: 0.33
@@ -872,8 +875,8 @@ Cohesion: 0.33
 Nodes (6): BRAND_PRESETS, LOGO_PRESETS, PLAN_TIERS, PlanTier, SignupIncubatorContent(), SignupIncubatorPage()
 
 ### Community 179 - "evaluations/route.ts"
-Cohesion: 0.73
-Nodes (5): GET(), isValidUUID(), POST(), resolveEvaluatorId(), resolveOrg()
+Cohesion: 0.19
+Nodes (13): GET(), isValidUUID(), POST(), resolveEvaluatorId(), resolveOrg(), GET(), isValidUUID(), Params (+5 more)
 
 ### Community 180 - "Checkbox.tsx"
 Cohesion: 0.33
@@ -891,9 +894,9 @@ Nodes (19): After Fix, Before Fix, 🚨 CRITICAL: Tenant Isolation Bug Fix, Data
 Cohesion: 0.10
 Nodes (19): After Clicking Verification Link:, All 15 Tests Passed ✅, Before Email Verification:, 📊 Database State After Fix, ✅ Deployment Ready, ✅ Email Verification Fix - Test Summary, 🔄 Email Verification Flow (NOW FIXED), FILE: `src/app/auth/verify-email/page.tsx` (+11 more)
 
-### Community 196 - "choose-role/route.ts"
-Cohesion: 0.50
-Nodes (4): decodeJWT(), JwtPayload, POST(), VALID_ROLES
+### Community 196 - "choose-startup/page.tsx"
+Cohesion: 0.38
+Nodes (4): ChooseStartupContent(), ChooseStartupPage(), getStageBadgeClasses(), StartupItem
 
 ### Community 197 - "16"
 Cohesion: 0.67
@@ -917,7 +920,7 @@ Nodes (3): DatePicker(), DatePickerProps, TimePicker()
 
 ### Community 206 - "next"
 Cohesion: 0.04
-Nodes (54): next, dynamic, POST(), dynamic, GET(), POST(), GET(), POST() (+46 more)
+Nodes (50): next, dynamic, POST(), dynamic, GET(), POST(), GET(), dynamic (+42 more)
 
 ### Community 207 - "Select.tsx"
 Cohesion: 0.50
@@ -931,33 +934,45 @@ Nodes (3): Breadcrumb, PageHeader(), PageHeaderProps
 Cohesion: 0.42
 Nodes (8): GET(), getMentorAndSessionCount(), handleSetAvailability(), isValidUUID(), Params, POST(), PUT(), resolveOrg()
 
-### Community 214 - "[id]/surveys/route.ts"
-Cohesion: 0.50
-Nodes (7): dynamic, GET(), isUuid(), PATCH(), POST(), resolveSessionIncubatorId(), verifyStartupAccess()
+### Community 214 - "csv/route.ts"
+Cohesion: 0.60
+Nodes (5): escapeCsvValue(), GET(), isValidUUID(), jsonToCsv(), resolveOrg()
 
 ### Community 215 - "Badge.tsx"
 Cohesion: 0.50
 Nodes (3): Badge(), BadgeProps, BadgeVariant
 
+### Community 217 - "shared/onePagerPdf.ts"
+Cohesion: 0.47
+Nodes (5): downloadOnePagerPdf(), formatOnePagerDate(), formatTractionText(), OnePagerData, OnePagerSurveyData
+
+### Community 243 - "score/route.ts"
+Cohesion: 0.60
+Nodes (4): GET(), isValidUUID(), Params, resolveOrg()
+
+### Community 246 - "read/route.ts"
+Cohesion: 0.70
+Nodes (4): isValidUUID(), Params, PUT(), resolveOrg()
+
 ## Knowledge Gaps
-- **1523 isolated node(s):** `fs`, `path`, `fs`, `path`, `fs` (+1518 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1991 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **78 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **1524 isolated node(s):** `fs`, `path`, `fs`, `path`, `fs` (+1519 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1992 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **79 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `next` connect `next` to `CollaboratorService`, `StartupDashboard.tsx`, `react`, `incubator-renewal-reminder/route.ts`, `StartupProfileManager.tsx`, `taskService.ts`, `mentorship-sessions/[id]/route.ts`, `incubator/profile/route.ts`, `legal/route.ts`, `MentorPortal.tsx`, `verifyAuth`, `[id]/video-submission/route.ts`, `notificationService.ts`, `handleApiError`, `@supabase/supabase-js`, `type/route.ts`, `startup/surveys/route.ts`, `startupService.ts`, `documents/[id]/route.ts`, `package.json`, `services/auth.ts`, `signup-incubator/page.tsx`, `evaluations/route.ts`, `lucide-react`, `SimpleLayout.tsx`, `StartupsPage.tsx`, `startup-reviews/[id]/route.ts`, `choose-role/route.ts`, `PageHeader.tsx`, `availability/route.ts`, `[id]/surveys/route.ts`, `useAuth`, `reviews/route.ts`, `evaluations/[id]/route.ts`, `validation.ts`, `programs/incubator/page.tsx`, `notifications/[id]/route.ts`, `legal/page.tsx`, `mous/route.ts`?**
-  _High betweenness centrality (0.071) - this node is a cross-community bridge._
+- **Why does `next` connect `next` to `CollaboratorService`, `StartupDashboard.tsx`, `react`, `incubator-renewal-reminder/route.ts`, `StartupProfileManager.tsx`, `taskService.ts`, `mentorship-sessions/[id]/route.ts`, `incubator/profile/route.ts`, `legal/route.ts`, `MentorPortal.tsx`, `verifyAuth`, `notificationService.ts`, `@supabase/supabase-js`, `handleApiError`, `one-pager-reminder/route.ts`, `startupService.ts`, `ProtectedRoute`, `package.json`, `session.ts`, `signup-incubator/page.tsx`, `evaluations/route.ts`, `application-form/page.tsx`, `organizations/page.tsx`, `SimpleLayout.tsx`, `startups/StartupDetailModal.tsx`, `startup-reviews/[id]/route.ts`, `choose-startup/page.tsx`, `PageHeader.tsx`, `availability/route.ts`, `csv/route.ts`, `useAuth`, `CoIncubationService`, `evaluations/[id]/route.ts`, `validation.ts`, `programs/incubator/page.tsx`, `notifications/[id]/route.ts`, `score/route.ts`, `mous/route.ts`, `read/route.ts`?**
+  _High betweenness centrality (0.070) - this node is a cross-community bridge._
 - **What connects `fs`, `path`, `fs` to the rest of the system?**
-  _1523 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _1524 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `StartupDashboard.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.052429667519181586 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `react` to `DesignSystemPage`, `StartupDashboard.tsx`, `StartupProfileManager.tsx`, `MentorPortal.tsx`, `checked-components/page.tsx`, `incubator/profile/page.tsx`, `package.json`, `Charts.tsx`, `signup-incubator/page.tsx`, `Checkbox.tsx`, `lucide-react`, `SimpleLayout.tsx`, `StartupsPage.tsx`, `DatePicker.tsx`, `Select.tsx`, `PageHeader.tsx`, `useAuth`, `Badge.tsx`, `FileUpload.tsx`, `MultiSelect.tsx`, `Textarea.tsx`, `TextInput.tsx`, `Avatar.tsx`, `Spinner.tsx`, `programs/incubator/page.tsx`, `legal/page.tsx`, `Tabs.tsx`, `OverviewTab.tsx`, `competitiveAnalysisService.ts`?**
-  _High betweenness centrality (0.026) - this node is a cross-community bridge._
+  _Cohesion score 0.05786090005844535 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `react` to `DesignSystemPage`, `StartupDashboard.tsx`, `StartupProfileManager.tsx`, `MentorPortal.tsx`, `checked-components/page.tsx`, `ProtectedRoute`, `incubator/profile/page.tsx`, `package.json`, `Charts.tsx`, `signup-incubator/page.tsx`, `application-form/page.tsx`, `organizations/page.tsx`, `Checkbox.tsx`, `SimpleLayout.tsx`, `startups/StartupDetailModal.tsx`, `choose-startup/page.tsx`, `DatePicker.tsx`, `Select.tsx`, `PageHeader.tsx`, `useAuth`, `Badge.tsx`, `FileUpload.tsx`, `MultiSelect.tsx`, `Textarea.tsx`, `TextInput.tsx`, `Avatar.tsx`, `Spinner.tsx`, `programs/incubator/page.tsx`, `legal/page.tsx`, `Tabs.tsx`, `StartupsPage.tsx`, `competitiveAnalysisService.ts`?**
+  _High betweenness centrality (0.028) - this node is a cross-community bridge._
 - **Should `react` be split into smaller, more focused modules?**
-  _Cohesion score 0.04664224664224664 - nodes in this community are weakly interconnected._
-- **Why does `@supabase/supabase-js` connect `@supabase/supabase-js` to `react`, `verify_latest.js`, `check_users.js`, `package.json`, `next`, `ref_fs`, `services/auth.ts`?**
+  _Cohesion score 0.05418227215980025 - nodes in this community are weakly interconnected._
+- **Why does `@supabase/supabase-js` connect `@supabase/supabase-js` to `react`, `verify_latest.js`, `check_users.js`, `package.json`, `next`, `ref_fs`, `session.ts`?**
   _High betweenness centrality (0.022) - this node is a cross-community bridge._
 - **Should `StartupProfileManager.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.07955596669750231 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.09595959595959595 - nodes in this community are weakly interconnected._
