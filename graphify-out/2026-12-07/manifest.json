@@ -804,14 +804,14 @@
     "semantic_hash": ""
   },
   "src/app/super-admin/dashboard/page.tsx": {
-    "mtime": 1796632957.1202252,
-    "seen": 1796633155.156488,
+    "mtime": 1796633174.961272,
+    "seen": 1796633249.8550837,
     "ast_hash": "fdab9624f1ffdfce00ed78755f34208e",
     "semantic_hash": ""
   },
   "src/app/super-admin/invoices/page.tsx": {
-    "mtime": 1796633063.8465137,
-    "seen": 1796633155.156488,
+    "mtime": 1796633175.1976445,
+    "seen": 1796633249.8550837,
     "ast_hash": "dda16354a69d8aff51b566193ea17480",
     "semantic_hash": ""
   },
@@ -822,8 +822,8 @@
     "semantic_hash": ""
   },
   "src/app/super-admin/organizations/page.tsx": {
-    "mtime": 1796633031.4314535,
-    "seen": 1796633155.1584902,
+    "mtime": 1796633175.4066386,
+    "seen": 1796633249.85809,
     "ast_hash": "71fbf5d5acc44e2b59f8e4d22c67ec3a",
     "semantic_hash": ""
   },
@@ -834,14 +834,14 @@
     "semantic_hash": ""
   },
   "src/app/super-admin/pricing/page.tsx": {
-    "mtime": 1796633064.1134882,
-    "seen": 1796633155.159488,
+    "mtime": 1796633175.679747,
+    "seen": 1796633249.8592598,
     "ast_hash": "e3a71f14bd71ce76fbb64847e7fdd741",
     "semantic_hash": ""
   },
   "src/app/super-admin/reminders/page.tsx": {
-    "mtime": 1796633063.9418254,
-    "seen": 1796633155.159488,
+    "mtime": 1796633175.985464,
+    "seen": 1796633249.8592598,
     "ast_hash": "1fcb4b8c347b0e539807358a739271a7",
     "semantic_hash": ""
   },
@@ -1008,8 +1008,8 @@
     "semantic_hash": ""
   },
   "src/frontend/components/super-admin/Sidebar.tsx": {
-    "mtime": 1796632937.9918315,
-    "seen": 1796633155.2546086,
+    "mtime": 1796633176.1279154,
+    "seen": 1796633249.9399636,
     "ast_hash": "eca106de0febed81a919adfdba2109ca",
     "semantic_hash": ""
   },
@@ -2070,9 +2070,9 @@
     "semantic_hash": ""
   },
   "src/app/super-admin/applications/page.tsx": {
-    "mtime": 1796632979.7576377,
-    "seen": 1796633155.156488,
-    "ast_hash": "978426086d50c7eb858ce373ea0b6104",
+    "mtime": 1796633168.24371,
+    "seen": 1796633249.8550837,
+    "ast_hash": "0acd124e463b14cacf8827545f034835",
     "semantic_hash": ""
   },
   "src/app/api/v1/applications/status/route.ts": {

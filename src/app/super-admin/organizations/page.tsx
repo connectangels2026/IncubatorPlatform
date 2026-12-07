@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import SuperAdminSidebar from '@/frontend/components/super-admin/Sidebar';
 import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
+import { supabase } from '@/backend/lib/supabase';
 import {
   Search,
   Plus,
@@ -55,156 +56,99 @@ interface Organization {
   notes: { text: string; author: string; time: string }[];
 }
 
-const initialOrgs: Organization[] = [
-  {
-    id: 'org-1',
-    name: 'TechStars Hub',
-    logo: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=100&auto=format&fit=crop&q=80',
-    website: 'https://techstars.io',
-    adminName: 'Admin Admin',
-    adminEmail: 'sarah@techstars.io',
-    phone: '+1 (555) 234-5678',
-    address: '742 Evergreen Terrace, Austin, TX',
-    tier: 'Enterprise',
-    cost: 1299,
-    billingEmail: 'billing@techstars.io',
-    usersCount: 36,
-    startupsCount: 5,
-    maxStartups: 100,
-    paymentStatus: 'Paid',
-    lastPayment: 'Jan 11, 2026',
-    nextBilling: 'Feb 1, 2026',
-    status: 'Active',
-    features: ['1-on-1 Mentorship CRM', 'Custom Subdomain', 'Demo Day Portal', 'Stripe Auto-Billing', 'Export Reports'],
-    invoices: [
-      { id: '#INV-2026-09', date: 'Jan 11, 2026', amount: 1299, status: 'Paid' },
-      { id: '#INV-2025-12', date: 'Dec 11, 2025', amount: 1299, status: 'Paid' },
-      { id: '#INV-2025-11', date: 'Nov 11, 2025', amount: 1299, status: 'Paid' },
-    ],
-    notes: [
-      { text: 'Requested 10 extra startup seats next month.', author: 'Root Admin', time: '2 days ago' },
-    ],
-  },
-  {
-    id: 'org-2',
-    name: 'Nexlify Labs',
-    logo: 'https://images.unsplash.com/photo-1557683316-973673baf926?w=100&auto=format&fit=crop&q=80',
-    website: 'https://nexlify.co',
-    adminName: 'Nexlify Labs',
-    adminEmail: 'david@nexlify.co',
-    phone: '+1 (555) 890-1234',
-    address: '100 Silicon Ave, San Francisco, CA',
-    tier: 'Pro',
-    cost: 499,
-    billingEmail: 'accounts@nexlify.co',
-    usersCount: 24,
-    startupsCount: 6,
-    maxStartups: 50,
-    paymentStatus: 'Overdue',
-    lastPayment: 'Jan 11, 2026',
-    nextBilling: 'Feb 1, 2026',
-    status: 'Active',
-    features: ['Mentorship CRM', 'Demo Day Portal', 'Basic Reports'],
-    invoices: [
-      { id: '#INV-2026-08', date: 'Jan 11, 2026', amount: 499, status: 'Overdue' },
-      { id: '#INV-2025-12', date: 'Dec 11, 2025', amount: 499, status: 'Paid' },
-    ],
-    notes: [
-      { text: 'Sent reminder email regarding invoice #INV-2026-08.', author: 'Root Admin', time: 'Yesterday' },
-    ],
-  },
-  {
-    id: 'org-3',
-    name: 'VentureScale',
-    logo: 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=100&auto=format&fit=crop&q=80',
-    website: 'https://venturescale.com',
-    adminName: 'VentureScale',
-    adminEmail: 'elena@venturescale.com',
-    phone: '+1 (555) 456-7890',
-    address: '50 Wall St, New York, NY',
-    tier: 'Free',
-    cost: 0,
-    billingEmail: 'elena@venturescale.com',
-    trialDaysLeft: 0,
-    usersCount: 18,
-    startupsCount: 0,
-    maxStartups: 10,
-    paymentStatus: 'Suspended',
-    lastPayment: 'Nov 5, 2025',
-    nextBilling: 'Jan 1, 2026',
-    status: 'Suspended',
-    features: ['Basic Analytics', 'Up to 10 Startups'],
-    invoices: [
-      { id: '#INV-2025-10', date: 'Nov 5, 2025', amount: 0, status: 'Paid' },
-    ],
-    notes: [
-      { text: 'Account suspended for policy verification.', author: 'Security Team', time: '1 week ago' },
-    ],
-  },
-  {
-    id: 'org-4',
-    name: 'Growth Accelerate',
-    logo: 'https://images.unsplash.com/photo-1550684848-fac1c5b4e853?w=100&auto=format&fit=crop&q=80',
-    website: 'https://growthaccel.io',
-    adminName: 'Growth Plann',
-    adminEmail: 'team@growthaccel.io',
-    phone: '+1 (555) 345-6789',
-    address: '320 Pine St, Seattle, WA',
-    tier: 'Pro',
-    cost: 499,
-    billingEmail: 'finance@growthaccel.io',
-    trialDaysLeft: 14,
-    usersCount: 23,
-    startupsCount: 5,
-    maxStartups: 50,
-    paymentStatus: 'Paid',
-    lastPayment: 'Nov 3, 2025',
-    nextBilling: 'Feb 1, 2026',
-    status: 'Active',
-    features: ['Mentorship CRM', 'Demo Day Portal', 'Custom Branding'],
-    invoices: [
-      { id: '#INV-2025-11', date: 'Nov 3, 2025', amount: 499, status: 'Paid' },
-    ],
-    notes: [],
-  },
-  {
-    id: 'org-5',
-    name: 'Idea Catalyst',
-    logo: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=100&auto=format&fit=crop&q=80',
-    website: 'https://ideacatalyst.org',
-    adminName: 'Idea Admin',
-    adminEmail: 'director@ideacatalyst.org',
-    phone: '+1 (555) 987-6543',
-    address: '220 Innovation Way, Boston, MA',
-    tier: 'Enterprise',
-    cost: 1299,
-    billingEmail: 'billing@ideacatalyst.org',
-    usersCount: 39,
-    startupsCount: 5,
-    maxStartups: 150,
-    paymentStatus: 'Paid',
-    lastPayment: 'Nov 5, 2025',
-    nextBilling: 'Jan 1, 2026',
-    status: 'Active',
-    features: ['Unlimited Startups', 'Custom Subdomain', 'Dedicated Account Manager'],
-    invoices: [
-      { id: '#INV-2025-11', date: 'Nov 5, 2025', amount: 1299, status: 'Paid' },
-    ],
-    notes: [],
-  },
-];
+const fmtDate = (val?: string | null) => {
+  if (!val) return '—';
+  const d = new Date(val);
+  return Number.isNaN(d.getTime())
+    ? '—'
+    : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+};
 
 export default function OrganizationsPage() {
-  const [orgs, setOrgs] = useState<Organization[]>(initialOrgs);
+  const [orgs, setOrgs] = useState<Organization[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(25);
+  const [sortBy, setSortBy] = useState<'recent' | 'name_asc' | 'startups_desc' | 'users_desc'>('recent');
   const [selectedOrg, setSelectedOrg] = useState<Organization | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [tierFilter, setTierFilter] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('Active');
+  const [statusFilter, setStatusFilter] = useState('All');
   const [paymentFilter, setPaymentFilter] = useState('All');
   const [newNoteText, setNewNoteText] = useState('');
   const [blockReason, setBlockReason] = useState('');
   const [showBlockInput, setShowBlockInput] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  const fetchOrganizations = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const headers: Record<string, string> = {};
+      if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+
+      const params = new URLSearchParams({
+        search: searchQuery,
+        tier: tierFilter,
+        status: statusFilter,
+        payment: paymentFilter,
+        sort: sortBy,
+        page: String(page),
+        limit: String(limit),
+      });
+
+      const res = await fetch(`/api/v1/super-admin/organizations?${params.toString()}`, { headers });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to load organizations');
+      }
+
+      const mapped: Organization[] = (json.data || []).map((r: any) => ({
+        id: r.id,
+        name: r.name,
+        logo: r.logo || '',
+        website: r.website || '',
+        adminName: r.admin_name || r.name,
+        adminEmail: r.admin_email || '',
+        phone: r.phone || '',
+        address: r.address || '',
+        tier: (r.tier || 'Free') as Organization['tier'],
+        cost: Number(r.cost || 0),
+        billingEmail: r.billing_email || r.admin_email || '',
+        usersCount: Number(r.users_count || 0),
+        startupsCount: Number(r.startups_count || 0),
+        maxStartups: Number(r.max_startups || 20),
+        paymentStatus: (r.payment_status || 'Pending') as Organization['paymentStatus'],
+        lastPayment: fmtDate(r.last_payment_date),
+        nextBilling: fmtDate(r.next_billing_date),
+        status: (r.status || 'Active') as Organization['status'],
+        features: [],
+        invoices: Array.isArray(r.invoices) ? r.invoices : [],
+        notes: Array.isArray(r.notes) ? r.notes : [],
+      }));
+
+      setOrgs(mapped);
+      setTotalCount(Number(json.total || 0));
+    } catch (err: any) {
+      setLoadError(err?.message || 'Failed to load organizations');
+      setOrgs([]);
+      setTotalCount(0);
+    } finally {
+      setLoading(false);
+    }
+  }, [searchQuery, tierFilter, statusFilter, paymentFilter, sortBy, page, limit]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      fetchOrganizations();
+    }, 200);
+    return () => clearTimeout(t);
+  }, [fetchOrganizations]);
+
+  const filteredOrgs = orgs;
 
   const toggleSelectAllOrgs = (checked: boolean) => {
     setSelectedIds(checked ? filteredOrgs.map((o) => o.id) : []);
@@ -213,39 +157,51 @@ export default function OrganizationsPage() {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  // Filtered organizations
-  const filteredOrgs = orgs.filter((org) => {
-    const matchesSearch =
-      org.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      org.adminEmail.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesTier = tierFilter === 'All' || org.tier === tierFilter;
-    const matchesStatus = statusFilter === 'All' || org.status === statusFilter;
-    const matchesPayment = paymentFilter === 'All' || org.paymentStatus === paymentFilter;
-    return matchesSearch && matchesTier && matchesStatus && matchesPayment;
-  });
-
-  const handleAddNote = () => {
-    if (!newNoteText.trim() || !selectedOrg) return;
-    const updated = {
-      ...selectedOrg,
-      notes: [
-        { text: newNoteText, author: 'Root Admin', time: 'Just now' },
-        ...selectedOrg.notes,
-      ],
-    };
-    setSelectedOrg(updated);
-    setOrgs(orgs.map((o) => (o.id === updated.id ? updated : o)));
-    setNewNoteText('');
+  const patchOrganization = async (payload: Record<string, any>) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+    const res = await fetch('/api/v1/super-admin/organizations', {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Update failed');
+    }
   };
 
-  const handleToggleBlock = () => {
+  const handleAddNote = async () => {
+    if (!newNoteText.trim() || !selectedOrg) return;
+    const text = newNoteText.trim();
+    try {
+      await patchOrganization({ organization_id: selectedOrg.id, note: text });
+      const updated = {
+        ...selectedOrg,
+        notes: [{ text, author: 'Root Admin', time: 'Just now' }, ...selectedOrg.notes],
+      };
+      setSelectedOrg(updated);
+      setOrgs(orgs.map((o) => (o.id === updated.id ? updated : o)));
+      setNewNoteText('');
+    } catch (err: any) {
+      alert(err?.message || 'Failed to save note');
+    }
+  };
+
+  const handleToggleBlock = async () => {
     if (!selectedOrg) return;
-    const newStatus = selectedOrg.status === 'Blocked' ? 'Active' : 'Blocked';
-    const updated = { ...selectedOrg, status: newStatus as Organization['status'] };
-    setSelectedOrg(updated);
-    setOrgs(orgs.map((o) => (o.id === updated.id ? updated : o)));
-    setShowBlockInput(false);
-    setBlockReason('');
+    const newStatus = (selectedOrg.status === 'Blocked' ? 'Active' : 'Blocked') as Organization['status'];
+    try {
+      await patchOrganization({ organization_id: selectedOrg.id, status: newStatus });
+      const updated = { ...selectedOrg, status: newStatus };
+      setSelectedOrg(updated);
+      setOrgs(orgs.map((o) => (o.id === updated.id ? updated : o)));
+      setShowBlockInput(false);
+      setBlockReason('');
+    } catch (err: any) {
+      alert(err?.message || 'Failed to update status');
+    }
   };
 
   return (
@@ -275,11 +231,14 @@ export default function OrganizationsPage() {
                 <span className="text-sky-300">|</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setOrgs((prev) =>
-                      prev.map((o) => (selectedIds.includes(o.id) ? { ...o, status: 'Active' } : o))
-                    );
-                    setSelectedIds([]);
+                  onClick={async () => {
+                    try {
+                      await patchOrganization({ ids: selectedIds, status: 'Active' });
+                      setSelectedIds([]);
+                      fetchOrganizations();
+                    } catch (err: any) {
+                      alert(err?.message || 'Failed to update');
+                    }
                   }}
                   className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 font-semibold hover:bg-emerald-50 transition cursor-pointer"
                 >
@@ -287,11 +246,14 @@ export default function OrganizationsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setOrgs((prev) =>
-                      prev.map((o) => (selectedIds.includes(o.id) ? { ...o, status: 'Suspended' } : o))
-                    );
-                    setSelectedIds([]);
+                  onClick={async () => {
+                    try {
+                      await patchOrganization({ ids: selectedIds, status: 'Suspended' });
+                      setSelectedIds([]);
+                      fetchOrganizations();
+                    } catch (err: any) {
+                      alert(err?.message || 'Failed to update');
+                    }
                   }}
                   className="px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 font-semibold hover:bg-rose-50 transition cursor-pointer"
                 >
@@ -381,10 +343,20 @@ export default function OrganizationsPage() {
 
             <div className="flex items-center gap-3 self-end md:self-auto">
               <div className="relative">
-                <button className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700">
-                  <span>Sort: Recent</span>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                </button>
+                <select
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value as any);
+                    setPage(1);
+                  }}
+                  className="appearance-none pl-3 pr-8 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none cursor-pointer"
+                >
+                  <option value="recent">Sort: Recent</option>
+                  <option value="name_asc">Sort: Name (A–Z)</option>
+                  <option value="startups_desc">Sort: Most Startups</option>
+                  <option value="users_desc">Sort: Most Users</option>
+                </select>
+                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
               </div>
 
               <button
@@ -425,7 +397,45 @@ export default function OrganizationsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                  {filteredOrgs.map((org) => {
+                  {loading ? (
+                    [1, 2, 3, 4].map((n) => (
+                      <tr key={n} className="animate-pulse">
+                        <td className="p-4"><div className="w-4 h-4 bg-slate-200 rounded" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-36" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-28" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-16" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-8 mx-auto" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-8 mx-auto" /></td>
+                        <td className="py-4 px-3"><div className="h-5 bg-slate-200 rounded-full w-16" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-20" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-20" /></td>
+                        <td className="py-4 px-3"><div className="h-5 bg-slate-200 rounded-full w-16" /></td>
+                        <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-6 mx-auto" /></td>
+                      </tr>
+                    ))
+                  ) : loadError ? (
+                    <tr>
+                      <td colSpan={11} className="py-12 px-6 text-center">
+                        <p className="text-xs font-semibold text-rose-600">{loadError}</p>
+                        <button
+                          type="button"
+                          onClick={fetchOrganizations}
+                          className="mt-3 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+                        >
+                          Retry
+                        </button>
+                      </td>
+                    </tr>
+                  ) : filteredOrgs.length === 0 ? (
+                    <tr>
+                      <td colSpan={11} className="py-14 px-6 text-center">
+                        <Building2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                        <p className="text-sm font-semibold text-slate-700">No organizations found</p>
+                        <p className="text-xs text-slate-400 mt-0.5">Try adjusting your search or filters.</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredOrgs.map((org) => {
                     const isSelected = selectedOrg?.id === org.id;
                     const isRowChecked = selectedIds.includes(org.id);
 
@@ -527,47 +537,67 @@ export default function OrganizationsPage() {
                         </td>
                       </tr>
                     );
-                  })}
+                  })
+                  )}
                 </tbody>
               </table>
             </div>
 
             {/* Table Footer / Pagination Controls */}
             <div className="p-4 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
-              <span className="text-slate-500">
-                Showing 1-{filteredOrgs.length} of 124 organizations
+              <span className="text-slate-500 tabular-nums">
+                {totalCount === 0
+                  ? 'Showing 0 organizations'
+                  : `Showing ${(page - 1) * limit + 1}-${Math.min(page * limit, totalCount)} of ${totalCount} organizations`}
               </span>
 
               <div className="flex items-center gap-4">
                 <div className="flex items-center gap-2 text-slate-600">
                   <span>Rows</span>
                   <div className="relative">
-                    <select className="appearance-none pl-2 pr-6 py-1 rounded-lg border border-slate-200 bg-white font-semibold text-xs focus:outline-none">
-                      <option>25 per page</option>
-                      <option>50 per page</option>
-                      <option>100 per page</option>
+                    <select
+                      value={limit}
+                      onChange={(e) => {
+                        setLimit(Number(e.target.value));
+                        setPage(1);
+                      }}
+                      className="appearance-none pl-2 pr-6 py-1 rounded-lg border border-slate-200 bg-white font-semibold text-xs focus:outline-none cursor-pointer"
+                    >
+                      <option value={10}>10 per page</option>
+                      <option value={25}>25 per page</option>
+                      <option value={50}>50 per page</option>
+                      <option value={100}>100 per page</option>
                     </select>
                     <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1">
-                  <button className="px-3 py-1 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50">
-                    Previous
-                  </button>
-                  <button className="w-7 h-7 rounded-lg bg-cyan-50 border border-cyan-300 text-blue-600 font-bold text-xs">
-                    1
-                  </button>
-                  <button className="w-7 h-7 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs">
-                    2
-                  </button>
-                  <button className="w-7 h-7 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs">
-                    3
-                  </button>
-                  <button className="px-3 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">
-                    Next
-                  </button>
-                </div>
+                {(() => {
+                  const totalPages = Math.max(1, Math.ceil(totalCount / limit));
+                  return (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={page <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        className="px-3 py-1 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                      >
+                        Previous
+                      </button>
+                      <span className="px-2.5 py-1 rounded-lg bg-cyan-50 border border-cyan-300 text-blue-600 font-bold text-xs tabular-nums">
+                        {page} / {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={page >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        className="px-3 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           </div>

@@ -2393,7 +2393,7 @@
       "file_type": "code",
       "norm_label": "applicationrecord",
       "source_file": "src/app/super-admin/applications/page.tsx",
-      "source_location": "L27"
+      "source_location": "L28"
     },
     {
       "id": "src_app_super_admin_invoices_page_invoice",
@@ -13374,7 +13374,7 @@
       "file_type": "code",
       "norm_label": "superadminapplicationspage()",
       "source_file": "src/app/super-admin/applications/page.tsx",
-      "source_location": "L56"
+      "source_location": "L57"
     },
     {
       "id": "src_app_super_admin_dashboard_page_superadmindashboard",
@@ -60063,7 +60063,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/app/super-admin/applications/page.tsx",
-      "source_location": "L481",
+      "source_location": "L482",
       "weight": 1.0
     },
     {
@@ -60075,7 +60075,7 @@
       "confidence_score": 1.0,
       "context": "call",
       "source_file": "src/app/super-admin/applications/page.tsx",
-      "source_location": "L485",
+      "source_location": "L486",
       "weight": 1.0
     },
     {
@@ -72972,7 +72972,7 @@
       "confidence_score": 1.0,
       "context": "import",
       "source_file": "src/app/super-admin/applications/page.tsx",
-      "source_location": "L24",
+      "source_location": "L25",
       "weight": 1.0
     },
     {
@@ -72984,7 +72984,7 @@
       "confidence_score": 1.0,
       "context": "import",
       "source_file": "src/app/super-admin/applications/page.tsx",
-      "source_location": "L25",
+      "source_location": "L26",
       "weight": 1.0
     },
     {
@@ -86245,7 +86245,7 @@
       "confidence_score": 1.0,
       "context": "import",
       "source_file": "src/app/super-admin/applications/page.tsx",
-      "source_location": "L24",
+      "source_location": "L25",
       "weight": 1.0
     },
     {
@@ -86257,7 +86257,7 @@
       "confidence_score": 1.0,
       "context": "import",
       "source_file": "src/app/super-admin/applications/page.tsx",
-      "source_location": "L25",
+      "source_location": "L26",
       "weight": 1.0
     },
     {
@@ -117162,7 +117162,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/app/super-admin/applications/page.tsx",
-      "source_location": "L27",
+      "source_location": "L28",
       "weight": 1.0
     },
     {
@@ -117173,7 +117173,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/app/super-admin/applications/page.tsx",
-      "source_location": "L56",
+      "source_location": "L57",
       "weight": 1.0
     },
     {
