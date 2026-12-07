@@ -122,12 +122,12 @@ export default function SuperAdminApplicationsPage() {
 
     const submittedTimestamp = r.created_at
       ? new Date(r.created_at).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        })
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
       : 'Recently';
 
     const incubatorName =
@@ -276,7 +276,7 @@ export default function SuperAdminApplicationsPage() {
     setRejectPopupOpen(true);
   };
 
-    const handleReaccept = async (app: ApplicationRecord) => {
+  const handleReaccept = async (app: ApplicationRecord) => {
     if (isProcessing) return;
     setIsProcessing(true);
     try {
@@ -459,22 +459,20 @@ export default function SuperAdminApplicationsPage() {
       {/* Toast Notification Banner */}
       {toast.show && (
         <div
-          className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl shadow-2xl border text-xs font-bold bg-[#101638] text-white ${
-            toast.type === 'emerald'
-              ? 'border-emerald-400/40'
-              : toast.type === 'rose'
+          className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl shadow-2xl border text-xs font-bold bg-[#101638] text-white ${toast.type === 'emerald'
+            ? 'border-emerald-400/40'
+            : toast.type === 'rose'
               ? 'border-rose-400/40'
               : 'border-cyan-400/40'
-          }`}
+            }`}
         >
           <div
-            className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-              toast.type === 'emerald'
-                ? 'bg-emerald-500'
-                : toast.type === 'rose'
+            className={`w-2.5 h-2.5 rounded-full shrink-0 ${toast.type === 'emerald'
+              ? 'bg-emerald-500'
+              : toast.type === 'rose'
                 ? 'bg-rose-500'
                 : 'bg-cyan-400'
-            }`}
+              }`}
           />
           <span>{toast.message}</span>
         </div>
@@ -487,20 +485,16 @@ export default function SuperAdminApplicationsPage() {
       <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
         <SuperAdminTopHeader
           title="Applications Review"
+          subtitle="Review founder submissions, verify details, and route applications to incubators."
           searchValue={searchQuery}
           onSearchChange={setSearchQuery}
           searchPlaceholder="Search startup, founder, email..."
         />
 
         {/* Main Scrollable Canvas */}
-        <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-          {/* Subtitle & Export Actions */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <p className="text-xs sm:text-sm text-slate-500">
-              Review founder submissions, verify details, and route applications to incubators.
-            </p>
-
-            <div className="flex items-center gap-2.5 shrink-0">
+        <main className="flex-1 overflow-y-auto bg-slate-50 px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          {/* Export Action Bar */}
+          <div className="flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={exportCSV}
@@ -509,7 +503,6 @@ export default function SuperAdminApplicationsPage() {
                 <Download className="w-4 h-4 text-slate-500" />
                 <span>Export CSV</span>
               </button>
-            </div>
           </div>
 
           {/* 4 Executive KPI Cards */}
@@ -614,11 +607,10 @@ export default function SuperAdminApplicationsPage() {
                   <button
                     key={t.id}
                     onClick={() => setStatusFilter(t.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      statusFilter === t.id
-                        ? 'bg-white text-[#1A2151] shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${statusFilter === t.id
+                      ? 'bg-white text-[#1A2151] shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                      }`}
                   >
                     {t.label}
                   </button>
@@ -639,16 +631,16 @@ export default function SuperAdminApplicationsPage() {
 
           {/* Applications Governance Table */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto max-h-[65vh]">
+            <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs">
-                  <tr className="border-b border-slate-200/80 text-xs font-medium text-slate-500">
-                    <th className="py-3.5 px-5">Applicant & Startup</th>
-                    <th className="py-3.5 px-4">Program & Fee Status</th>
-                    <th className="py-3.5 px-4">Stage & Traction</th>
-                    <th className="py-3.5 px-4">Super Admin Decision Status</th>
-                    <th className="py-3.5 px-4">Submitted Timestamp</th>
-                    <th className="py-3.5 px-5 text-right">Governance Actions</th>
+                  <tr className="border-b border-slate-200/80 text-xs font-medium text-slate-500 whitespace-nowrap">
+                    <th className="py-3.5 px-5">Applicant &amp; Startup</th>
+                    <th className="py-3.5 px-4">Program &amp; Fee</th>
+                    <th className="py-3.5 px-4">Stage &amp; Traction</th>
+                    <th className="py-3.5 px-4">Decision Status</th>
+                    <th className="py-3.5 px-4">Submitted</th>
+                    <th className="py-3.5 px-5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs font-medium">
@@ -702,11 +694,14 @@ export default function SuperAdminApplicationsPage() {
                               {app.startupName.substring(0, 2).toUpperCase()}
                             </div>
                             <div>
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold text-slate-900 text-sm">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  title={app.startupName}
+                                  className="font-bold text-slate-900 text-sm truncate max-w-[190px]"
+                                >
                                   {app.startupName}
                                 </span>
-                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium border border-slate-200 tabular-nums">
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium border border-slate-200 tabular-nums shrink-0">
                                   #{app.refId}
                                 </span>
                               </div>
@@ -771,59 +766,96 @@ export default function SuperAdminApplicationsPage() {
                           </div>
                         </td>
 
-                        {/* Column 5: Submitted Timestamp */}
-                        <td className="py-4 px-4 text-slate-500 font-mono text-[11px]">
-                          {app.submittedTimestamp}
+                        {/* Column 5: Submitted Timestamp (2-line date / time) */}
+                        <td className="py-4 px-4 text-slate-600 text-xs tabular-nums whitespace-nowrap">
+                          {app.rawRecord?.created_at ? (
+                            <div className="leading-tight">
+                              <p className="font-medium text-slate-700">
+                                {new Date(app.rawRecord.created_at).toLocaleDateString('en-US', {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  year: 'numeric',
+                                })}
+                              </p>
+                              <p className="text-[11px] text-slate-400 mt-0.5">
+                                {new Date(app.rawRecord.created_at).toLocaleTimeString('en-US', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </p>
+                            </div>
+                          ) : (
+                            <span>{app.submittedTimestamp}</span>
+                          )}
                         </td>
 
-                        {/* Column 6: Governance Actions */}
+                        {/* Column 6: Compact Icon Governance Actions */}
                         <td className="py-4 px-5 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {/* Inspect */}
-                            <button
-                              onClick={() => openDossierModal(app)}
-                              title="Inspect Application Dossier"
-                              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-[#1A2151] hover:text-white text-slate-700 font-bold text-xs transition-all flex items-center gap-1 border border-slate-200 cursor-pointer"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>Inspect</span>
-                            </button>
+                          {(() => {
+                            const actionLocked =
+                              app.status === 'Forwarded' ||
+                              app.status === 'Admitted' ||
+                              app.status === 'Rejected';
+                            const lockReason = actionLocked
+                              ? `Cannot modify — status is ${app.status}`
+                              : undefined;
+                            return (
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openDossierModal(app)}
+                                  title="Inspect Application Dossier"
+                                  aria-label="Inspect Application Dossier"
+                                  className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-[#1A2151] hover:text-white text-slate-700 transition-all flex items-center justify-center border border-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                </button>
 
-                            {/* Assign / Forward to Incubator */}
-                            <button
-                              onClick={() => openAssignModal(app)}
-                              disabled={app.status === 'Forwarded' || app.status === 'Admitted' || app.status === 'Rejected'}
-                              title="Assign to Incubator"
-                              className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-600 disabled:opacity-30 disabled:pointer-events-none font-bold text-xs transition-all border border-blue-200 flex items-center gap-1 cursor-pointer"
-                            >
-                              <Building2 className="w-3.5 h-3.5" />
-                              <span>Assign Incubator</span>
-                            </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openAssignModal(app)}
+                                  disabled={actionLocked}
+                                  title={lockReason || 'Assign to Incubator'}
+                                  aria-label={lockReason || 'Assign to Incubator'}
+                                  className={`w-8 h-8 rounded-lg transition-all border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                                    actionLocked
+                                      ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
+                                      : 'bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-600 border-blue-200 cursor-pointer'
+                                  }`}
+                                >
+                                  <Building2 className="w-3.5 h-3.5" />
+                                </button>
 
-                            {/* Reject */}
-                            <button
-                              onClick={() => openRejectPopup(app)}
-                              disabled={app.status === 'Forwarded' || app.status === 'Admitted' || app.status === 'Rejected'}
-                              title="Reject Application"
-                              className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 disabled:opacity-30 disabled:pointer-events-none font-bold text-xs transition-all border border-rose-200 flex items-center gap-1 cursor-pointer"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              <span>Reject</span>
-                            </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openRejectPopup(app)}
+                                  disabled={actionLocked}
+                                  title={lockReason || 'Reject Application'}
+                                  aria-label={lockReason || 'Reject Application'}
+                                  className={`w-8 h-8 rounded-lg transition-all border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                                    actionLocked
+                                      ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
+                                      : 'bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 border-rose-200 cursor-pointer'
+                                  }`}
+                                >
+                                  <XCircle className="w-3.5 h-3.5" />
+                                </button>
 
-                            {/* Re-accept (Super Admin) */}
-                            {app.status === 'Rejected' && (
-                              <button
-                                onClick={() => handleReaccept(app)}
-                                disabled={isProcessing}
-                                title="Re-accept Application"
-                                className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 font-bold text-xs transition-all border border-emerald-200 flex items-center gap-1 cursor-pointer"
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                                <span>Re-accept</span>
-                              </button>
-                            )}
-                          </div>
+                                {app.status === 'Rejected' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleReaccept(app)}
+                                    disabled={isProcessing}
+                                    title="Re-accept Application"
+                                    aria-label="Re-accept Application"
+                                    className="w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 transition-all border border-emerald-200 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
                       </tr>
                     ))
@@ -838,8 +870,8 @@ export default function SuperAdminApplicationsPage() {
                 Showing <strong className="text-[#1A2151]">{filteredApplications.length}</strong>{' '}
                 application record(s)
               </span>
-              <span className="text-[11px] font-mono text-slate-400">
-                Verified Super Admin Portal Sync Active
+              <span className="text-[11px] text-slate-400">
+                Live sync active
               </span>
             </div>
           </div>
@@ -859,7 +891,7 @@ export default function SuperAdminApplicationsPage() {
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-black tracking-tight">{activeApp.startupName}</h2>
-                    <span className="px-2 py-0.5 rounded bg-white/10 text-cyan-400 font-mono text-xs font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-white/10 text-cyan-400 text-xs font-bold tabular-nums">
                       #{activeApp.refId}
                     </span>
                   </div>
@@ -903,11 +935,10 @@ export default function SuperAdminApplicationsPage() {
                 <button
                   key={t.id}
                   onClick={() => setDossierTab(t.id)}
-                  className={`px-3.5 py-2 rounded-xl transition-all cursor-pointer ${
-                    dossierTab === t.id
-                      ? 'bg-white text-[#1A2151] shadow-2xs border border-slate-200'
-                      : 'text-slate-500 hover:text-[#1A2151]'
-                  }`}
+                  className={`px-3.5 py-2 rounded-xl transition-all cursor-pointer ${dossierTab === t.id
+                    ? 'bg-white text-[#1A2151] shadow-2xs border border-slate-200'
+                    : 'text-slate-500 hover:text-[#1A2151]'
+                    }`}
                 >
                   {t.label}
                 </button>
@@ -1117,11 +1148,10 @@ export default function SuperAdminApplicationsPage() {
                     <div
                       key={inc.id}
                       onClick={() => setSelectedIncubatorId(inc.id)}
-                      className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
-                        isSelected
-                          ? 'border-blue-600 bg-blue-50/70 shadow-xs ring-1 ring-blue-600/30'
-                          : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/80 bg-white'
-                      }`}
+                      className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${isSelected
+                        ? 'border-blue-600 bg-blue-50/70 shadow-xs ring-1 ring-blue-600/30'
+                        : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/80 bg-white'
+                        }`}
                     >
                       <div className="flex items-center gap-3.5 min-w-0 flex-1">
                         {inc.logo_url ? (
@@ -1132,9 +1162,8 @@ export default function SuperAdminApplicationsPage() {
                           />
                         ) : (
                           <div
-                            className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
-                              isSelected ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-100 text-[#1A2151]'
-                            }`}
+                            className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${isSelected ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-100 text-[#1A2151]'
+                              }`}
                           >
                             <Building2 className="w-5 h-5 text-current" />
                           </div>
@@ -1147,9 +1176,8 @@ export default function SuperAdminApplicationsPage() {
                         </div>
                       </div>
                       <div
-                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
-                          isSelected ? 'border-blue-600 bg-blue-600' : 'border-slate-300 bg-white'
-                        }`}
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${isSelected ? 'border-blue-600 bg-blue-600' : 'border-slate-300 bg-white'
+                          }`}
                       >
                         {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
                       </div>

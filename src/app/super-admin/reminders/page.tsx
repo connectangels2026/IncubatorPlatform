@@ -134,26 +134,22 @@ export default function PaymentRemindersPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#f8fafc] text-slate-800 font-sans antialiased">
+    <div className="flex min-h-screen bg-slate-50 text-slate-800 font-sans antialiased">
       <Sidebar />
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         <SuperAdminTopHeader
           title="Payment Reminders"
+          subtitle="Configure automated triggers, dispatch manual notices, and audit delivery logs."
           searchValue={searchQuery}
           onSearchChange={setSearchQuery}
           searchPlaceholder="Filter org or invoice #..."
         />
 
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-          {/* Subtitle & Controls */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <p className="text-xs sm:text-sm text-slate-500">
-              Configure automated notification triggers, dispatch manual dunning notices, and audit delivery logs.
-            </p>
-
-            <div className="flex items-center gap-3 flex-wrap">
+          {/* Controls */}
+          <div className="flex items-center justify-end gap-3 flex-wrap">
               {/* Automation Active Toggle */}
               <div className="flex items-center gap-2.5 bg-white border border-slate-200 px-3.5 py-1.5 rounded-xl shadow-2xs">
                 <span className="text-xs font-semibold text-slate-700">Automation Active</span>
@@ -186,7 +182,6 @@ export default function PaymentRemindersPage() {
                 <Plus className="w-3.5 h-3.5" />
                 <span>Custom Reminder Rule</span>
               </button>
-            </div>
           </div>
 
           {/* Section 1: Automation Rules Configuration Card */}
@@ -209,14 +204,21 @@ export default function PaymentRemindersPage() {
               {/* 3 Rule Cards Row */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
                 {/* Rule 1 */}
-                <div className="p-4 rounded-xl border border-sky-200/80 bg-sky-50/40 flex items-center justify-between">
-                  <div>
-                    <span className="text-xs font-semibold text-slate-500">Rule 1:</span>
-                    <p className="text-xs font-bold text-slate-900 mt-0.5">
-                      Upcoming Notice: 3 days before due date
-                    </p>
+                <div className="p-4 rounded-xl border border-sky-200/80 bg-sky-50/40 flex items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+                      <Clock className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">Upcoming Notice</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Sent 3 days before invoice due date
+                      </p>
+                    </div>
                   </div>
                   <button
+                    type="button"
+                    aria-label="Toggle Rule 1"
                     onClick={() => setRule1(!rule1)}
                     className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
                       rule1 ? 'bg-blue-600' : 'bg-slate-300'
@@ -231,14 +233,21 @@ export default function PaymentRemindersPage() {
                 </div>
 
                 {/* Rule 2 */}
-                <div className="p-4 rounded-xl border border-blue-200/80 bg-blue-50/40 flex items-center justify-between">
-                  <div>
-                    <span className="text-xs font-semibold text-slate-500">Rule 2:</span>
-                    <p className="text-xs font-bold text-slate-900 mt-0.5">
-                      Due Date Alert: On due date at 09:00 AM
-                    </p>
+                <div className="p-4 rounded-xl border border-blue-200/80 bg-blue-50/40 flex items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                      <Mail className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">Due Date Alert</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Sent at 09:00 AM on due date
+                      </p>
+                    </div>
                   </div>
                   <button
+                    type="button"
+                    aria-label="Toggle Rule 2"
                     onClick={() => setRule2(!rule2)}
                     className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
                       rule2 ? 'bg-blue-600' : 'bg-slate-300'
@@ -253,14 +262,21 @@ export default function PaymentRemindersPage() {
                 </div>
 
                 {/* Rule 3 */}
-                <div className="p-4 rounded-xl border border-amber-200/80 bg-amber-50/50 flex items-center justify-between">
-                  <div>
-                    <span className="text-xs font-semibold text-amber-700">Rule 3:</span>
-                    <p className="text-xs font-bold text-slate-900 mt-0.5">
-                      Overdue Notice: 3 &amp; 7 days after due date
-                    </p>
+                <div className="p-4 rounded-xl border border-amber-200/80 bg-amber-50/50 flex items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                      <AlertTriangle className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">Overdue Notice</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Follow-ups at 3 &amp; 7 days overdue
+                      </p>
+                    </div>
                   </div>
                   <button
+                    type="button"
+                    aria-label="Toggle Rule 3"
                     onClick={() => setRule3(!rule3)}
                     className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
                       rule3 ? 'bg-blue-600' : 'bg-slate-300'
@@ -373,7 +389,20 @@ export default function PaymentRemindersPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {history.map((h) => (
+                    {history.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-12 px-6 text-center">
+                          <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center mx-auto mb-2.5 text-slate-400">
+                            <Mail className="w-5 h-5" />
+                          </div>
+                          <p className="text-xs font-semibold text-slate-700">No sent reminders yet</p>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            Dispatched reminders and delivery status will appear here.
+                          </p>
+                        </td>
+                      </tr>
+                    ) : (
+                      history.map((h) => (
                       <tr key={h.id} className="hover:bg-slate-50/80 transition">
                         <td className="py-3.5 px-6 font-semibold text-slate-800">
                           {h.orgName}
@@ -400,7 +429,8 @@ export default function PaymentRemindersPage() {
                           )}
                         </td>
                       </tr>
-                    ))}
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>

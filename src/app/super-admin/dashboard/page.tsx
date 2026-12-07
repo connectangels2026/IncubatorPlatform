@@ -59,13 +59,14 @@ export default function SuperAdminDashboard() {
   const areaPath = `${linePath} L 680,210 L 50,210 Z`;
 
   return (
-    <div className="min-h-screen bg-[#f3f5f8] text-slate-800 font-sans select-none antialiased flex">
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans select-none antialiased flex">
       {/* Left Navigation Sidebar */}
       <SuperAdminSidebar />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         <SuperAdminTopHeader
           title="Dashboard Overview"
+          subtitle="Global multi-tenant governance, revenue, and organization health."
           searchValue={searchQuery}
           onSearchChange={setSearchQuery}
           searchPlaceholder="Search organizations, invoices..."
@@ -73,13 +74,8 @@ export default function SuperAdminDashboard() {
 
       {/* Main Container */}
       <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        {/* Subtitle, Filter Toggle & Export */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <p className="text-xs sm:text-sm text-slate-500">
-            Global multi-tenant governance, revenue, and organization health.
-          </p>
-
-          <div className="flex items-center gap-3 flex-wrap">
+        {/* Filter Toggle & Export */}
+        <div className="flex items-center justify-end gap-3 flex-wrap">
             {/* Time Filter Pill */}
             <div className="inline-flex rounded-full bg-white border border-slate-200 p-1 shadow-2xs">
               <button
@@ -126,18 +122,17 @@ export default function SuperAdminDashboard() {
               <Download className="w-3.5 h-3.5 text-slate-500" />
               <span>Export Report</span>
             </button>
-          </div>
         </div>
 
         {/* 5 KPI Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           {/* Card 1: Total Revenue */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between hover:shadow-sm transition">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-xs font-semibold text-slate-500">Total Revenue</p>
-                <p className="text-2xl font-extrabold text-slate-900 tracking-tight mt-1">
-                  ₹2,48,800
+                <p className="text-2xl font-extrabold text-slate-900 tracking-tight mt-1 tabular-nums">
+                  ₹2,49,990
                   <span className="text-xs font-medium text-slate-400 ml-1.5">$2,998</span>
                 </p>
               </div>
@@ -231,18 +226,22 @@ export default function SuperAdminDashboard() {
 
             <div className="relative w-full h-64">
               {/* Y-Axis Labels */}
-              <div className="absolute left-0 top-0 bottom-6 w-12 flex flex-col justify-between text-[11px] text-slate-400 font-medium select-none">
-                <span>$4,000</span>
-                <span>$3,000</span>
-                <span>$2,000</span>
-                <span>$1,000</span>
-                <span>0</span>
+              <div className="absolute left-0 top-0 bottom-6 w-12 flex flex-col justify-between text-[11px] text-slate-400 font-medium select-none tabular-nums">
+                <span>₹3.2L</span>
+                <span>₹2.4L</span>
+                <span>₹1.6L</span>
+                <span>₹80K</span>
+                <span>₹0</span>
               </div>
 
               {/* Chart SVG */}
               <div className="ml-12 h-full flex flex-col justify-between">
                 <div className="relative flex-1 w-full">
                   <svg className="w-full h-full overflow-visible" viewBox="0 0 700 240" preserveAspectRatio="none">
+                    {/* Subtle horizontal gridlines */}
+                    {[40, 82, 124, 166, 210].map((y) => (
+                      <line key={y} x1="50" y1={y} x2="680" y2={y} stroke="#f1f5f9" strokeWidth="1" />
+                    ))}
                     <defs>
                       <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.45" />
@@ -283,9 +282,11 @@ export default function SuperAdminDashboard() {
                     <circle cx="510" cy="85" r="5" fill="#06b6d4" stroke="#ffffff" strokeWidth="2.5" />
                   </svg>
 
-                  {/* Floating tooltip matching image */}
-                  <div className="absolute left-[70%] -top-2 transform -translate-x-1/2 bg-white rounded-xl border border-slate-200 px-3.5 py-1.5 shadow-lg shadow-cyan-500/10 text-center pointer-events-none">
-                    <p className="text-xs font-extrabold text-slate-900 leading-tight">$2,998</p>
+                  {/* Floating tooltip */}
+                  <div className="absolute left-[70%] -top-2 transform -translate-x-1/2 bg-white rounded-xl border border-slate-200 px-3.5 py-1.5 shadow-sm text-center pointer-events-none">
+                    <p className="text-xs font-extrabold text-slate-900 leading-tight tabular-nums">
+                      ₹2,49,990 <span className="text-[10px] font-medium text-slate-400">$2,998</span>
+                    </p>
                     <p className="text-[10px] text-slate-400 font-medium">in September</p>
                   </div>
                 </div>
@@ -304,34 +305,40 @@ export default function SuperAdminDashboard() {
           <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs flex flex-col justify-between">
             <h2 className="text-sm font-bold text-slate-900 mb-2">Free vs Paid Ratio</h2>
 
-            {/* Donut Chart matching image */}
+            {/* Donut Chart with rounded caps & center label */}
             <div className="relative flex items-center justify-center my-6">
               <svg className="w-48 h-48 transform -rotate-90" viewBox="0 0 36 36">
                 {/* Background arc: Free (40%) */}
                 <circle
                   cx="18"
                   cy="18"
-                  r="14"
+                  r="13.5"
                   fill="transparent"
-                  stroke="#cbd5e1"
-                  strokeWidth="4"
-                  strokeDasharray="40 60"
-                  strokeDashoffset="-60"
+                  stroke="#e2e8f0"
+                  strokeWidth="5.2"
+                  strokeDasharray="36 64"
+                  strokeDashoffset="-62"
                   strokeLinecap="round"
                 />
                 {/* Foreground arc: Paid (60%) */}
                 <circle
                   cx="18"
                   cy="18"
-                  r="14"
+                  r="13.5"
                   fill="transparent"
                   stroke="#00c5ff"
-                  strokeWidth="4"
-                  strokeDasharray="57 43"
+                  strokeWidth="5.2"
+                  strokeDasharray="56 44"
                   strokeDashoffset="0"
                   strokeLinecap="round"
                 />
               </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <span className="text-2xl font-extrabold text-slate-900 tabular-nums leading-none">
+                  60%
+                </span>
+                <span className="text-xs font-medium text-slate-500 mt-1">Paid</span>
+              </div>
             </div>
 
             {/* Legend */}

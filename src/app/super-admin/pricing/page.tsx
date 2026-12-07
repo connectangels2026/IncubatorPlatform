@@ -134,28 +134,25 @@ export default function SuperAdminPricingPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#f8fafc] text-slate-800 font-sans antialiased">
+    <div className="flex min-h-screen bg-slate-50 text-slate-800 font-sans antialiased">
       <Sidebar />
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        <SuperAdminTopHeader title="Subscriptions & Pricing" />
+        <SuperAdminTopHeader
+          title="Subscriptions & Pricing"
+          subtitle="Configure pricing tiers, startup quotas, feature gates, and plan availability."
+        />
 
         <div className="flex-1 flex min-w-0">
           <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-6 min-w-0">
-            {/* Subtitle & Warning Callout */}
-            <section className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <p className="text-xs sm:text-sm text-slate-500">
-                Configure pricing tiers, startup quotas, feature gates, and plan availability.
-              </p>
-
-              {/* Warning Callout */}
-              <div className="bg-amber-50 border border-amber-200/80 rounded-xl p-3 text-xs text-amber-900 max-w-sm">
+            {/* Warning Callout */}
+            <section className="flex items-center justify-end">
+              <div className="bg-amber-50 border border-amber-200/80 rounded-xl px-3.5 py-2.5 text-xs text-amber-900">
                 <div className="font-semibold flex items-center gap-1.5">
                   <span>⚠️</span>
-                  <span>Price changes apply to new signups only</span>
+                  <span>Price changes apply to new signups only (existing tenants remain grandfathered)</span>
                 </div>
-                <p className="text-amber-800/90 pl-5 mt-0.5">Existing tenants remain grandfathered</p>
               </div>
             </section>
 
@@ -168,7 +165,7 @@ export default function SuperAdminPricingPage() {
               return (
                 <div
                   key={tier.id}
-                  className={`bg-white rounded-2xl p-6 transition flex flex-col justify-between relative shadow-sm ${
+                  className={`bg-white rounded-2xl p-6 transition flex flex-col h-full relative shadow-2xs ${
                     isPro
                       ? 'border-2 border-sky-400 ring-4 ring-sky-500/10'
                       : 'border border-slate-200 hover:border-slate-300'
@@ -181,7 +178,7 @@ export default function SuperAdminPricingPage() {
                     </div>
                   )}
 
-                  <div>
+                  <div className="flex-1 flex flex-col">
                     {/* Top Row: Title Badge & Switch */}
                     <div className="flex items-center justify-between gap-2 mb-4">
                       <span
@@ -252,8 +249,8 @@ export default function SuperAdminPricingPage() {
                     </div>
 
                     {/* Features List */}
-                    <div className="mt-5 space-y-2.5 text-xs font-medium">
-                      <p className="font-medium text-slate-900 text-xs mb-2">
+                    <div className="mt-5 space-y-2.5 text-xs font-medium flex-1">
+                      <p className="font-semibold text-slate-900 text-xs mb-2">
                         Features
                       </p>
                       {tier.features.map((feat, idx) => (
@@ -261,10 +258,14 @@ export default function SuperAdminPricingPage() {
                           {feat.included ? (
                             <span className="text-sky-600 font-bold">✓</span>
                           ) : (
-                            <span className="text-slate-400 font-bold">✕</span>
+                            <span className="text-slate-300 font-bold">✕</span>
                           )}
                           <span
-                            className={feat.included ? 'text-slate-700' : 'text-slate-400'}
+                            className={
+                              feat.included
+                                ? 'text-slate-700'
+                                : 'text-slate-400 line-through decoration-slate-300'
+                            }
                           >
                             {feat.text}
                           </span>
@@ -274,7 +275,7 @@ export default function SuperAdminPricingPage() {
                   </div>
 
                   {/* Edit Button */}
-                  <div className="mt-8">
+                  <div className="mt-6 pt-4 border-t border-slate-100">
                     <button
                       type="button"
                       onClick={() => setEditingTier(tier)}
@@ -337,7 +338,12 @@ export default function SuperAdminPricingPage() {
 
         {/* Right Side Drawer / Edit Form */}
         {editingTier && (
-          <aside className="fixed inset-y-0 right-0 z-50 lg:sticky lg:top-16 lg:z-20 w-full max-w-[360px] h-screen lg:h-[calc(100vh-4rem)] bg-white border-l border-slate-200 flex flex-col shrink-0 shadow-lg overflow-hidden">
+          <>
+            <div
+              onClick={() => setEditingTier(null)}
+              className="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-xs lg:hidden"
+            />
+            <aside className="fixed inset-y-0 right-0 z-50 lg:sticky lg:top-16 lg:z-20 w-full max-w-[360px] h-screen lg:h-[calc(100vh-4rem)] bg-white border-l border-slate-200 flex flex-col shrink-0 shadow-lg overflow-hidden">
             {/* Sticky Drawer Header */}
             <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
               <h2 className="text-sm font-bold text-slate-900 tracking-tight truncate">
@@ -374,9 +380,14 @@ export default function SuperAdminPricingPage() {
                 </div>
 
                 <div>
-                  <label className="block text-slate-700 font-semibold mb-1">
-                    Monthly Price (USD)
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-slate-700 font-semibold">
+                      Monthly Price (USD)
+                    </label>
+                    <span className="text-[11px] text-slate-400 tabular-nums">
+                      ≈ ₹{Math.round(editingTier.price * 83).toLocaleString('en-IN')} / mo
+                    </span>
+                  </div>
                   <input
                     type="text"
                     value={`$${editingTier.price}.00`}
@@ -384,13 +395,13 @@ export default function SuperAdminPricingPage() {
                       const val = Number(e.target.value.replace(/[^0-9]/g, ''));
                       setEditingTier({ ...editingTier, price: isNaN(val) ? 0 : val });
                     }}
-                    className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-1 focus:ring-sky-500 shadow-sm"
+                    className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-1 focus:ring-sky-500 shadow-sm tabular-nums"
                   />
                 </div>
 
                 {/* Quotas: 3 Columns */}
                 <div className="grid grid-cols-3 gap-2">
-                  <div>
+                  <div className="flex-1 flex flex-col">
                     <label className="block text-slate-700 font-semibold mb-1 truncate">
                       Max Startups
                     </label>
@@ -403,7 +414,7 @@ export default function SuperAdminPricingPage() {
                       className="w-full border border-slate-200 rounded-lg px-2.5 py-2 text-xs text-center font-medium bg-white"
                     />
                   </div>
-                  <div>
+                  <div className="flex-1 flex flex-col">
                     <label className="block text-slate-700 font-semibold mb-1 truncate">
                       Max Mentors
                     </label>
@@ -416,9 +427,9 @@ export default function SuperAdminPricingPage() {
                       className="w-full border border-slate-200 rounded-lg px-2.5 py-2 text-xs text-center font-medium bg-white"
                     />
                   </div>
-                  <div>
+                  <div className="flex-1 flex flex-col">
                     <label className="block text-slate-700 font-semibold mb-1 truncate">
-                      Max Users ({editingTier.maxUsers})
+                      Max Users
                     </label>
                     <input
                       type="text"
@@ -452,7 +463,7 @@ export default function SuperAdminPricingPage() {
                         }
                         className="rounded border-slate-300 text-sky-500 focus:ring-sky-400 mt-0.5 cursor-pointer"
                       />
-                      <div>
+                      <div className="flex-1 flex flex-col">
                         <p className="font-semibold text-slate-800">CSV Export &amp; Reporting</p>
                         <p className="text-[10px] text-slate-400 font-mono">csv_export</p>
                       </div>
@@ -473,7 +484,7 @@ export default function SuperAdminPricingPage() {
                         }
                         className="rounded border-slate-300 text-sky-500 focus:ring-sky-400 mt-0.5 cursor-pointer"
                       />
-                      <div>
+                      <div className="flex-1 flex flex-col">
                         <p className="font-semibold text-slate-800">1-on-1 Mentorship CRM</p>
                         <p className="text-[10px] text-slate-400 font-mono">mentorship</p>
                       </div>
@@ -494,7 +505,7 @@ export default function SuperAdminPricingPage() {
                         }
                         className="rounded border-slate-300 text-sky-500 focus:ring-sky-400 mt-0.5 cursor-pointer"
                       />
-                      <div>
+                      <div className="flex-1 flex flex-col">
                         <p className="font-semibold text-slate-800">AI Evaluation &amp; Matching</p>
                         <p className="text-[10px] text-slate-400 font-mono">ai_features</p>
                       </div>
@@ -515,7 +526,7 @@ export default function SuperAdminPricingPage() {
                         }
                         className="rounded border-slate-300 text-sky-500 focus:ring-sky-400 mt-0.5 cursor-pointer"
                       />
-                      <div>
+                      <div className="flex-1 flex flex-col">
                         <p className="font-semibold text-slate-800">Dedicated REST API Access</p>
                         <p className="text-[10px] text-slate-400 font-mono">api_access</p>
                       </div>
@@ -563,6 +574,7 @@ export default function SuperAdminPricingPage() {
               </button>
             </div>
           </aside>
+          </>
         )}
         </div>
       </div>

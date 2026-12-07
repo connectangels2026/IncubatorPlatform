@@ -152,53 +152,27 @@ export default function SuperAdminSidebar() {
         </div>
 
         {/* Sidebar Footer (extra bottom padding avoids overlap with bottom-left dev badge) */}
-        <div className="p-3 pb-14 border-t border-slate-100 space-y-2 shrink-0 bg-white">
-          <div
-            title={!isHovered ? 'Root Admin' : undefined}
-            className={`p-2 rounded-xl border border-slate-200/80 bg-slate-50/70 flex items-center transition-all ${
-              isHovered ? 'justify-between' : 'justify-center'
-            }`}
-          >
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              <img
-                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
-                alt="Root Admin"
-                className="w-7 h-7 rounded-full object-cover border border-slate-300 shrink-0"
-              />
-              {isHovered && (
-                <div className="overflow-hidden">
-                  <p className="text-xs font-bold text-slate-800 truncate leading-none">Root Admin</p>
-                  <p className="text-[10px] text-slate-400 truncate mt-0.5">User Admin</p>
-                </div>
-              )}
-            </div>
-            {isHovered && (
-              <button
-                type="button"
-                onClick={() => router.push('/super-admin/login')}
-                className="text-slate-400 hover:text-rose-600 p-1 rounded-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-                title="Sign Out"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
+        <div className="p-3 pb-14 border-t border-slate-100 shrink-0 bg-white">
           <button
             type="button"
             onClick={() => router.push('/super-admin/login')}
-            className={`w-full py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 hover:border-slate-300 transition shadow-2xs flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+            className={`group relative w-full py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-xs font-semibold text-slate-700 transition shadow-2xs flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer ${
               !isHovered ? 'px-0' : 'px-3'
             }`}
             title="Sign out"
           >
-            <LogOut className="w-4 h-4 text-slate-400" />
+            <LogOut className="w-4 h-4 text-slate-400 group-hover:text-rose-600 transition shrink-0" />
             <span
               className={`whitespace-nowrap overflow-hidden transition-all duration-200 ${isHovered ? 'max-w-[100px] opacity-100' : 'max-w-0 opacity-0 md:hidden'
                 }`}
             >
               Sign out
             </span>
+            {!isHovered && (
+              <span className="pointer-events-none fixed left-20 ml-2 px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-md z-50 hidden md:block">
+                Sign out
+              </span>
+            )}
           </button>
         </div>
       </aside>
