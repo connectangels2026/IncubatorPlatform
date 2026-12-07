@@ -2,9 +2,9 @@
 
 import React, { useState } from 'react';
 import SuperAdminSidebar from '@/frontend/components/super-admin/Sidebar';
+import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
 import {
   Search,
-  Bell,
   Plus,
   Download,
   Filter,
@@ -247,48 +247,31 @@ export default function OrganizationsPage() {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        {/* Top Navbar / Header Bar */}
-        <header className="h-16 bg-white border-b border-slate-200/90 px-6 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
-          <div className="flex items-center gap-3">
-            <h1 className="text-base font-bold text-slate-900">Organizations Directory</h1>
-          </div>
+        <SuperAdminTopHeader
+          title="Organizations Directory"
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search by org name, admin email..."
+        />
 
-          <div className="flex items-center gap-3">
-            <div className="relative w-48 sm:w-64">
-              <Search className="absolute left-3 w-4 h-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search"
-                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-full border border-slate-200 focus:outline-none focus:border-cyan-500 transition"
-              />
-            </div>
-
-            <button className="relative p-2 rounded-full border border-slate-200 hover:bg-slate-50 transition text-slate-600">
-              <Bell className="w-4 h-4" />
-              <span className="absolute top-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
-                1
-              </span>
-            </button>
-
+        {/* Inner Content Area */}
+        <main className="px-4 sm:px-6 lg:px-8 py-6 space-y-5 flex-1">
+          {/* Section Header + Add Org Action */}
+          <div className="border-b border-slate-200 pb-3 flex items-center justify-between gap-4">
             <button
+              type="button"
+              className="text-sm font-bold text-blue-600 border-b-2 border-blue-600 pb-3 -mb-[13px] focus-visible:outline-none"
+            >
+              Organizations Management
+            </button>
+            <button
+              type="button"
               onClick={() => alert('New organization modal')}
-              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
               <Plus className="w-4 h-4" />
               <span>Add Organization</span>
             </button>
-          </div>
-        </header>
-
-        {/* Inner Content Area */}
-        <main className="p-6 sm:p-8 space-y-5 flex-1">
-          {/* Section Tab Header */}
-          <div className="border-b border-slate-200 flex items-center justify-between">
-            <div className="flex items-center gap-6">
-              <button className="pb-3 text-sm font-bold text-blue-600 border-b-2 border-blue-600 -mb-[1px]">
-                Organizations Management
-              </button>
-            </div>
           </div>
 
           {/* Filters & Search Toolbar */}
@@ -371,9 +354,9 @@ export default function OrganizationsPage() {
 
           {/* Organizations Data Table */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto max-h-[65vh]">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50/70 border-b border-slate-200/80 text-slate-500 font-medium text-xs">
+                <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs border-b border-slate-200/80 text-slate-500 font-medium text-xs">
                   <tr>
                     <th className="p-4 w-10">
                       <input type="checkbox" className="rounded border-slate-300" />

@@ -8,13 +8,10 @@ import {
   Ban,
   AlertTriangle,
   UserPlus,
-  Search,
-  Bell,
   Sliders,
   FileText,
   Mail,
   TrendingUp,
-  LayoutDashboard,
   Shield,
   X,
   CheckCircle2,
@@ -23,10 +20,12 @@ import {
 } from 'lucide-react';
 
 import SuperAdminSidebar from '@/frontend/components/super-admin/Sidebar';
+import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
 import { supabase } from '@/backend/lib/supabase';
 
 export default function SuperAdminDashboard() {
   const [activeFilter, setActiveFilter] = useState<'month' | 'quarter' | 'year'>('month');
+  const [searchQuery, setSearchQuery] = useState('');
   const [activeModal, setActiveModal] = useState<'pending' | 'reminders' | 'pricing' | null>(null);
   const [reminderSent, setReminderSent] = useState(false);
   const [dashboardData, setDashboardData] = useState<any>(null);
@@ -65,105 +64,69 @@ export default function SuperAdminDashboard() {
       <SuperAdminSidebar />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        {/* Top Navbar */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-xs">
-        <div className="w-full px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-4">
-          {/* Page Title */}
-          <h1 className="text-base font-bold text-slate-900">Dashboard Overview</h1>
-
-          {/* Search Bar */}
-          <div className="hidden md:flex items-center relative w-96">
-            <Search className="absolute left-3.5 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search"
-              className="w-full pl-10 pr-4 py-2 text-xs bg-white border border-slate-200 rounded-full focus:outline-none focus:border-cyan-500 shadow-2xs transition"
-            />
-          </div>
-
-          {/* Right Profile & Alert */}
-          <div className="flex items-center gap-4">
-            <button className="relative p-2 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition shadow-2xs">
-              <Bell className="w-4 h-4" />
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
-                1
-              </span>
-            </button>
-
-            <div className="flex items-center gap-2.5 pl-1">
-              <div className="w-9 h-9 rounded-full bg-slate-200 overflow-hidden border border-slate-300">
-                <img
-                  src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
-                  alt="Admin"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <span className="hidden sm:block text-xs font-semibold text-slate-800">Admin</span>
-            </div>
-          </div>
-        </div>
-      </header>
+        <SuperAdminTopHeader
+          title="Dashboard Overview"
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search organizations, invoices..."
+        />
 
       {/* Main Container */}
-      <main className="w-full px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Page Title & Filter Toggle */}
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Subtitle, Filter Toggle & Export */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-13 h-13 rounded-2xl bg-gradient-to-tr from-blue-600 via-blue-500 to-cyan-400 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
-              <LayoutDashboard className="w-7 h-7" />
-            </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                Super Admin Platform Overview
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                Global multi-tenant governance, revenue, and organization health.
-              </p>
-            </div>
-          </div>
+          <p className="text-xs sm:text-sm text-slate-500">
+            Global multi-tenant governance, revenue, and organization health.
+          </p>
 
-          {/* Time Filter Pill */}
-          <div className="inline-flex rounded-full bg-white border border-slate-200 p-1 shadow-2xs self-start sm:self-auto">
+          <div className="flex items-center gap-3 flex-wrap">
+            {/* Time Filter Pill */}
+            <div className="inline-flex rounded-full bg-white border border-slate-200 p-1 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setActiveFilter('month')}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                  activeFilter === 'month'
+                    ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                This Month
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveFilter('quarter')}
+                className={`px-4 py-1.5 rounded-full text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                  activeFilter === 'quarter'
+                    ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                This Quarter
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveFilter('year')}
+                className={`px-4 py-1.5 rounded-full text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                  activeFilter === 'year'
+                    ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                This Year
+              </button>
+            </div>
+
+            {/* Export Report Button */}
             <button
-              onClick={() => setActiveFilter('month')}
-              className={`px-4 py-1.5 rounded-full text-xs font-bold transition ${
-                activeFilter === 'month'
-                  ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              type="button"
+              onClick={() => alert('Platform summary report exported successfully.')}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
-              This Month
-            </button>
-            <button
-              onClick={() => setActiveFilter('quarter')}
-              className={`px-4 py-1.5 rounded-full text-xs font-medium transition ${
-                activeFilter === 'quarter'
-                  ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              This Quarter
-            </button>
-            <button
-              onClick={() => setActiveFilter('year')}
-              className={`px-4 py-1.5 rounded-full text-xs font-medium transition ${
-                activeFilter === 'year'
-                  ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              This Year
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <span>Export Report</span>
             </button>
           </div>
-
-          {/* Export Report Button */}
-          <button
-            onClick={() => alert('Platform summary report exported successfully.')}
-            className="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-xs"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Export Report</span>
-          </button>
         </div>
 
         {/* 5 KPI Cards Grid */}
@@ -173,7 +136,10 @@ export default function SuperAdminDashboard() {
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-xs font-semibold text-slate-500">Total Revenue</p>
-                <p className="text-3xl font-extrabold text-slate-900 tracking-tight mt-1">$2,998</p>
+                <p className="text-2xl font-extrabold text-slate-900 tracking-tight mt-1">
+                  ₹2,48,800
+                  <span className="text-xs font-medium text-slate-400 ml-1.5">$2,998</span>
+                </p>
               </div>
               <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
                 <Wallet className="w-5 h-5" />

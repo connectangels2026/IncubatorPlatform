@@ -70,14 +70,15 @@ export default function SuperAdminSidebar() {
 
   return (
     <>
-      {/* Desktop spacer to prevent page content reflow */}
-      <div className="hidden md:block w-20 shrink-0 transition-all duration-300 pointer-events-none" />
+      {/* Spacer to prevent page content reflow behind fixed sidebar */}
+      <div className="w-16 md:w-20 shrink-0 transition-all duration-300 pointer-events-none" />
 
       <aside
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        className={`fixed inset-y-0 left-0 bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 select-none z-40 transition-all duration-300 ease-in-out ${isHovered ? 'w-[260px] shadow-2xl' : 'w-20'
-          }`}
+        className={`fixed inset-y-0 left-0 bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 select-none z-40 transition-all duration-300 ease-in-out ${
+          isHovered ? 'w-[260px] shadow-2xl' : 'w-16 md:w-20'
+        }`}
       >
         <div className="flex flex-col flex-1 min-h-0">
           {/* Brand Header - ONLY LOGO ICON (no text) centered perfectly */}
@@ -102,11 +103,12 @@ export default function SuperAdminSidebar() {
                 <Link
                   key={item.name}
                   href={item.href}
-                  className={`group relative flex items-center h-11 rounded-xl text-xs font-semibold transition-all ${isActive
-                    ? 'bg-sky-50 text-sky-700 font-bold'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                    } ${isHovered ? 'px-3.5 justify-start' : 'justify-center md:px-0 px-3.5'}`}
-                  title={!isHovered ? item.name : undefined}
+                  className={`group relative flex items-center h-11 rounded-xl text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                    isActive
+                      ? 'bg-sky-50 text-sky-700 font-bold'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  } ${isHovered ? 'px-3.5 justify-start' : 'justify-center px-0'}`}
+                  title={item.name}
                 >
                   {/* Active Indicator Bar on Left */}
                   {isActive && (
@@ -128,6 +130,12 @@ export default function SuperAdminSidebar() {
                     </span>
                   </div>
 
+                  {!isHovered && (
+                    <span className="pointer-events-none fixed left-20 ml-2 px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-md z-50 hidden md:block">
+                      {item.name}
+                    </span>
+                  )}
+
                   {item.badge && (
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-medium transition-all duration-200 ${item.badgeColor
@@ -143,11 +151,13 @@ export default function SuperAdminSidebar() {
           </nav>
         </div>
 
-        {/* Sidebar Footer */}
-        <div className="p-3 border-t border-slate-100 space-y-2 shrink-0 bg-white">
+        {/* Sidebar Footer (extra bottom padding avoids overlap with bottom-left dev badge) */}
+        <div className="p-3 pb-14 border-t border-slate-100 space-y-2 shrink-0 bg-white">
           <div
-            className={`p-2 rounded-xl border border-slate-200/80 bg-slate-50/70 flex items-center transition-all ${isHovered ? 'justify-between' : 'justify-center'
-              }`}
+            title={!isHovered ? 'Root Admin' : undefined}
+            className={`p-2 rounded-xl border border-slate-200/80 bg-slate-50/70 flex items-center transition-all ${
+              isHovered ? 'justify-between' : 'justify-center'
+            }`}
           >
             <div className="flex items-center gap-2.5 overflow-hidden">
               <img
@@ -164,8 +174,9 @@ export default function SuperAdminSidebar() {
             </div>
             {isHovered && (
               <button
+                type="button"
                 onClick={() => router.push('/super-admin/login')}
-                className="text-slate-400 hover:text-rose-600 p-1 rounded-md transition"
+                className="text-slate-400 hover:text-rose-600 p-1 rounded-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                 title="Sign Out"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -174,9 +185,11 @@ export default function SuperAdminSidebar() {
           </div>
 
           <button
+            type="button"
             onClick={() => router.push('/super-admin/login')}
-            className={`w-full py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 hover:border-slate-300 transition shadow-2xs flex items-center justify-center gap-2 ${!isHovered ? 'px-0' : 'px-3'
-              }`}
+            className={`w-full py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 hover:border-slate-300 transition shadow-2xs flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+              !isHovered ? 'px-0' : 'px-3'
+            }`}
             title="Sign out"
           >
             <LogOut className="w-4 h-4 text-slate-400" />

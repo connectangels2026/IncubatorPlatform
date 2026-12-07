@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Sidebar from '@/frontend/components/super-admin/Sidebar';
+import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
 
 interface Tier {
   id: string;
@@ -137,50 +138,29 @@ export default function SuperAdminPricingPage() {
       <Sidebar />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex min-w-0 overflow-y-auto">
-        <main className="flex-1 p-8">
-          {/* Header Bar */}
-          <header className="flex items-center justify-between pb-6 border-b border-slate-200">
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-              <span>Subscriptions</span>
-            </div>
+      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+        <SuperAdminTopHeader title="Subscriptions & Pricing" />
 
-            <div className="flex items-center gap-4 text-slate-500">
-              <button
-                title="Help & Documentation"
-                className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center hover:bg-white transition text-xs font-bold"
-              >
-                ?
-              </button>
-              <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 text-xs font-semibold">
-                👤
-              </div>
-            </div>
-          </header>
-
-          {/* Banner & Title Area */}
-          <section className="my-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-                Subscription Tiers &amp; Plan Limits
-              </h1>
-              <p className="text-sm text-slate-500 mt-1">
-                Configure pricing tiers, startup quotas, feature gates, and plan availability
+        <div className="flex-1 flex min-w-0">
+          <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-6 min-w-0">
+            {/* Subtitle & Warning Callout */}
+            <section className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <p className="text-xs sm:text-sm text-slate-500">
+                Configure pricing tiers, startup quotas, feature gates, and plan availability.
               </p>
-            </div>
 
-            {/* Warning Callout */}
-            <div className="bg-amber-50 border border-amber-200/80 rounded-xl p-3 text-xs text-amber-900 max-w-sm">
-              <div className="font-semibold flex items-center gap-1.5">
-                <span>⚠️</span>
-                <span>Price changes apply to new signups only</span>
+              {/* Warning Callout */}
+              <div className="bg-amber-50 border border-amber-200/80 rounded-xl p-3 text-xs text-amber-900 max-w-sm">
+                <div className="font-semibold flex items-center gap-1.5">
+                  <span>⚠️</span>
+                  <span>Price changes apply to new signups only</span>
+                </div>
+                <p className="text-amber-800/90 pl-5 mt-0.5">Existing tenants remain grandfathered</p>
               </div>
-              <p className="text-amber-800/90 pl-5 mt-0.5">• Existing tenants grandfathered</p>
-            </div>
-          </section>
+            </section>
 
-          {/* 3 Tier Cards Grid */}
-          <section className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
+            {/* Tier Cards Grid */}
+            <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 items-stretch">
             {tiers.map((tier) => {
               const isSelectedForEdit = editingTier?.id === tier.id;
               const isPro = tier.popular;
@@ -245,13 +225,15 @@ export default function SuperAdminPricingPage() {
 
                     {/* Price */}
                     <div className="my-3">
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
+                      <div className="flex items-baseline gap-1.5 flex-wrap">
+                        <span className="text-3xl font-extrabold text-slate-900 tracking-tight tabular-nums">
+                          {tier.price === 0 ? '₹0' : `₹${Math.round(tier.price * 83).toLocaleString('en-IN')}`}
+                        </span>
+                        <span className="text-xs font-medium text-slate-400">
                           ${tier.price}
                         </span>
-                        <span className="text-sm font-medium text-slate-500">/ month</span>
+                        <span className="text-xs font-medium text-slate-500">/ month</span>
                       </div>
-                      <p className="text-[11px] text-slate-400 font-medium">28px slate-900</p>
                     </div>
 
                     {/* Quota Badges */}
@@ -338,7 +320,7 @@ export default function SuperAdminPricingPage() {
                 setEditingTier(newTier);
                 showToast('New tier added. Configure settings in the right form.');
               }}
-              className="border-2 border-dashed border-slate-200 hover:border-sky-400 rounded-2xl p-6 transition flex flex-col items-center justify-center text-center cursor-pointer min-h-[360px] bg-white/40 hover:bg-sky-50/20 group shadow-xs"
+              className="border-2 border-dashed border-slate-200 hover:border-sky-400 rounded-2xl p-6 transition flex flex-col items-center justify-center text-center cursor-pointer h-full min-h-[360px] bg-white/40 hover:bg-sky-50/20 group shadow-xs"
             >
               <div className="w-12 h-12 rounded-full bg-slate-50 border border-slate-200 group-hover:border-sky-400 group-hover:bg-sky-50 flex items-center justify-center text-slate-400 group-hover:text-sky-500 transition mb-3">
                 <span className="text-2xl font-light leading-none">+</span>
@@ -350,29 +332,33 @@ export default function SuperAdminPricingPage() {
                 Add custom startup quota limits, mentor capacities, and feature flags.
               </p>
             </div>
-          </section>
-        </main>
+            </section>
+          </main>
 
         {/* Right Side Drawer / Edit Form */}
         {editingTier && (
-          <aside className="w-[360px] bg-white border-l border-slate-200 p-6 flex flex-col justify-between shrink-0 shadow-lg min-h-screen">
-            <div>
-              {/* Drawer Header */}
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                <h2 className="text-sm font-bold text-slate-900 tracking-tight">
-                  Edit Tier Form ({editingTier.name})
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setEditingTier(null)}
-                  className="text-slate-400 hover:text-slate-700 font-bold text-base"
-                >
-                  ✕
-                </button>
-              </div>
+          <aside className="fixed inset-y-0 right-0 z-50 lg:sticky lg:top-16 lg:z-20 w-full max-w-[360px] h-screen lg:h-[calc(100vh-4rem)] bg-white border-l border-slate-200 flex flex-col shrink-0 shadow-lg overflow-hidden">
+            {/* Sticky Drawer Header */}
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+              <h2 className="text-sm font-bold text-slate-900 tracking-tight truncate">
+                Edit Tier ({editingTier.name})
+              </h2>
+              <button
+                type="button"
+                aria-label="Close drawer"
+                onClick={() => setEditingTier(null)}
+                className="text-slate-400 hover:text-slate-700 font-bold text-base p-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
 
-              {/* Edit Form */}
-              <form onSubmit={handleSaveEdit} className="mt-5 space-y-4 text-xs font-medium">
+            {/* Scrollable Form Body */}
+            <form
+              id="edit-tier-form"
+              onSubmit={handleSaveEdit}
+              className="flex-1 overflow-y-auto px-6 py-5 space-y-4 text-xs font-medium"
+            >
                 <div>
                   <label className="block text-slate-700 font-semibold mb-1">
                     Tier Name
@@ -555,29 +541,30 @@ export default function SuperAdminPricingPage() {
                 {/* Notice Box */}
                 <div className="bg-sky-50/70 border border-sky-100 rounded-xl p-3 text-[11px] text-slate-600 leading-relaxed">
                   <span className="font-semibold text-slate-800">Notice:</span> Changes will
-                  update the <code className="text-sky-700 font-mono">pricing_tiers</code> database table and apply to future subscriptions.
-                </div>
-
-                {/* Bottom Actions */}
-                <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => setEditingTier(null)}
-                    className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold rounded-lg shadow-sm shadow-sky-500/20 active:scale-95 transition"
-                  >
-                    Save &amp; Publish Changes
-                  </button>
+                  update pricing tiers and apply to future subscriptions.
                 </div>
               </form>
+
+            {/* Sticky Drawer Footer */}
+            <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingTier(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="edit-tier-form"
+                className="px-4 py-2 bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold rounded-lg shadow-xs active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
+              >
+                Save &amp; Publish Changes
+              </button>
             </div>
           </aside>
         )}
+        </div>
       </div>
 
       {/* Confirmation Modal */}

@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import SuperAdminSidebar from '@/frontend/components/super-admin/Sidebar';
+import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
 import {
   Search,
   Download,
@@ -19,14 +19,11 @@ import {
   Clock,
   Layers,
   UserCheck,
-  LogOut,
-  RefreshCw,
   Building2,
-  LayoutDashboard,
+  RefreshCw,
 } from 'lucide-react';
 import { supabase } from '@/backend/lib/supabase';
 import { apiClient } from '@/services/apiClient';
-import { useAuth } from '@/frontend/context/AuthContext';
 
 interface ApplicationRecord {
   id: string;
@@ -59,7 +56,6 @@ interface ApplicationRecord {
 
 export default function SuperAdminApplicationsPage() {
   const router = useRouter();
-  const { logout } = useAuth();
 
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -489,67 +485,29 @@ export default function SuperAdminApplicationsPage() {
 
       {/* Main Content View */}
       <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
-        {/* Top Executive 64px Navbar */}
-        <header className="h-16 bg-white border-b border-slate-200/90 px-6 sm:px-8 flex items-center justify-between shrink-0 shadow-2xs z-20">
-          <div className="flex items-center gap-3">
-            <span className="px-2.5 py-1 rounded-lg bg-[#1A2151] text-white text-xs font-semibold">
-              Super Admin Governance
-            </span>
-            <span className="text-slate-300">|</span>
-            <span className="text-xs text-slate-500 font-medium hidden md:inline">
-              Arba360 Pre-Incubator & Accelerator Platform Admissions
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={fetchApplications}
-              className="p-2 rounded-xl text-slate-500 hover:text-blue-600 hover:bg-slate-100 transition"
-              title="Refresh Live Data"
-            >
-              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-            </button>
-            <div className="h-4 w-[1px] bg-slate-200" />
-            <Link
-              href="/super-admin/dashboard"
-              className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-            >
-              <LayoutDashboard className="w-3.5 h-3.5 text-slate-500" />
-              <span>Dashboard</span>
-            </Link>
-            <button
-              onClick={async () => {
-                await logout();
-                router.push('/super-admin/login');
-              }}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5 text-slate-400" />
-              <span>Logout</span>
-            </button>
-          </div>
-        </header>
+        <SuperAdminTopHeader
+          title="Applications Review"
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search startup, founder, email..."
+        />
 
         {/* Main Scrollable Canvas */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-6">
-          {/* Header & Export Actions */}
+        <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          {/* Subtitle & Export Actions */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-black text-[#1A2151] tracking-tight">
-                Platform Admissions & Application Governance
-              </h1>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                Super Admin review desk for platform programs, founder verifications, and cohort admission decisions.
-              </p>
-            </div>
+            <p className="text-xs sm:text-sm text-slate-500">
+              Review founder submissions, verify details, and route applications to incubators.
+            </p>
 
             <div className="flex items-center gap-2.5 shrink-0">
               <button
+                type="button"
                 onClick={exportCSV}
-                className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-2xs flex items-center gap-2 transition-all cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs shadow-2xs flex items-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
               >
                 <Download className="w-4 h-4 text-slate-500" />
-                <span>Export Applications Data</span>
+                <span>Export CSV</span>
               </button>
             </div>
           </div>
@@ -566,10 +524,10 @@ export default function SuperAdminApplicationsPage() {
                 </div>
               </div>
               <div className="flex items-baseline justify-between pt-1">
-                <span className="text-3xl font-black text-amber-950 font-mono">
+                <span className="text-3xl font-extrabold text-amber-950 tabular-nums">
                   {stats.pendingCount}
                 </span>
-                <span className="text-xs text-amber-800 font-bold">Action Required</span>
+                <span className="text-xs text-amber-800 font-semibold">Action Required</span>
               </div>
               <p className="text-[10px] text-amber-700 font-medium">Verify submissions & issue decisions</p>
             </div>
@@ -584,10 +542,10 @@ export default function SuperAdminApplicationsPage() {
                 </div>
               </div>
               <div className="flex items-baseline justify-between pt-1">
-                <span className="text-3xl font-black text-blue-950 font-mono">
+                <span className="text-3xl font-extrabold text-blue-950 tabular-nums">
                   {stats.forwardedCount}
                 </span>
-                <span className="text-xs text-blue-800 font-bold">In Review</span>
+                <span className="text-xs text-blue-800 font-semibold">In Review</span>
               </div>
               <p className="text-[10px] text-blue-700 font-medium">Assigned to incubator for evaluation</p>
             </div>
@@ -601,11 +559,11 @@ export default function SuperAdminApplicationsPage() {
                 </div>
               </div>
               <div className="flex items-baseline justify-between pt-1">
-                <span className="text-3xl font-black text-emerald-600 font-mono">
+                <span className="text-3xl font-extrabold text-emerald-600 tabular-nums">
                   {stats.admittedCount}
                 </span>
-                <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                  {stats.acceptanceRate}% Acceptance
+                <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                  {stats.acceptanceRate}% Accepted
                 </span>
               </div>
               <p className="text-[10px] text-slate-400 font-medium">Active platform cohort seats granted</p>
@@ -620,10 +578,10 @@ export default function SuperAdminApplicationsPage() {
                 </div>
               </div>
               <div className="flex items-baseline justify-between pt-1">
-                <span className="text-3xl font-black text-[#1A2151] font-mono">
+                <span className="text-3xl font-extrabold text-slate-900 tabular-nums">
                   {stats.totalCount}
                 </span>
-                <span className="text-xs font-bold text-slate-500 font-mono">100% Audited</span>
+                <span className="text-xs font-medium text-slate-500">All Submissions</span>
               </div>
               <p className="text-[10px] text-slate-400 font-medium">Includes Pre-Incubator & Cohorts</p>
             </div>
@@ -681,10 +639,10 @@ export default function SuperAdminApplicationsPage() {
 
           {/* Applications Governance Table */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto max-h-[65vh]">
               <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50/90 border-b border-slate-200/80 text-xs font-medium text-slate-500">
+                <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs">
+                  <tr className="border-b border-slate-200/80 text-xs font-medium text-slate-500">
                     <th className="py-3.5 px-5">Applicant & Startup</th>
                     <th className="py-3.5 px-4">Program & Fee Status</th>
                     <th className="py-3.5 px-4">Stage & Traction</th>
@@ -716,6 +674,24 @@ export default function SuperAdminApplicationsPage() {
                         <p className="text-xs text-slate-400">Try adjusting your search query or reset status filters.</p>
                       </td>
                     </tr>
+                  ) : filteredApplications.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-14 px-6 text-center">
+                        <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center mx-auto mb-3 text-slate-400">
+                          <Layers className="w-6 h-6" />
+                        </div>
+                        <p className="text-sm font-semibold text-slate-800">
+                          {applications.length === 0
+                            ? 'No applications yet'
+                            : 'No applications match your filters'}
+                        </p>
+                        <p className="text-xs text-slate-400 mt-1">
+                          {applications.length === 0
+                            ? 'New startup applications will appear here once submitted.'
+                            : 'Try adjusting your search query or clearing active filters.'}
+                        </p>
+                      </td>
+                    </tr>
                   ) : (
                     filteredApplications.map((app) => (
                       <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
@@ -727,10 +703,10 @@ export default function SuperAdminApplicationsPage() {
                             </div>
                             <div>
                               <div className="flex items-center gap-2">
-                                <span className="font-black text-[#1A2151] text-sm">
+                                <span className="font-bold text-slate-900 text-sm">
                                   {app.startupName}
                                 </span>
-                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-bold border border-slate-200">
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium border border-slate-200 tabular-nums">
                                   #{app.refId}
                                 </span>
                               </div>

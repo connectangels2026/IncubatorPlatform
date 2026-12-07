@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Sidebar from '@/frontend/components/super-admin/Sidebar';
+import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
 import {
   Clock,
   Settings,
@@ -138,29 +139,32 @@ export default function PaymentRemindersPage() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        <main className="flex-1 p-8 max-w-[1550px]">
-          {/* Header */}
-          <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6">
-            <div>
-              <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-                Payment Reminders &amp; Dispatch Automation
-              </h1>
-              <p className="text-sm text-slate-500 mt-1">
-                Configure automated notification triggers, dispatch manual dunning notices, and audit delivery logs.
-              </p>
-            </div>
+        <SuperAdminTopHeader
+          title="Payment Reminders"
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Filter org or invoice #..."
+        />
 
-            <div className="flex items-center gap-4">
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          {/* Subtitle & Controls */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <p className="text-xs sm:text-sm text-slate-500">
+              Configure automated notification triggers, dispatch manual dunning notices, and audit delivery logs.
+            </p>
+
+            <div className="flex items-center gap-3 flex-wrap">
               {/* Automation Active Toggle */}
-              <div className="flex items-center gap-2.5 bg-white border border-slate-200 px-3.5 py-1.5 rounded-xl shadow-sm">
+              <div className="flex items-center gap-2.5 bg-white border border-slate-200 px-3.5 py-1.5 rounded-xl shadow-2xs">
                 <span className="text-xs font-semibold text-slate-700">Automation Active</span>
                 <button
                   type="button"
+                  aria-label="Toggle automation"
                   onClick={() => {
                     setAutomationActive(!automationActive);
                     showToast(automationActive ? 'Automation paused' : 'Automation enabled');
                   }}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
                     automationActive ? 'bg-emerald-500' : 'bg-slate-300'
                   }`}
                 >
@@ -175,22 +179,18 @@ export default function PaymentRemindersPage() {
 
               {/* Custom Rule Button */}
               <button
+                type="button"
                 onClick={() => setIsRuleModalOpen(true)}
-                className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-sm transition active:scale-95"
+                className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Custom Reminder Rule</span>
               </button>
             </div>
-          </header>
+          </div>
 
           {/* Section 1: Automation Rules Configuration Card */}
-          <div className="mb-8">
-            <div className="text-xs font-medium text-slate-500 mb-2">
-              Automation Rules Configuration Card
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
                 <div className="flex items-center gap-2 text-slate-900 font-bold text-sm">
                   <Clock className="w-4 h-4 text-slate-500" />
@@ -255,12 +255,7 @@ export default function PaymentRemindersPage() {
                 {/* Rule 3 */}
                 <div className="p-4 rounded-xl border border-amber-200/80 bg-amber-50/50 flex items-center justify-between">
                   <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-semibold text-slate-500">Rule 3:</span>
-                      <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-200 text-amber-900">
-                        Amber
-                      </span>
-                    </div>
+                    <span className="text-xs font-semibold text-amber-700">Rule 3:</span>
                     <p className="text-xs font-bold text-slate-900 mt-0.5">
                       Overdue Notice: 3 &amp; 7 days after due date
                     </p>
@@ -280,56 +275,41 @@ export default function PaymentRemindersPage() {
                 </div>
               </div>
             </div>
-          </div>
 
           {/* Section 2: Upcoming Reminders Queue Table */}
-          <div className="mb-8">
-            <div className="text-xs font-medium text-slate-500 mb-2">
-              Upcoming Reminders Queue Table (active pending invoices queue)
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
               <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h2 className="text-sm font-bold text-slate-900">
-                  Upcoming Scheduled Reminders (Queue: {filteredQueue.length} Orgs)
+                  Upcoming Scheduled Reminders ({filteredQueue.length})
                 </h2>
-                <div className="relative w-full sm:w-64">
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Filter org or invoice #..."
-                    className="w-full pl-3 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-500"
-                  />
-                </div>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto max-h-[50vh]">
                 <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50/70 border-b border-slate-200 text-xs font-medium text-slate-500">
+                  <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs">
+                    <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
                       <th className="py-3 px-6">Organization Name</th>
                       <th className="py-3 px-4">Invoice #</th>
-                      <th className="py-3 px-4">Amount Due</th>
+                      <th className="py-3 px-4 text-right">Amount Due</th>
                       <th className="py-3 px-4">Due Date</th>
                       <th className="py-3 px-4">Scheduled Dispatch</th>
-                      <th className="py-3 px-4">Auto-Status</th>
+                      <th className="py-3 px-4">Status</th>
                       <th className="py-3 px-6 text-right">Immediate Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
                     {filteredQueue.map((item) => (
-                      <tr key={item.id} className="hover:bg-slate-50/60 transition">
+                      <tr key={item.id} className="hover:bg-slate-50/80 transition">
                         <td className="py-3.5 px-6 font-semibold text-slate-800">
                           {item.orgName}
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-slate-600">
+                        <td className="py-3.5 px-4 font-medium text-slate-600 tabular-nums">
                           {item.invoiceNum}
                         </td>
-                        <td className="py-3.5 px-4 font-semibold text-slate-900">
+                        <td className="py-3.5 px-4 text-right font-semibold text-slate-900 tabular-nums">
                           {item.amountInr}{' '}
-                          <span className="text-slate-400 font-normal">
-                            ({item.amountUsd})
+                          <span className="text-[11px] text-slate-400 font-normal">
+                            {item.amountUsd}
                           </span>
                         </td>
                         <td className="py-3.5 px-4 text-slate-600">
@@ -340,19 +320,24 @@ export default function PaymentRemindersPage() {
                         </td>
                         <td className="py-3.5 px-4">
                           {item.status === 'Action Needed' ? (
-                            <span className="px-2 py-0.5 rounded-md font-semibold bg-amber-50 text-amber-800 border border-amber-200 text-[11px]">
-                              [Action Needed]
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-semibold bg-amber-50 text-amber-800 border border-amber-200 text-[11px]">
+                              Action Needed
+                            </span>
+                          ) : item.status === 'Auto-scheduled' ? (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-medium bg-sky-50 text-sky-700 border border-sky-200 text-[11px]">
+                              Auto-scheduled
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded-md font-medium bg-slate-100 text-slate-700 border border-slate-200 text-[11px]">
-                              [{item.status}]
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-medium bg-slate-100 text-slate-700 border border-slate-200 text-[11px]">
+                              {item.status}
                             </span>
                           )}
                         </td>
                         <td className="py-3.5 px-6 text-right">
                           <button
+                            type="button"
                             onClick={() => setPreviewReminder(item)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer ${
                               item.isUrgent
                                 ? 'border-rose-300 text-rose-600 hover:bg-rose-50'
                                 : 'border-blue-300 text-blue-600 hover:bg-blue-50'
@@ -366,26 +351,20 @@ export default function PaymentRemindersPage() {
                   </tbody>
                 </table>
               </div>
-            </div>
           </div>
 
           {/* Section 3: Sent Reminders Audit History Table */}
-          <div>
-            <div className="text-xs font-medium text-slate-500 mb-2">
-              Sent Reminders Audit History Table (recent dispatches log)
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
               <div className="px-6 py-4 border-b border-slate-100">
                 <h2 className="text-sm font-bold text-slate-900">
-                  Recent Sent Reminders History (Audit Log)
+                  Recent Sent Reminders History
                 </h2>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto max-h-[50vh]">
                 <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50/70 border-b border-slate-200 text-xs font-medium text-slate-500">
+                  <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs">
+                    <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
                       <th className="py-3 px-6">Organization</th>
                       <th className="py-3 px-4">Sent To (Email)</th>
                       <th className="py-3 px-4">Template Used</th>
@@ -395,11 +374,11 @@ export default function PaymentRemindersPage() {
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
                     {history.map((h) => (
-                      <tr key={h.id} className="hover:bg-slate-50/60 transition">
+                      <tr key={h.id} className="hover:bg-slate-50/80 transition">
                         <td className="py-3.5 px-6 font-semibold text-slate-800">
                           {h.orgName}
                         </td>
-                        <td className="py-3.5 px-4 text-slate-600 font-mono">
+                        <td className="py-3.5 px-4 text-slate-600">
                           {h.email}
                         </td>
                         <td className="py-3.5 px-4 text-slate-700 font-medium">
@@ -425,7 +404,6 @@ export default function PaymentRemindersPage() {
                   </tbody>
                 </table>
               </div>
-            </div>
           </div>
         </main>
       </div>
