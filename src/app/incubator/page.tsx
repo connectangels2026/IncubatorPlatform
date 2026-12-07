@@ -55,6 +55,7 @@ import { supabase } from '@/backend/lib/supabase';
 import Logo from '@/frontend/components/ui/Logo';
 import { Sidebar } from '@/frontend/components/layouts/Sidebar';
 import { IncubatorTopBar } from '@/frontend/components/incubator/IncubatorTopBar';
+import { OnePagersSection } from '@/frontend/components/incubator/OnePagersSection';
 import StartupDashboard from '@/frontend/components/startup-dashboard/StartupDashboard';
 
 // --- TYPES ---
@@ -601,6 +602,9 @@ export default function DashboardPage() {
             <span className="text-[11px] text-slate-500 font-normal">Nov 6, 2026 • Demo Hall</span>
           </div>
         </div>
+
+        {/* ONE-PAGERS SECTION */}
+        <OnePagersSection />
 
         {/* SEARCH, FILTER & VIEW TOGGLE BAR */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">

@@ -259,7 +259,7 @@ function StatusContent() {
     if (!supportMessage.trim()) return;
     try {
       await apiClient.post('/tickets', {
-        title: `Status Query: ${application?.id ? `#${application.id.slice(0, 8)}` : 'Pre-Incubator'}`,
+        title: `Status Query: ${application?.id ? `#${application.id.slice(0, 8)}` : programLabel}`,
         description: supportMessage,
         category: 'admissions',
         priority: 'medium',
@@ -314,6 +314,10 @@ function StatusContent() {
       setIsNotifying(false);
     }
   };
+
+  const isIncubatorApp = (application?.application_type || '').toLowerCase() === 'incubator';
+  const programLabel = isIncubatorApp ? 'Incubator' : 'Pre-incubator';
+  const programCohortLabel = isIncubatorApp ? 'Incubator cohort 2026' : 'Pre-incubator cohort 2026';
 
   const targetIncubatorName = useMemo(() => {
     return (
@@ -475,7 +479,7 @@ function StatusContent() {
             </p>
           </div>
           <Link
-            href="/programs"
+            href="/startup/application"
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs transition-colors shadow-2xs w-full"
           >
             <span>Explore programs</span>
@@ -537,7 +541,7 @@ function StatusContent() {
           <div className="flex items-center gap-2.5">
             <Logo size="md" href="/" />
             <span className="hidden sm:inline-block px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-600 rounded-md border border-slate-200">
-              Pre-incubator
+              {programLabel}
             </span>
           </div>
 
@@ -568,7 +572,7 @@ function StatusContent() {
             )}
 
             <Link
-              href="/programs"
+              href="/startup/application"
               className="px-3 py-1.5 rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 font-medium text-xs transition-colors flex items-center gap-1.5 border border-slate-200"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-slate-500" />
@@ -610,23 +614,21 @@ function StatusContent() {
                       if (typeof window !== 'undefined') localStorage.setItem('last_application_id', app.id);
                       router.push(`/programs/preincubator/status?id=${app.id}`);
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer border ${
-                      isSelected
-                        ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer border ${isSelected
+                      ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                      }`}
                   >
                     <span className="truncate max-w-[130px]">{name}</span>
                     <span
-                      className={`text-xs px-1.5 py-0.2 rounded-full font-medium capitalize ${
-                        app.status === 'accepted' || app.status === 'admitted'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : app.status === 'rejected'
-                            ? 'bg-rose-100 text-rose-800'
-                            : isSelected
-                              ? 'bg-slate-700 text-white'
-                              : 'bg-slate-200 text-slate-700'
-                      }`}
+                      className={`text-xs px-1.5 py-0.2 rounded-full font-medium capitalize ${app.status === 'accepted' || app.status === 'admitted'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : app.status === 'rejected'
+                          ? 'bg-rose-100 text-rose-800'
+                          : isSelected
+                            ? 'bg-slate-700 text-white'
+                            : 'bg-slate-200 text-slate-700'
+                        }`}
                     >
                       {app.status || 'pending'}
                     </span>
@@ -756,23 +758,21 @@ function StatusContent() {
 
               {/* Connecting Line 1 */}
               <div
-                className={`h-0.5 flex-1 min-w-[16px] transition-colors ${
-                  statusInfo.key === 'forwarded' || statusInfo.key === 'admitted' || statusInfo.key === 'rejected'
-                    ? 'bg-emerald-500'
-                    : 'bg-slate-200'
-                }`}
+                className={`h-0.5 flex-1 min-w-[16px] transition-colors ${statusInfo.key === 'forwarded' || statusInfo.key === 'admitted' || statusInfo.key === 'rejected'
+                  ? 'bg-emerald-500'
+                  : 'bg-slate-200'
+                  }`}
               />
 
               {/* Step 2: Super Admin Review */}
               <div className="flex items-center gap-2 shrink-0">
                 <div
-                  className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-                    statusInfo.key === 'forwarded' || statusInfo.key === 'admitted'
-                      ? 'bg-emerald-500 text-white'
-                      : statusInfo.key === 'rejected'
-                        ? 'bg-rose-500 text-white'
-                        : 'bg-blue-600 text-white'
-                  }`}
+                  className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${statusInfo.key === 'forwarded' || statusInfo.key === 'admitted'
+                    ? 'bg-emerald-500 text-white'
+                    : statusInfo.key === 'rejected'
+                      ? 'bg-rose-500 text-white'
+                      : 'bg-blue-600 text-white'
+                    }`}
                 >
                   {statusInfo.key === 'forwarded' || statusInfo.key === 'admitted' ? (
                     <Check className="w-3.5 h-3.5" />
@@ -796,23 +796,21 @@ function StatusContent() {
 
               {/* Connecting Line 2 */}
               <div
-                className={`h-0.5 flex-1 min-w-[16px] transition-colors ${
-                  statusInfo.key === 'admitted' ? 'bg-emerald-500' : 'bg-slate-200'
-                }`}
+                className={`h-0.5 flex-1 min-w-[16px] transition-colors ${statusInfo.key === 'admitted' ? 'bg-emerald-500' : 'bg-slate-200'
+                  }`}
               />
 
               {/* Step 3: Incubator Review */}
               <div className="flex items-center gap-2 shrink-0">
                 <div
-                  className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-                    statusInfo.key === 'admitted'
-                      ? 'bg-emerald-500 text-white'
-                      : statusInfo.key === 'rejected'
-                        ? 'bg-rose-500 text-white'
-                        : statusInfo.key === 'forwarded'
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-slate-200 text-slate-500'
-                  }`}
+                  className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${statusInfo.key === 'admitted'
+                    ? 'bg-emerald-500 text-white'
+                    : statusInfo.key === 'rejected'
+                      ? 'bg-rose-500 text-white'
+                      : statusInfo.key === 'forwarded'
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-slate-200 text-slate-500'
+                    }`}
                 >
                   {statusInfo.key === 'admitted' ? (
                     <Check className="w-3.5 h-3.5" />
@@ -854,7 +852,7 @@ function StatusContent() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-slate-700">
               <div>
                 <span className="text-xs text-slate-500 block">Program</span>
-                <p className="font-medium text-slate-900 mt-0.5">Pre-incubator cohort 2026</p>
+                <p className="font-medium text-slate-900 mt-0.5">{programCohortLabel}</p>
               </div>
               <div>
                 <span className="text-xs text-slate-500 block">Submission date</span>
@@ -941,11 +939,10 @@ function StatusContent() {
                         Super admin evaluation (Arba360)
                       </span>
                       <span
-                        className={`text-xs font-medium px-2 py-0.5 rounded-full capitalize ${
-                          (application as any)?.super_admin_status === 'approved' || (application as any)?.super_admin_status === 'forwarded'
-                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                            : 'bg-blue-50 text-blue-800 border border-blue-200'
-                        }`}
+                        className={`text-xs font-medium px-2 py-0.5 rounded-full capitalize ${(application as any)?.super_admin_status === 'approved' || (application as any)?.super_admin_status === 'forwarded'
+                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                          : 'bg-blue-50 text-blue-800 border border-blue-200'
+                          }`}
                       >
                         {(application as any)?.super_admin_status === 'approved' || (application as any)?.super_admin_status === 'forwarded'
                           ? 'Passed'
@@ -966,13 +963,12 @@ function StatusContent() {
                         {targetIncubatorName} decision &amp; notes
                       </span>
                       <span
-                        className={`text-xs font-medium px-2 py-0.5 rounded-full capitalize ${
-                          statusInfo.key === 'admitted'
-                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                            : statusInfo.key === 'forwarded'
-                              ? 'bg-blue-50 text-blue-800 border border-blue-200'
-                              : 'bg-slate-100 text-slate-600 border border-slate-200'
-                        }`}
+                        className={`text-xs font-medium px-2 py-0.5 rounded-full capitalize ${statusInfo.key === 'admitted'
+                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                          : statusInfo.key === 'forwarded'
+                            ? 'bg-blue-50 text-blue-800 border border-blue-200'
+                            : 'bg-slate-100 text-slate-600 border border-slate-200'
+                          }`}
                       >
                         {statusInfo.key === 'admitted'
                           ? 'Accepted'
@@ -1084,11 +1080,10 @@ function StatusContent() {
                 type="button"
                 onClick={handleNotifyIncubator}
                 disabled={notifyCooldown > 0 || isNotifying || isDailyLimitReached}
-                className={`w-full py-2.5 px-4 rounded-xl font-medium text-xs transition-colors flex items-center justify-center gap-2 ${
-                  isDailyLimitReached || notifyCooldown > 0
-                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
-                    : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-2xs'
-                }`}
+                className={`w-full py-2.5 px-4 rounded-xl font-medium text-xs transition-colors flex items-center justify-center gap-2 ${isDailyLimitReached || notifyCooldown > 0
+                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                  : 'bg-blue-600 hover:bg-blue-700 text-white cursor-pointer shadow-2xs'
+                  }`}
               >
                 <Bell className="w-4 h-4" />
                 <span>

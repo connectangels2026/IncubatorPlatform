@@ -12,7 +12,53 @@ export interface GetStartupsFilter {
   limit?: number;
   offset?: number;
   dashboard?: string;
+  merch?: string;
+  entity_type?: string;
+  compliance?: string;
+  quarter?: string;
+  year?: string;
 }
+
+const applyIncubationDateFilter = (query: any, filter: GetStartupsFilter) => {
+  const year = filter.year && filter.year !== 'ALL' ? Number(filter.year) : null;
+  const quarter = filter.quarter && filter.quarter !== 'ALL'
+    ? Number(String(filter.quarter).replace(/\D/g, ''))
+    : null;
+  if (!year && !quarter) return query;
+
+  const pad = (n: number) => String(n).padStart(2, '0');
+
+  if (year && quarter && quarter >= 1 && quarter <= 4) {
+    const startMonth = (quarter - 1) * 3 + 1;
+    const endMonth = startMonth + 2;
+    const lastDay = new Date(year, endMonth, 0).getDate();
+    return query
+      .gte('incubation_start_date', `${year}-${pad(startMonth)}-01`)
+      .lte('incubation_start_date', `${year}-${pad(endMonth)}-${pad(lastDay)}`);
+  }
+
+  if (year) {
+    return query
+      .gte('incubation_start_date', `${year}-01-01`)
+      .lte('incubation_start_date', `${year}-12-31`);
+  }
+
+  if (quarter && quarter >= 1 && quarter <= 4) {
+    const dates: string[] = [];
+    const currentYear = new Date().getFullYear();
+    for (let y = 2020; y <= currentYear; y++) {
+      for (let m = (quarter - 1) * 3 + 1; m <= quarter * 3; m++) {
+        const lastDay = new Date(y, m, 0).getDate();
+        for (let d = 1; d <= lastDay; d++) {
+          dates.push(`${y}-${pad(m)}-${pad(d)}`);
+        }
+      }
+    }
+    return query.in('incubation_start_date', dates);
+  }
+
+  return query;
+};
 
 // In-memory fallback cache for development & seed references
 const fallbackStartups: Startup[] = [
@@ -90,14 +136,23 @@ const mapRowToStartup = (row: any): Startup => {
 
 export class StartupService {
   // 1. Startup CRUD & Querying directly with Supabase Database
-  static async getStartups(orgId: string, filter: GetStartupsFilter = {}): Promise<{ startups: Startup[]; total: number; dashboards_assigned: number }> {
+  static async getStartups(
+    orgId: string,
+    filter: GetStartupsFilter = {}
+  ): Promise<{
+    startups: Startup[];
+    total: number;
+    dashboards_assigned: number;
+    status_counts: Record<string, number>;
+    overall_total: number;
+  }> {
     const realOrgId = resolveOrgId(orgId);
 
     // Pre-calculate dashboards assigned for this incubator organization
     const { data: assignedApps } = await supabaseAdmin
       .from('applications')
-      .select('startup_id, applicant_email')
-      .eq('admission_status', 'dashboard_assigned');
+      .select('startup_id, applicant_email, admission_status, form_data')
+      .or('admission_status.eq.dashboard_assigned,form_data->>dashboard_access_granted.eq.true');
 
     const assignedIds = new Set<string>();
     const assignedEmails = new Set<string>();
@@ -108,22 +163,76 @@ export class StartupService {
       });
     }
 
-    let dashboardsAssignedCount = 0;
-    if (realOrgId) {
-      const { data: orgStartups } = await supabaseAdmin
-        .from('startups')
-        .select('id, founder_email, admission_status')
-        .eq('organization_id', realOrgId)
-        .is('deleted_at', null);
+    const isAssignedRow = (s: any) =>
+      assignedIds.has(s?.id) ||
+      Boolean(s?.founder_email && assignedEmails.has(s.founder_email.toLowerCase()));
 
-      if (orgStartups) {
-        dashboardsAssignedCount = orgStartups.filter((s: any) =>
-          s.admission_status === 'dashboard_assigned' ||
-          assignedIds.has(s.id) ||
-          (s.founder_email && assignedEmails.has(s.founder_email.toLowerCase()))
-        ).length;
-      }
+    let orgQuery = supabaseAdmin
+      .from('startups')
+      .select('id, startup_name, founder_name, founder_email, sector, stage, status, incubation_start_date, has_tshirt, has_waistcoat');
+    if (orgId !== 'all' && realOrgId) {
+      orgQuery = orgQuery.eq('organization_id', realOrgId);
     }
+    const { data: orgStartups } = await orgQuery;
+    const allOrgStartups: any[] = Array.isArray(orgStartups) ? orgStartups : [];
+
+    const dashboardsAssignedCount = allOrgStartups.filter(isAssignedRow).length;
+    const overallTotal = allOrgStartups.length;
+
+    const statusCounts: Record<string, number> = {
+      all: 0,
+      queue: 0,
+      active: 0,
+      inactive: 0,
+      exited: 0,
+    };
+    const searchTerm = filter.search?.trim().replace(/['"]/g, '').toLowerCase();
+
+    allOrgStartups.forEach((s: any) => {
+      if (
+        filter.sector && filter.sector !== 'ALL' &&
+        !String(s.sector || '').toLowerCase().includes(filter.sector.toLowerCase())
+      ) return;
+      if (
+        filter.stage && filter.stage !== 'ALL' &&
+        !String(s.stage || '').toLowerCase().includes(filter.stage.toLowerCase())
+      ) return;
+      if (filter.dashboard === 'assigned' && !isAssignedRow(s)) return;
+      if (filter.dashboard === 'unassigned' && isAssignedRow(s)) return;
+      if (filter.merch === 'has_tshirt' && !s.has_tshirt) return;
+      if (filter.merch === 'no_tshirt' && s.has_tshirt) return;
+      if (filter.merch === 'has_waistcoat' && !s.has_waistcoat) return;
+      if (filter.merch === 'no_waistcoat' && s.has_waistcoat) return;
+      const incubationDate = String(s.incubation_start_date || '').slice(0, 10);
+      if (filter.year && filter.year !== 'ALL' && !incubationDate.startsWith(filter.year)) return;
+      if (filter.quarter && filter.quarter !== 'ALL') {
+        const q = Number(String(filter.quarter).replace(/\D/g, ''));
+        const month = Number(incubationDate.slice(5, 7));
+        if (!month || Math.floor((month - 1) / 3) + 1 !== q) return;
+      }
+      if (searchTerm) {
+        const haystack = [s.startup_name, s.founder_name, s.founder_email]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(searchTerm)) return;
+      }
+
+      statusCounts.all += 1;
+      const status = String(s.status || '').toLowerCase();
+      if (status === 'pending') statusCounts.queue += 1;
+      else if (status === 'active') statusCounts.active += 1;
+      else if (status === 'inactive') statusCounts.inactive += 1;
+      else if (status === 'exited') statusCounts.exited += 1;
+    });
+
+    const emptyResult = (total: number) => ({
+      startups: [] as Startup[],
+      total,
+      dashboards_assigned: dashboardsAssignedCount,
+      status_counts: statusCounts,
+      overall_total: overallTotal,
+    });
 
     let query = supabaseAdmin
       .from('startups')
@@ -133,7 +242,7 @@ export class StartupService {
       if (realOrgId) {
         query = query.eq('organization_id', realOrgId);
       } else {
-        return { startups: [], total: 0, dashboards_assigned: 0 };
+        return emptyResult(0);
       }
     }
 
@@ -142,29 +251,57 @@ export class StartupService {
       const idsArr = Array.from(assignedIds);
       const emailsArr = Array.from(assignedEmails);
       if (idsArr.length === 0 && emailsArr.length === 0) {
-        return { startups: [], total: 0, dashboards_assigned: dashboardsAssignedCount };
+        return emptyResult(0);
       }
       const clauses: string[] = [];
       if (idsArr.length > 0) clauses.push(`id.in.(${idsArr.join(',')})`);
       if (emailsArr.length > 0) clauses.push(`founder_email.in.(${emailsArr.map((e) => `"${e}"`).join(',')})`);
-      clauses.push(`admission_status.eq.dashboard_assigned`);
       query = query.or(clauses.join(','));
     } else if (filter.dashboard === 'unassigned') {
       const idsArr = Array.from(assignedIds);
       const emailsArr = Array.from(assignedEmails);
       if (idsArr.length > 0) query = query.not('id', 'in', `(${idsArr.join(',')})`);
       if (emailsArr.length > 0) query = query.not('founder_email', 'in', `(${emailsArr.map((e) => `"${e}"`).join(',')})`);
-      query = query.or('admission_status.is.null,admission_status.neq.dashboard_assigned');
     }
 
     // Filtering
     if (filter.sector && filter.sector !== 'ALL') query = query.ilike('sector', `%${filter.sector}%`);
     if (filter.stage && filter.stage !== 'ALL') query = query.ilike('stage', `%${filter.stage}%`);
     if (filter.status && filter.status !== 'all') query = query.ilike('status', `%${filter.status}%`);
+    if (filter.merch === 'has_tshirt') query = query.eq('has_tshirt', true);
+    else if (filter.merch === 'no_tshirt') query = query.or('has_tshirt.is.null,has_tshirt.eq.false');
+    else if (filter.merch === 'has_waistcoat') query = query.eq('has_waistcoat', true);
+    else if (filter.merch === 'no_waistcoat') query = query.or('has_waistcoat.is.null,has_waistcoat.eq.false');
+    if (filter.entity_type && filter.entity_type !== 'all') {
+      if (filter.entity_type === 'Pvt Ltd') {
+        query = query.or('registration_type.ilike.%Pvt Ltd%,registration_type.ilike.%Private Limited%');
+      } else if (filter.entity_type === 'LLP') {
+        query = query.or('registration_type.ilike.%LLP%,registration_type.ilike.%Limited Liability Partnership%');
+      } else if (filter.entity_type === 'Proprietorship') {
+        query = query.ilike('registration_type', '%Proprietorship%');
+      } else {
+        query = query.ilike('registration_type', `%${filter.entity_type}%`);
+      }
+    }
+    if (filter.compliance === 'pending') {
+      query = query
+        .gte('funding_raised', 3_000_000)
+        .or('business_plan_url.is.null,business_plan_url.eq.,legally_registered.is.null,legally_registered.eq.false,registration_certificate_url.is.null,registration_certificate_url.eq.,registration_type.is.null,registration_type.eq.');
+    } else if (filter.compliance === 'business_plan_missing') {
+      query = query
+        .gte('funding_raised', 3_000_000)
+        .or('business_plan_url.is.null,business_plan_url.eq.');
+    }
 
     // Search
-    if (filter.search) {
-      query = query.or(`name.ilike.%${filter.search}%,founder_name.ilike.%${filter.search}%,founder_email.ilike.%${filter.search}%`);
+    if (filter.search && filter.search.trim()) {
+      const term = filter.search.trim().replace(/['"]/g, '');
+      const searchClauses = [
+        `startup_name.ilike."%${term}%"`,
+        `founder_name.ilike."%${term}%"`,
+        `founder_email.ilike."%${term}%"`,
+      ];
+      query = query.or(searchClauses.join(','));
     }
 
     // Sorting
@@ -173,6 +310,8 @@ export class StartupService {
     try {
       query = query.order(sortField, { ascending: isAsc });
     } catch { }
+
+    query = applyIncubationDateFilter(query, filter);
 
     // Pagination
     const offset = filter.offset ? Number(filter.offset) : 0;
@@ -190,15 +329,17 @@ export class StartupService {
         if (realOrgId) {
           retryQuery = retryQuery.eq('organization_id', realOrgId);
         } else {
-          return { startups: [], total: 0, dashboards_assigned: dashboardsAssignedCount };
+          return emptyResult(0);
         }
       }
       if (filter.sector && filter.sector !== 'ALL') retryQuery = retryQuery.ilike('sector', `%${filter.sector}%`);
       if (filter.stage && filter.stage !== 'ALL') retryQuery = retryQuery.ilike('stage', `%${filter.stage}%`);
       if (filter.status && filter.status !== 'all') retryQuery = retryQuery.ilike('status', `%${filter.status}%`);
-      if (filter.search) {
-        retryQuery = retryQuery.or(`name.ilike.%${filter.search}%,founder_name.ilike.%${filter.search}%,founder_email.ilike.%${filter.search}%`);
+      if (filter.search && filter.search.trim()) {
+        const term = filter.search.trim().replace(/['"]/g, '');
+        retryQuery = retryQuery.or(`startup_name.ilike."%${term}%",founder_name.ilike."%${term}%",founder_email.ilike."%${term}%"`);
       }
+      retryQuery = applyIncubationDateFilter(retryQuery, filter);
       const retryRes = await retryQuery.range(offset, offset + limit - 1);
       data = retryRes.data;
       count = retryRes.count;
@@ -207,11 +348,11 @@ export class StartupService {
 
     if (error) {
       console.error('Error fetching startups:', error);
-      return { startups: [], total: 0, dashboards_assigned: dashboardsAssignedCount };
+      return emptyResult(0);
     }
 
     if (!data || data.length === 0) {
-      return { startups: [], total: count ?? 0, dashboards_assigned: dashboardsAssignedCount };
+      return emptyResult(count ?? 0);
     }
 
     // Compute founder registration status
@@ -236,14 +377,19 @@ export class StartupService {
     if (startupIds.length > 0) {
       const { data: appData } = await supabaseAdmin
         .from('applications')
-        .select('startup_id, applicant_email, admission_status')
+        .select('startup_id, applicant_email, admission_status, form_data')
         .in('startup_id', startupIds)
         .order('created_at', { ascending: false });
 
       if (appData) {
         appData.forEach((a: any) => {
+          const isAssigned =
+            a.admission_status === 'dashboard_assigned' ||
+            a.form_data?.dashboard_access_granted === true ||
+            a.form_data?.dashboard_access_granted === 'true';
+          const status = isAssigned ? 'dashboard_assigned' : (a.admission_status || null);
           if (a.startup_id && !appStatusMap[a.startup_id]) {
-            appStatusMap[a.startup_id] = a.admission_status || null;
+            appStatusMap[a.startup_id] = status;
           }
         });
       }
@@ -251,7 +397,7 @@ export class StartupService {
     if (uniqueEmails.length > 0) {
       const { data: emailAppData } = await supabaseAdmin
         .from('applications')
-        .select('startup_id, applicant_email, admission_status')
+        .select('startup_id, applicant_email, admission_status, form_data')
         .in('applicant_email', uniqueEmails)
         .order('created_at', { ascending: false });
 
@@ -259,8 +405,13 @@ export class StartupService {
         emailAppData.forEach((a: any) => {
           if (a.applicant_email) {
             const em = a.applicant_email.toLowerCase();
+            const isAssigned =
+              a.admission_status === 'dashboard_assigned' ||
+              a.form_data?.dashboard_access_granted === true ||
+              a.form_data?.dashboard_access_granted === 'true';
+            const status = isAssigned ? 'dashboard_assigned' : (a.admission_status || null);
             if (!appStatusMap[em]) {
-              appStatusMap[em] = a.admission_status || null;
+              appStatusMap[em] = status;
             }
           }
         });
@@ -271,19 +422,26 @@ export class StartupService {
       const startup = mapRowToStartup(row);
       const email = (row.founder_email || '').toLowerCase();
       (startup as any).founder_registered = !!userStatusMap[email];
+      const isAssigned = assignedIds.has(row.id) || (email && assignedEmails.has(email));
       const resolvedAdmissionStatus =
-        row.admission_status ||
         appStatusMap[row.id] ||
         (email ? appStatusMap[email] : null) ||
-        null;
+        (isAssigned ? 'dashboard_assigned' : null) ||
+        undefined;
       (startup as any).admission_status = resolvedAdmissionStatus;
       startup.admission_status = resolvedAdmissionStatus;
       return startup;
     });
+
+    const pageAssignedCount = startups.filter((s) => s.admission_status === 'dashboard_assigned').length;
+    const finalDashboardsAssigned = Math.max(dashboardsAssignedCount, pageAssignedCount);
+
     return {
       startups,
       total: count ?? data.length,
-      dashboards_assigned: dashboardsAssignedCount,
+      dashboards_assigned: finalDashboardsAssigned,
+      status_counts: statusCounts,
+      overall_total: overallTotal,
     };
   }
 
@@ -340,6 +498,13 @@ export class StartupService {
       track: (data as any).track || null,
       website: (data as any).website || null,
       founded_date: (data as any).founded_date || null,
+      incubation_start_date: (() => {
+        const raw = (data as any).incubation_start_date;
+        if (typeof raw !== 'string' || !raw.trim()) return null;
+        const parsed = new Date(raw);
+        if (Number.isNaN(parsed.getTime())) return null;
+        return parsed.toISOString().split('T')[0];
+      })(),
       problem_statement: (data as any).problem_statement || (data as any).problem || null,
       solution_description: (data as any).solution_description || (data as any).solution || null,
       target_market: (data as any).target_market || (data as any).market || null,
@@ -445,6 +610,8 @@ export class StartupService {
     if ((data as any).track !== undefined) updatePayload.track = (data as any).track;
     if ((data as any).lifecycle_stage !== undefined) updatePayload.lifecycle_stage = (data as any).lifecycle_stage;
     if ((data as any).is_active !== undefined) updatePayload.is_active = (data as any).is_active;
+    if ((data as any).has_tshirt !== undefined) updatePayload.has_tshirt = Boolean((data as any).has_tshirt);
+    if ((data as any).has_waistcoat !== undefined) updatePayload.has_waistcoat = Boolean((data as any).has_waistcoat);
     if ((data as any).milestones !== undefined) updatePayload.milestones = (data as any).milestones;
     if (data.description !== undefined) updatePayload.description = data.description;
     if (data.website !== undefined) updatePayload.website = data.website;

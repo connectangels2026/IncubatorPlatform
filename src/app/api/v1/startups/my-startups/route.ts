@@ -14,6 +14,12 @@ export async function GET(req: NextRequest) {
     }
 
     const emailLower = user.email.trim().toLowerCase();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      user.id || ''
+    );
+    const ownerFilter = isUuid
+      ? `founder_id.eq.${user.id},founder_email.ilike.${emailLower},email.ilike.${emailLower}`
+      : `founder_email.ilike.${emailLower},email.ilike.${emailLower}`;
 
     // Query all active startups where founder_id = user.id OR founder_email = user.email
     const { data: startups, error } = await supabaseAdmin
@@ -35,7 +41,7 @@ export async function GET(req: NextRequest) {
           logo_url
         )
       `)
-      .or(`founder_id.eq.${user.id},founder_email.ilike.${emailLower}`)
+      .or(ownerFilter)
       .eq('is_active', true)
       .order('created_at', { ascending: false });
 

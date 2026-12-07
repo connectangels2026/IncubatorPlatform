@@ -830,6 +830,11 @@ export const DocumentsSectionEdit: React.FC<DocumentsSectionEditProps> = ({
             <label className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
               <FileText className="w-3.5 h-3.5 text-blue-600" />
               <span>Business plan</span>
+              {Number(formData.funding_raised || 0) >= 3_000_000 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                  Required
+                </span>
+              )}
             </label>
             <div className="inline-flex p-0.5 rounded-lg bg-slate-200/70 text-[11px] font-medium">
               <button
@@ -852,6 +857,12 @@ export const DocumentsSectionEdit: React.FC<DocumentsSectionEditProps> = ({
               </button>
             </div>
           </div>
+
+          {Number(formData.funding_raised || 0) >= 3_000_000 && !formData.business_plan_url && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+              <span className="font-semibold">Business plan required for funding above ₹30 lakh.</span> Please upload your Business plan document.
+            </div>
+          )}
 
           {/* Mode 1: Upload File */}
           {bizMode === 'upload' ? (

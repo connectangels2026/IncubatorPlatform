@@ -12,6 +12,7 @@ import {
   LogOut,
   User,
 } from 'lucide-react';
+import { NotificationBell } from '@/frontend/components/notifications/NotificationBell';
 
 export interface BreadcrumbItem {
   label: string;
@@ -126,55 +127,66 @@ export function IncubatorTopBar({
         </div>
       </div>
 
-      {/* Right: Avatar Dropdown Only */}
-      <div className="relative" ref={dropdownRef}>
-        <button
-          type="button"
-          onClick={() => setDropdownOpen((prev) => !prev)}
-          className="flex items-center gap-2 p-1 rounded-full hover:ring-2 hover:ring-blue-100 transition cursor-pointer"
-          aria-expanded={dropdownOpen}
-          aria-haspopup="true"
-        >
-          <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-xs">
-            {monogram}
-          </div>
-        </button>
+      {/* Right: Notification Bell + Avatar Dropdown */}
+      <div className="flex items-center gap-2">
+        <NotificationBell />
+        <div className="relative" ref={dropdownRef}>
+          <button
+            type="button"
+            onClick={() => setDropdownOpen((prev) => !prev)}
+            className="flex items-center gap-2 p-1 rounded-full hover:ring-2 hover:ring-blue-100 transition cursor-pointer"
+            aria-expanded={dropdownOpen}
+            aria-haspopup="true"
+          >
+            <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-xs">
+              {monogram}
+            </div>
+          </button>
 
-        {dropdownOpen && (
-          <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-slate-200 text-slate-800 shadow-xl py-2 z-50 animate-in fade-in zoom-in-95 duration-100">
-            <div className="px-4 py-2 border-b border-slate-100">
-              <p className="text-xs font-semibold text-slate-900 truncate">{userDisplayName}</p>
-              {userEmail && <p className="text-[11px] text-slate-500 truncate mt-0.5">{userEmail}</p>}
-              <div className="mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
-                Incubator manager
+          {dropdownOpen && (
+            <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-slate-200 text-slate-800 shadow-xl py-2 z-50 animate-in fade-in zoom-in-95 duration-100">
+              <div className="px-4 py-2 border-b border-slate-100">
+                <p className="text-xs font-semibold text-slate-900 truncate">{userDisplayName}</p>
+                {userEmail && <p className="text-[11px] text-slate-500 truncate mt-0.5">{userEmail}</p>}
+                <div className="mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                  Incubator manager
+                </div>
+              </div>
+
+              <div className="py-1">
+                <Link
+                  href="/incubator/profile"
+                  onClick={() => setDropdownOpen(false)}
+                  className="w-full px-4 py-2 text-xs text-left font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition"
+                >
+                  <Building2 className="w-4 h-4 text-slate-400" />
+                  <span>Incubator profile</span>
+                </Link>
+                <Link
+                  href="/incubator/settings"
+                  onClick={() => setDropdownOpen(false)}
+                  className="w-full px-4 py-2 text-xs text-left font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition"
+                >
+                  <Settings className="w-4 h-4 text-slate-400" />
+                  <span>Incubator settings</span>
+                </Link>
+              </div>
+
+              <div className="border-t border-slate-100 my-1" />
+
+              <div className="px-1.5 pb-0.5">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="w-full px-3 py-2 text-xs text-left font-normal text-red-600 hover:bg-red-50 rounded-lg flex items-center gap-2.5 transition cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4 text-slate-400" />
+                  <span>Sign out</span>
+                </button>
               </div>
             </div>
-
-            <div className="py-1">
-              <Link
-                href="/incubator/settings"
-                onClick={() => setDropdownOpen(false)}
-                className="w-full px-4 py-2 text-xs text-left font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition"
-              >
-                <Settings className="w-4 h-4 text-slate-400" />
-                <span>Incubator settings</span>
-              </Link>
-            </div>
-
-            <div className="border-t border-slate-100 my-1" />
-
-            <div className="px-1.5 pb-0.5">
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="w-full px-3 py-2 text-xs text-left font-normal text-red-600 hover:bg-red-50 rounded-lg flex items-center gap-2.5 transition cursor-pointer"
-              >
-                <LogOut className="w-4 h-4 text-slate-400" />
-                <span>Sign out</span>
-              </button>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </header>
   );

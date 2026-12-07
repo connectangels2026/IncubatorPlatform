@@ -452,11 +452,10 @@ export function StartupProfileEdit({
               onChange={handleInputChange}
               className="w-full text-xs px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none transition bg-white"
             >
-              <option value="Private Limited">Private Limited (Pvt Ltd)</option>
-              <option value="LLP">Limited Liability Partnership (LLP)</option>
-              <option value="Partnership">Partnership Firm</option>
-              <option value="Sole Proprietorship">Sole Proprietorship</option>
-              <option value="C-Corp">Delaware C-Corp</option>
+              <option value="">Select entity type</option>
+              <option value="Proprietorship">Proprietorship</option>
+              <option value="LLP">LLP</option>
+              <option value="Pvt Ltd">Pvt Ltd</option>
             </select>
           </div>
 

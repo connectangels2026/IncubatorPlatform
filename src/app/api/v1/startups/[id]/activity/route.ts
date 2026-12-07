@@ -21,6 +21,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         .from('startup_activity')
         .select('*')
         .eq('startup_id', startup.id)
+        .neq('type', 'competitive_analysis')
         .order('created_at', { ascending: false });
 
       if (error) {

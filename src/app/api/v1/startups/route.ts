@@ -30,6 +30,11 @@ export async function GET(req: NextRequest) {
       limit,
       offset,
       dashboard: url.searchParams.get('dashboard') || undefined,
+      merch: url.searchParams.get('merch') || undefined,
+      entity_type: url.searchParams.get('entity_type') || undefined,
+      compliance: url.searchParams.get('compliance') || undefined,
+      quarter: url.searchParams.get('quarter') || undefined,
+      year: url.searchParams.get('year') || undefined,
     };
 
     const result = await StartupService.getStartups(orgId!, filter);
@@ -37,6 +42,8 @@ export async function GET(req: NextRequest) {
       success: true,
       organization_id: orgId,
       total: result.total,
+      overall_total: result.overall_total ?? result.total,
+      status_counts: result.status_counts ?? {},
       dashboards_assigned: result.dashboards_assigned ?? 0,
       page,
       limit,

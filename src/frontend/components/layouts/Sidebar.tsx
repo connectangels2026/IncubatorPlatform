@@ -19,6 +19,7 @@ import {
   X,
   UserCheck,
   Handshake,
+  Scale,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -35,6 +36,7 @@ export const DEFAULT_INCUBATOR_NAV: NavItem[] = [
   { label: 'Mentors', href: '/incubator/mentors', icon: UserCheck },
   { label: 'Collaborators', href: '/incubator/collaborators', icon: Handshake },
   { label: 'Co-incubations', href: '/incubator/co-incubations', icon: GraduationCap },
+  { label: 'Legal', href: '/incubator/legal', icon: Scale },
   { label: 'Events', href: '/incubator/events', icon: Calendar },
 ];
 
