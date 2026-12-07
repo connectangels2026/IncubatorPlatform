@@ -33,9 +33,12 @@ export async function GET(req: NextRequest) {
     const status = sp.get('status') || 'All';
     const payment = sp.get('payment') || 'All';
     const sort = sp.get('sort') || 'recent';
+    const isExportAll = sp.get('export') === 'true';
     const page = Math.max(1, parseInt(sp.get('page') || '1', 10) || 1);
-    const limit = Math.min(100, Math.max(1, parseInt(sp.get('limit') || '10', 10) || 10));
-    const from = (page - 1) * limit;
+    const limit = isExportAll
+      ? 5000
+      : Math.min(100, Math.max(1, parseInt(sp.get('limit') || '10', 10) || 10));
+    const from = isExportAll ? 0 : (page - 1) * limit;
     const to = from + limit - 1;
 
     let query = supabaseAdmin
