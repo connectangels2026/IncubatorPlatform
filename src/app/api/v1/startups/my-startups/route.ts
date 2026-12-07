@@ -18,15 +18,14 @@ export async function GET(req: NextRequest) {
       user.id || ''
     );
     const ownerFilter = isUuid
-      ? `founder_id.eq.${user.id},founder_email.ilike.${emailLower},email.ilike.${emailLower}`
-      : `founder_email.ilike.${emailLower},email.ilike.${emailLower}`;
+      ? `founder_id.eq.${user.id},founder_email.ilike.${emailLower}`
+      : `founder_email.ilike.${emailLower}`;
 
     // Query all active startups where founder_id = user.id OR founder_email = user.email
     const { data: startups, error } = await supabaseAdmin
       .from('startups')
       .select(`
         id,
-        name,
         startup_name,
         sector,
         stage,
@@ -52,11 +51,11 @@ export async function GET(req: NextRequest) {
 
     const formatted = (startups || []).map((s: any) => ({
       id: s.id,
-      name: s.startup_name || s.name || 'Untitled Startup',
+      name: s.startup_name || 'Untitled Startup',
       sector: s.sector || 'Technology',
       stage: s.stage || 'MVP',
       logo_url: s.logo_url || null,
-      initials: s.initials || (s.startup_name || s.name || 'ST').slice(0, 2).toUpperCase(),
+      initials: s.initials || (s.startup_name || 'ST').slice(0, 2).toUpperCase(),
       incubator_name: s.organizations?.name || 'Assigned Incubator',
       organization_id: s.organization_id,
       created_at: s.created_at,

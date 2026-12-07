@@ -27,7 +27,7 @@ interface FormData {
   businessName: string;
   businessDescription: string;
   website?: string;
-  is_registered: boolean;
+  is_registered: boolean | null;
   registration_number: string;
   problemSolved: string;
   targetMarket: string;
@@ -82,7 +82,7 @@ const INITIAL_FORM_DATA: FormData = {
   businessName: "",
   businessDescription: "",
   website: "",
-  is_registered: false,
+  is_registered: null,
   registration_number: "",
   problemSolved: "",
   targetMarket: "",
@@ -138,6 +138,14 @@ export default function IncubatorForm() {
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [isAutoSaving, setIsAutoSaving] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [prefilledFields, setPrefilledFields] = useState<Record<string, boolean>>({});
+
+  const sanitizeDecimal = (raw: string): string => {
+    const cleaned = raw.replace(/[^0-9.]/g, '');
+    const firstDot = cleaned.indexOf('.');
+    if (firstDot === -1) return cleaned;
+    return cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, '');
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -159,14 +167,49 @@ export default function IncubatorForm() {
     } catch {}
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
-        fetch('/api/v1/auth/me', {
-          headers: session.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
-        })
+        const authHeaders: Record<string, string> = session.access_token
+          ? { Authorization: `Bearer ${session.access_token}` }
+          : {};
+        fetch('/api/v1/auth/me', { headers: authHeaders })
           .then((res) => (res.ok ? res.json() : null))
           .then((data) => {
             const name = data?.user?.full_name || session.user.user_metadata?.full_name || '';
             if (name) {
               setFormData((prev) => ({ ...prev, fullName: prev.fullName || name }));
+            }
+          })
+          .catch(() => {});
+
+        fetch('/api/v1/startups/me', { headers: authHeaders })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((resData) => {
+            const s = resData?.data;
+            if (!s) return;
+            const nextPrefilled: Record<string, boolean> = {};
+            const patch: Partial<FormData> = {};
+            const sName = (s.startup_name || s.name || '').trim();
+            const sDesc = (s.description || '').trim();
+            const sWeb = (s.website || '').trim();
+            const sFounder = (s.founder_name || '').trim();
+            if (sName) {
+              patch.businessName = sName;
+              nextPrefilled.businessName = true;
+            }
+            if (sDesc) {
+              patch.businessDescription = sDesc;
+              nextPrefilled.businessDescription = true;
+            }
+            if (sWeb) {
+              patch.website = sWeb;
+              nextPrefilled.website = true;
+            }
+            if (sFounder && sFounder.toLowerCase() !== 'founder') {
+              patch.fullName = sFounder;
+              nextPrefilled.fullName = true;
+            }
+            if (Object.keys(patch).length > 0) {
+              setPrefilledFields(nextPrefilled);
+              setFormData((prev) => ({ ...prev, ...patch }));
             }
           })
           .catch(() => {});
@@ -244,6 +287,9 @@ export default function IncubatorForm() {
         }
 
         if (!formData.ideaStage) newErrors.ideaStage = "Please select your business stage";
+        if (formData.is_registered !== true && formData.is_registered !== false) {
+          newErrors.is_registered = "Please select whether your startup is registered";
+        }
         if (formData.ideaValidation.length === 0) newErrors.ideaValidation = "Please select at least one validation method";
         break;
 
@@ -335,13 +381,13 @@ export default function IncubatorForm() {
 
         if (!formData.customerAcquisitionCost) {
           newErrors.customerAcquisitionCost = "Please estimate your customer acquisition cost";
-        } else if (formData.customerAcquisitionCost.length < 5) {
+        } else if (!/^\d+(\.\d+)?$/.test(formData.customerAcquisitionCost.trim())) {
           newErrors.customerAcquisitionCost = "Please provide a valid estimate";
         }
 
         if (!formData.lifetimeValue) {
           newErrors.lifetimeValue = "Please estimate customer lifetime value";
-        } else if (formData.lifetimeValue.length < 5) {
+        } else if (!/^\d+(\.\d+)?$/.test(formData.lifetimeValue.trim())) {
           newErrors.lifetimeValue = "Please provide a valid estimate";
         }
 
@@ -357,19 +403,19 @@ export default function IncubatorForm() {
       case 6:
         if (!formData.projectedRevenue6M) {
           newErrors.projectedRevenue6M = "Please project your 6-month revenue";
-        } else if (formData.projectedRevenue6M.length < 5) {
+        } else if (!/^\d+(\.\d+)?$/.test(formData.projectedRevenue6M.trim())) {
           newErrors.projectedRevenue6M = "Please provide a valid projection";
         }
 
         if (!formData.projectedRevenue12M) {
           newErrors.projectedRevenue12M = "Please project your 12-month revenue";
-        } else if (formData.projectedRevenue12M.length < 5) {
+        } else if (!/^\d+(\.\d+)?$/.test(formData.projectedRevenue12M.trim())) {
           newErrors.projectedRevenue12M = "Please provide a valid projection";
         }
 
         if (!formData.fundingRequired) {
           newErrors.fundingRequired = "Please specify funding required";
-        } else if (formData.fundingRequired.length < 5) {
+        } else if (!/^\d+(\.\d+)?$/.test(formData.fundingRequired.trim())) {
           newErrors.fundingRequired = "Please provide a valid amount";
         }
 
@@ -416,6 +462,12 @@ export default function IncubatorForm() {
   };
 
   const handleSubmit = async () => {
+    if (formData.is_registered !== true && formData.is_registered !== false) {
+      setErrors((prev) => ({ ...prev, is_registered: 'Please select whether your startup is registered' }));
+      setCurrentStep(1);
+      window.scrollTo(0, 0);
+      return;
+    }
     if (validateStep(7)) {
       if (isSubmitting) return;
       setIsSubmitting(true);
@@ -437,7 +489,7 @@ export default function IncubatorForm() {
             applicant_email: applicantEmail,
             startup_name: formData.businessName,
             pitch: formData.businessDescription,
-            is_registered: Boolean(formData.is_registered),
+            is_registered: formData.is_registered,
             registration_number:
               formData.is_registered && formData.registration_number.trim()
                 ? formData.registration_number.trim()
@@ -451,6 +503,11 @@ export default function IncubatorForm() {
           }),
         });
         const json = await res.json().catch(() => null);
+        if (!res.ok) {
+          showToast(json?.error || 'Failed to submit application');
+          setIsSubmitting(false);
+          return;
+        }
         const createdId = json?.data?.id || json?.id || json?.application?.id || '';
         setIsSubmitting(false);
         router.push(`/programs/incubator/status${createdId ? `?id=${createdId}` : ''}`);
@@ -502,7 +559,7 @@ export default function IncubatorForm() {
       submitted={submitted}
     >
       <form onSubmit={(e) => e.preventDefault()} className="space-y-6">
-        {renderFormSection(currentStep, formData, setFormData, errors)}
+        {renderFormSection(currentStep, formData, setFormData, errors, prefilledFields, sanitizeDecimal)}
       </form>
     </ProgramFormShell>
   );
@@ -525,11 +582,13 @@ function renderFormSection(
   step: FormStep,
   formData: FormData,
   setFormData: (data: FormData) => void,
-  errors: Record<string, string>
+  errors: Record<string, string>,
+  prefilledFields: Record<string, boolean>,
+  sanitizeDecimal: (raw: string) => string
 ): React.ReactNode {
   switch (step) {
     case 1:
-      return <Section1 formData={formData} setFormData={setFormData} errors={errors} />;
+      return <Section1 formData={formData} setFormData={setFormData} errors={errors} prefilledFields={prefilledFields} />;
     case 2:
       return <Section2 formData={formData} setFormData={setFormData} errors={errors} />;
     case 3:
@@ -537,11 +596,11 @@ function renderFormSection(
     case 4:
       return <Section4 formData={formData} setFormData={setFormData} errors={errors} />;
     case 5:
-      return <Section5 formData={formData} setFormData={setFormData} errors={errors} />;
+      return <Section5 formData={formData} setFormData={setFormData} errors={errors} sanitizeDecimal={sanitizeDecimal} />;
     case 6:
-      return <Section6 formData={formData} setFormData={setFormData} errors={errors} />;
+      return <Section6 formData={formData} setFormData={setFormData} errors={errors} sanitizeDecimal={sanitizeDecimal} />;
     case 7:
-      return <Section7 formData={formData} setFormData={setFormData} errors={errors} />;
+      return <Section7 formData={formData} setFormData={setFormData} errors={errors} prefilledFields={prefilledFields} />;
     default:
       return null;
   }
@@ -727,54 +786,60 @@ function FormRadioGroup({
 }
 
 // Section 1 - Idea Evaluation
-function Section1({ formData, setFormData, errors }: any) {
+function Section1({ formData, setFormData, errors, prefilledFields = {} }: any) {
   return (
     <div className="space-y-6">
-      <FormInput
-        label="Business Name"
-        value={formData.businessName}
-        onChange={(e) => setFormData({ ...formData, businessName: e.target.value })}
-        placeholder="Your business name"
-        error={errors.businessName}
-      />
+      {!prefilledFields.businessName && (
+        <FormInput
+          label="Business Name"
+          value={formData.businessName}
+          onChange={(e) => setFormData({ ...formData, businessName: e.target.value })}
+          placeholder="Your business name"
+          error={errors.businessName}
+        />
+      )}
 
-      <FormTextarea
-        label="Business Description"
-        rows={4}
-        value={formData.businessDescription}
-        onChange={(e) => setFormData({ ...formData, businessDescription: e.target.value })}
-        placeholder="Describe what your business does in detail..."
-        error={errors.businessDescription}
-      />
+      {!prefilledFields.businessDescription && (
+        <FormTextarea
+          label="Business Description"
+          rows={4}
+          value={formData.businessDescription}
+          onChange={(e) => setFormData({ ...formData, businessDescription: e.target.value })}
+          placeholder="Describe what your business does in detail..."
+          error={errors.businessDescription}
+        />
+      )}
 
-      <FormInput
-        label="Website or Product Link"
-        required={false}
-        value={formData.website || ''}
-        onChange={(e) => setFormData({ ...formData, website: e.target.value })}
-        placeholder="https://yourstartup.com (optional)"
-        error={errors.website}
-      />
+      {!prefilledFields.website && (
+        <FormInput
+          label="Website or Product Link"
+          required={false}
+          value={formData.website || ''}
+          onChange={(e) => setFormData({ ...formData, website: e.target.value })}
+          placeholder="https://yourstartup.com (optional)"
+          error={errors.website}
+        />
+      )}
 
       <div className="space-y-3">
-        <label className="inline-flex items-center gap-2.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={Boolean(formData.is_registered)}
-            onChange={(e) => {
-              const checked = e.target.checked;
-              setFormData({
-                ...formData,
-                is_registered: checked,
-                registration_number: checked ? formData.registration_number : '',
-              });
-            }}
-            className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600 accent-blue-600 cursor-pointer"
-          />
-          <span>My Startup is registered</span>
-        </label>
+        <FormRadioGroup
+          label="Is your startup registered?"
+          value={formData.is_registered === true ? 'yes' : formData.is_registered === false ? 'no' : ''}
+          onChange={(val) =>
+            setFormData({
+              ...formData,
+              is_registered: val === 'yes',
+              registration_number: val === 'yes' ? formData.registration_number : '',
+            })
+          }
+          options={[
+            { value: 'yes', label: 'Yes' },
+            { value: 'no', label: 'No' },
+          ]}
+          error={errors.is_registered}
+        />
 
-        {formData.is_registered && (
+        {formData.is_registered === true && (
           <FormInput
             label="Registration Number"
             required={false}
@@ -1011,7 +1076,7 @@ function Section4({ formData, setFormData, errors }: any) {
 }
 
 // Section 5 - Business Model Validation
-function Section5({ formData, setFormData, errors }: any) {
+function Section5({ formData, setFormData, errors, sanitizeDecimal }: any) {
   return (
     <div className="space-y-6">
       <FormTextarea
@@ -1025,17 +1090,43 @@ function Section5({ formData, setFormData, errors }: any) {
 
       <FormInput
         label="Customer Acquisition Cost (CAC)"
+        inputMode="decimal"
         value={formData.customerAcquisitionCost}
-        onChange={(e) => setFormData({ ...formData, customerAcquisitionCost: e.target.value })}
-        placeholder="e.g., $50 per customer or $500 per customer"
+        onKeyDown={(e) => {
+          if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
+        }}
+        onPaste={(e) => {
+          e.preventDefault();
+          setFormData({
+            ...formData,
+            customerAcquisitionCost: sanitizeDecimal(e.clipboardData.getData('text')),
+          });
+        }}
+        onChange={(e) =>
+          setFormData({ ...formData, customerAcquisitionCost: sanitizeDecimal(e.target.value) })
+        }
+        placeholder="e.g., 50 or 500"
         error={errors.customerAcquisitionCost}
       />
 
       <FormInput
         label="Customer Lifetime Value (LTV)"
+        inputMode="decimal"
         value={formData.lifetimeValue}
-        onChange={(e) => setFormData({ ...formData, lifetimeValue: e.target.value })}
-        placeholder="e.g., $500 or $5000"
+        onKeyDown={(e) => {
+          if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
+        }}
+        onPaste={(e) => {
+          e.preventDefault();
+          setFormData({
+            ...formData,
+            lifetimeValue: sanitizeDecimal(e.clipboardData.getData('text')),
+          });
+        }}
+        onChange={(e) =>
+          setFormData({ ...formData, lifetimeValue: sanitizeDecimal(e.target.value) })
+        }
+        placeholder="e.g., 500 or 5000"
         error={errors.lifetimeValue}
       />
 
@@ -1066,30 +1157,69 @@ function Section5({ formData, setFormData, errors }: any) {
 }
 
 // Section 6 - Financial Projection
-function Section6({ formData, setFormData, errors }: any) {
+function Section6({ formData, setFormData, errors, sanitizeDecimal }: any) {
   return (
     <div className="space-y-6">
       <FormInput
         label="Projected Revenue (6 Months)"
+        inputMode="decimal"
         value={formData.projectedRevenue6M}
-        onChange={(e) => setFormData({ ...formData, projectedRevenue6M: e.target.value })}
-        placeholder="e.g., $100,000 or €50,000"
+        onKeyDown={(e) => {
+          if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
+        }}
+        onPaste={(e) => {
+          e.preventDefault();
+          setFormData({
+            ...formData,
+            projectedRevenue6M: sanitizeDecimal(e.clipboardData.getData('text')),
+          });
+        }}
+        onChange={(e) =>
+          setFormData({ ...formData, projectedRevenue6M: sanitizeDecimal(e.target.value) })
+        }
+        placeholder="e.g., 100000"
         error={errors.projectedRevenue6M}
       />
 
       <FormInput
         label="Projected Revenue (12 Months)"
+        inputMode="decimal"
         value={formData.projectedRevenue12M}
-        onChange={(e) => setFormData({ ...formData, projectedRevenue12M: e.target.value })}
-        placeholder="e.g., $500,000 or €250,000"
+        onKeyDown={(e) => {
+          if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
+        }}
+        onPaste={(e) => {
+          e.preventDefault();
+          setFormData({
+            ...formData,
+            projectedRevenue12M: sanitizeDecimal(e.clipboardData.getData('text')),
+          });
+        }}
+        onChange={(e) =>
+          setFormData({ ...formData, projectedRevenue12M: sanitizeDecimal(e.target.value) })
+        }
+        placeholder="e.g., 500000"
         error={errors.projectedRevenue12M}
       />
 
       <FormInput
         label="Funding Required"
+        inputMode="decimal"
         value={formData.fundingRequired}
-        onChange={(e) => setFormData({ ...formData, fundingRequired: e.target.value })}
-        placeholder="e.g., $500,000 or €250,000"
+        onKeyDown={(e) => {
+          if (['e', 'E', '+', '-'].includes(e.key)) e.preventDefault();
+        }}
+        onPaste={(e) => {
+          e.preventDefault();
+          setFormData({
+            ...formData,
+            fundingRequired: sanitizeDecimal(e.clipboardData.getData('text')),
+          });
+        }}
+        onChange={(e) =>
+          setFormData({ ...formData, fundingRequired: sanitizeDecimal(e.target.value) })
+        }
+        placeholder="e.g., 500000"
         error={errors.fundingRequired}
       />
 
@@ -1121,17 +1251,19 @@ function Section6({ formData, setFormData, errors }: any) {
 }
 
 // Section 7 - Founder Skills Validation
-function Section7({ formData, setFormData, errors }: any) {
+function Section7({ formData, setFormData, errors, prefilledFields = {} }: any) {
   return (
     <div className="space-y-6">
-      <FormInput
-        label="Founder Full Name"
-        required={false}
-        value={formData.fullName || ''}
-        onChange={(e: any) => setFormData({ ...formData, fullName: e.target.value })}
-        placeholder="e.g. Jane Doe"
-        error={errors.fullName}
-      />
+      {!prefilledFields.fullName && (
+        <FormInput
+          label="Founder Full Name"
+          required={false}
+          value={formData.fullName || ''}
+          onChange={(e: any) => setFormData({ ...formData, fullName: e.target.value })}
+          placeholder="e.g. Jane Doe"
+          error={errors.fullName}
+        />
+      )}
 
       <FormTextarea
         label="Founder Background"

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   Award,
   Users,
@@ -22,9 +22,11 @@ import {
   GraduationCap,
   Star,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import { MilestoneItem, ScheduleEventItem } from './types';
 import { FileViewerModal } from '@/frontend/components/common/FileViewerModal';
+import { AddCoIncubatorModal } from '@/frontend/components/startups/AddCoIncubatorModal';
 import { apiClient } from '@/services/apiClient';
 import { supabase } from '@/backend/lib/supabase';
 
@@ -71,6 +73,8 @@ export function OverviewTab({
   const [coIncubations, setCoIncubations] = useState<any[]>([]);
   const [coIncubMous, setCoIncubMous] = useState<any[]>([]);
   const [isLoadingCoIncubations, setIsLoadingCoIncubations] = useState(true);
+  const [coIncubationsError, setCoIncubationsError] = useState<string | null>(null);
+  const [isCoIncubModalOpen, setIsCoIncubModalOpen] = useState(false);
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [availableMentors, setAvailableMentors] = useState<any[]>([]);
   const [loadingMentorSlots, setLoadingMentorSlots] = useState(false);
@@ -96,37 +100,41 @@ export function OverviewTab({
     }
   }, [startup?.milestones]);
 
-  // Fetch active co-incubations for this startup
-  useEffect(() => {
-    let isMounted = true;
-    async function loadCoIncubations() {
-      if (!startup?.id) {
-        setIsLoadingCoIncubations(false);
-        return;
-      }
-      try {
-        const [res, mouRes] = await Promise.all([
-          apiClient.get(`/startups/${startup.id}/co-incubations`),
-          apiClient.get('/startup/mous', { params: { startup_id: startup.id } }).catch(() => null),
-        ]);
-        if (isMounted && res.data?.success && Array.isArray(res.data.data)) {
-          const active = res.data.data.filter((item: any) => item.status?.toLowerCase() === 'active');
-          setCoIncubations(active);
-        }
-        if (isMounted && mouRes?.data?.success && Array.isArray(mouRes.data.data)) {
-          setCoIncubMous(mouRes.data.data);
-        }
-      } catch (err) {
-        console.warn('Failed to load co-incubations in OverviewTab:', err);
-      } finally {
-        if (isMounted) setIsLoadingCoIncubations(false);
-      }
+  const loadCoIncubations = useCallback(async () => {
+    if (!startup?.id) {
+      setCoIncubations([]);
+      setCoIncubationsError(null);
+      setIsLoadingCoIncubations(false);
+      return;
     }
-    loadCoIncubations();
-    return () => {
-      isMounted = false;
-    };
+    setIsLoadingCoIncubations(true);
+    setCoIncubationsError(null);
+    try {
+      const [res, mouRes] = await Promise.all([
+        apiClient.get(`/startups/${startup.id}/co-incubations`),
+        apiClient.get('/startup/mous', { params: { startup_id: startup.id } }).catch(() => null),
+      ]);
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        setCoIncubations(res.data.data);
+      } else {
+        setCoIncubationsError(res.data?.message || 'Failed to load co-incubation requests');
+      }
+      if (mouRes?.data?.success && Array.isArray(mouRes.data.data)) {
+        setCoIncubMous(mouRes.data.data);
+      }
+    } catch (err: any) {
+      console.warn('Failed to load co-incubations in OverviewTab:', err);
+      setCoIncubationsError(
+        err?.response?.data?.message || err?.message || 'Failed to load co-incubation requests'
+      );
+    } finally {
+      setIsLoadingCoIncubations(false);
+    }
   }, [startup?.id]);
+
+  useEffect(() => {
+    loadCoIncubations();
+  }, [loadCoIncubations]);
 
   const reloadSchedule = async () => {
     if (!startup?.id) return;
@@ -603,14 +611,45 @@ export function OverviewTab({
         {/* Co-incubation Card */}
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 sm:p-6 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4">
-              <div className="flex items-center gap-2">
-                <GraduationCap className="w-4 h-4 text-indigo-600" />
-                <h3 className="text-base font-medium text-slate-900">Co-incubation</h3>
+            <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-100 mb-4">
+              <div className="flex items-center gap-2 min-w-0">
+                <GraduationCap className="w-4 h-4 text-indigo-600 shrink-0" />
+                <h3 className="text-base font-medium text-slate-900 truncate">Co-incubation</h3>
+                {(() => {
+                  const activeCount = coIncubations.filter(
+                    (c) => c.status?.toLowerCase() === 'active'
+                  ).length;
+                  const badgeLabel =
+                    activeCount > 0
+                      ? `${activeCount} Active`
+                      : coIncubations.length > 0
+                        ? `${coIncubations.length} ${coIncubations.length === 1 ? 'Request' : 'Requests'}`
+                        : '0 Requests';
+                  return (
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-medium border shrink-0 ${
+                        activeCount > 0
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : coIncubations.length > 0
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {badgeLabel}
+                    </span>
+                  );
+                })()}
               </div>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
-                {coIncubations.length > 0 ? `${coIncubations.length} Active` : 'None'}
-              </span>
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={() => setIsCoIncubModalOpen(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Request co-incubation
+                </button>
+              )}
             </div>
 
             {isLoadingCoIncubations ? (
@@ -618,20 +657,85 @@ export function OverviewTab({
                 <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600" />
                 <p className="text-xs">Loading co-incubation...</p>
               </div>
+            ) : coIncubationsError ? (
+              <div className="py-6 text-center space-y-2.5">
+                <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto text-rose-500">
+                  <AlertCircle className="w-5 h-5" />
+                </div>
+                <p className="text-xs text-rose-600 max-w-[240px] mx-auto">{coIncubationsError}</p>
+                <button
+                  type="button"
+                  onClick={loadCoIncubations}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Retry
+                </button>
+              </div>
             ) : coIncubations.length === 0 ? (
-              <div className="py-8 text-center space-y-2">
+              <div className="py-7 text-center space-y-2.5">
                 <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center mx-auto text-slate-400">
                   <GraduationCap className="w-5 h-5" />
                 </div>
                 <p className="text-sm font-semibold text-slate-800">No co-incubation yet</p>
-                <p className="text-xs text-slate-400 max-w-[220px] mx-auto">
-                  Active co-incubation partnerships with partner incubators will appear here.
+                <p className="text-xs text-slate-400 max-w-[230px] mx-auto">
+                  Partner with another incubator for lab access, mentors, or funding.
                 </p>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setIsCoIncubModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Request co-incubation
+                  </button>
+                )}
               </div>
             ) : (
               <div className="space-y-3.5 divide-y divide-slate-100 max-h-[260px] overflow-y-auto pr-1">
                 {coIncubations.map((item) => {
                   const partnerName = item.co_incubator?.name || item.co_incubator_name || 'Partner incubator';
+                  const statusLower = (item.status || 'pending_home_approval').toLowerCase();
+                  const isActive = statusLower === 'active';
+                  const statusMeta: Record<string, { label: string; cls: string }> = {
+                    pending_home_approval: {
+                      label: 'Pending home approval',
+                      cls: 'bg-amber-50 text-amber-700 border-amber-200',
+                    },
+                    pending_partner: {
+                      label: 'Pending partner',
+                      cls: 'bg-blue-50 text-blue-700 border-blue-200',
+                    },
+                    pending: {
+                      label: 'Pending partner',
+                      cls: 'bg-blue-50 text-blue-700 border-blue-200',
+                    },
+                    active: {
+                      label: 'Active',
+                      cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                    },
+                    rejected: {
+                      label: 'Rejected',
+                      cls: 'bg-rose-50 text-rose-700 border-rose-200',
+                    },
+                    ended: {
+                      label: 'Ended',
+                      cls: 'bg-slate-100 text-slate-600 border-slate-200',
+                    },
+                  };
+                  const pill = statusMeta[statusLower] || {
+                    label: statusLower.replace(/_/g, ' '),
+                    cls: 'bg-slate-100 text-slate-600 border-slate-200',
+                  };
+                  const rawDate = item.requested_at || item.created_at;
+                  const formattedDate = rawDate
+                    ? new Date(rawDate).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                    : null;
                   const scopes: string[] = Array.isArray(item.shared_scope) ? item.shared_scope : [];
                   const matchedMou = coIncubMous.find(
                     (m) =>
@@ -663,39 +767,50 @@ export function OverviewTab({
                               {partnerName.slice(0, 2).toUpperCase()}
                             </div>
                           )}
-                          <p className="text-sm font-semibold text-slate-900 truncate">{partnerName}</p>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900 truncate">{partnerName}</p>
+                            {formattedDate && (
+                              <p className="text-[11px] text-slate-400">{formattedDate}</p>
+                            )}
+                          </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
-                          {mouExpiringSoon && (
+                          {isActive && mouExpiringSoon && (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                               Expiring soon
                             </span>
                           )}
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 capitalize">
-                            {matchedMou?.status ? `MOU: ${matchedMou.status}` : 'Active'}
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${pill.cls}`}
+                          >
+                            {pill.label}
                           </span>
                         </div>
                       </div>
 
-                      <div>
-                        <span className="text-[11px] text-slate-500 font-medium block mb-1">What they provide</span>
-                        {scopes.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {scopes.map((s) => (
-                              <span
-                                key={s}
-                                className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200"
-                              >
-                                {SCOPE_LABELS[s] || s}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-400 italic">Incubation support</span>
-                        )}
-                      </div>
+                      {isActive && (
+                        <div>
+                          <span className="text-[11px] text-slate-500 font-medium block mb-1">
+                            What they provide
+                          </span>
+                          {scopes.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              {scopes.map((s) => (
+                                <span
+                                  key={s}
+                                  className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200"
+                                >
+                                  {SCOPE_LABELS[s] || s}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400 italic">Incubation support</span>
+                          )}
+                        </div>
+                      )}
 
-                      {(matchedMou?.end_date || matchedMou?.signed_file_url) && (
+                      {isActive && (matchedMou?.end_date || matchedMou?.signed_file_url) && (
                         <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 pt-0.5">
                           <span>
                             {matchedMou?.end_date
@@ -1352,6 +1467,16 @@ export function OverviewTab({
           </form>
         </div>
       )}
+
+      <AddCoIncubatorModal
+        isOpen={isCoIncubModalOpen}
+        onClose={() => setIsCoIncubModalOpen(false)}
+        mode="startup"
+        startupId={startup?.id}
+        startupName={startup?.startup_name || startup?.name || 'Startup'}
+        homeIncubatorId={startup?.organization_id}
+        onSuccess={loadCoIncubations}
+      />
     </div>
   );
 }
