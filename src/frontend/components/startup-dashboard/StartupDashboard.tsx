@@ -412,7 +412,7 @@ export default function StartupDashboard({
 
       {/* Single White Header with One Bottom Border */}
       <header className="bg-white border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+        <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           {/* Left: Startup Name + Cohort & Track Badges */}
           <div className="flex items-center gap-3 min-w-0">
             {readOnly ? (
@@ -597,7 +597,7 @@ export default function StartupDashboard({
 
       {/* Tabs Directly Below, Left-Aligned & Sticky */}
       <nav className="sticky top-0 z-20 bg-white border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-6 flex items-center gap-6 h-11 overflow-x-auto scrollbar-none">
+        <div className="w-full px-4 sm:px-6 lg:px-8 flex items-center gap-6 h-11 overflow-x-auto scrollbar-none">
           <button
             type="button"
             onClick={() => setActiveTab('overview')}
@@ -709,8 +709,8 @@ export default function StartupDashboard({
         </div>
       </nav>
 
-      {/* Main Container Sharing Exact Same max-w-7xl mx-auto px-6 */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-6 py-6 space-y-6">
+      {/* Full-Width Main Container matching Incubator Dashboard layout */}
+      <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <div className="transition-all duration-200">
           {activeTab === 'overview' && (
             <OverviewTab

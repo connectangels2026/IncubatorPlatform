@@ -164,7 +164,7 @@ export default function StartupDetailPage() {
       </header>
 
       {/* Main Full-Width Container */}
-      <main className="w-full max-w-7xl mx-auto px-4 sm:px-8 lg:px-10 py-6 space-y-6">
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* Hero Card */}
         <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-start sm:items-center gap-4">
