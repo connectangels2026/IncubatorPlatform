@@ -20,26 +20,29 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: 'Validation Error: status is required' }, { status: 400 });
     }
 
+    const effectiveUser = { ...user!, organization_id: user?.organization_id || orgId || undefined };
+
     let updated: any;
-    if (targetStatus === 'active') {
-      updated = await CoIncubationService.decideCoIncubation(id, 'accept', user!);
+    if (targetStatus === 'active' || targetStatus === 'pending_partner') {
+      updated = await CoIncubationService.decideCoIncubation(id, 'accept', effectiveUser);
     } else if (targetStatus === 'rejected') {
       const reason = body.reject_reason || body.reason;
       if (!reason || !reason.trim()) {
         return NextResponse.json({ error: 'Validation Error: reject_reason is required when rejecting a co-incubation request' }, { status: 400 });
       }
-      updated = await CoIncubationService.decideCoIncubation(id, 'reject', user!, reason);
+      updated = await CoIncubationService.decideCoIncubation(id, 'reject', effectiveUser, reason);
     } else if (targetStatus === 'ended') {
-      updated = await CoIncubationService.endCoIncubation(id, user!, body.reason);
+      updated = await CoIncubationService.endCoIncubation(id, effectiveUser, body.reason);
     } else {
       return NextResponse.json({ error: `Invalid status transition: '${targetStatus}'` }, { status: 400 });
     }
 
-    if (targetStatus === 'active' || targetStatus === 'rejected' || targetStatus === 'ended') {
-      await supabaseAdmin.from('mous').update({ status: targetStatus }).eq('collab_id', id);
+    const finalStatus = updated?.status || targetStatus;
+    if (finalStatus === 'active' || finalStatus === 'rejected' || finalStatus === 'ended') {
+      await supabaseAdmin.from('mous').update({ status: finalStatus }).eq('collab_id', id);
     }
 
-    if (targetStatus === 'active' || targetStatus === 'ended') {
+    if (finalStatus === 'active' || finalStatus === 'ended') {
       try {
         const { data: collab } = await supabaseAdmin
           .from('co_incubations')
@@ -58,9 +61,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
             await supabaseAdmin.from('notifications').insert({
               organization_id: st.organization_id,
               recipient_id: st.founder_id,
-              title: targetStatus === 'active' ? 'Co-incubation accepted' : 'Co-incubation ended',
+              title: finalStatus === 'active' ? 'Co-incubation accepted' : 'Co-incubation ended',
               message:
-                targetStatus === 'active'
+                finalStatus === 'active'
                   ? 'Your startup co-incubation partnership has been accepted and is now active.'
                   : 'A co-incubation partnership for your startup has ended.',
               notification_type: 'co_incubation_status',

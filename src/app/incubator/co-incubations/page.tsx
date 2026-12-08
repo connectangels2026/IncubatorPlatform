@@ -142,17 +142,27 @@ export default function CoIncubationsPage() {
     loadData();
   }, []);
 
-  // Partition requests: Incoming (co_incubator_id === currentOrgId) vs Sent (primary_incubator_id === currentOrgId)
+  // Partition requests: Incoming (partner requests OR home approval requests from own startups) vs Sent
   const incomingRequests = useMemo(() => {
-    return coincubations.filter((c) => !currentOrgId || c.co_incubator_id === currentOrgId);
+    return coincubations.filter((c) => {
+      if (!currentOrgId) return true;
+      if (c.primary_incubator_id === currentOrgId && (c.status as string) === 'pending_home_approval') return true;
+      if (c.co_incubator_id === currentOrgId && (c.status as string) !== 'pending_home_approval') return true;
+      return false;
+    });
   }, [coincubations, currentOrgId]);
 
   const sentRequests = useMemo(() => {
-    return coincubations.filter((c) => currentOrgId && c.primary_incubator_id === currentOrgId);
+    return coincubations.filter(
+      (c) => currentOrgId && c.primary_incubator_id === currentOrgId && (c.status as string) !== 'pending_home_approval'
+    );
   }, [coincubations, currentOrgId]);
 
   const incomingPendingCount = useMemo(() => {
-    return incomingRequests.filter((c) => c.status === 'pending').length;
+    return incomingRequests.filter((c) => {
+      const st = c.status as string;
+      return st === 'pending' || st === 'pending_partner' || st === 'pending_home_approval';
+    }).length;
   }, [incomingRequests]);
 
   // Group by partner incubator for Partners tab
@@ -239,13 +249,20 @@ export default function CoIncubationsPage() {
     }
   };
 
-  // Actions: Accept request
+  // Actions: Accept / Approve request
   const handleAcceptRequest = async (id: string) => {
+    const target = coincubations.find((c) => c.id === id);
+    const isHomeStage = (target?.status as string) === 'pending_home_approval';
+    if (!isHomeStage && !mouByCollabId[id]?.is_signed) {
+      alert('Please upload the signed MOU before accepting this co-incubation request.');
+      return;
+    }
     try {
       setActionInProgress(id);
-      await apiClient.put(`/co-incubations/${id}/status`, { status: 'active' });
+      const res = await apiClient.put(`/co-incubations/${id}/status`, { status: 'active' });
+      const nextStatus = res.data?.data?.status || 'active';
       setCoincubations((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, status: 'active', start_date: new Date().toISOString() } : c))
+        prev.map((c) => (c.id === id ? { ...c, status: nextStatus, start_date: nextStatus === 'active' ? new Date().toISOString() : c.start_date } : c))
       );
     } catch (err: any) {
       console.error('Accept error:', err);
@@ -586,7 +603,12 @@ export default function CoIncubationsPage() {
                     const partnerName = req.co_incubator?.name || 'Partner Incubator';
                     const scopes: string[] = Array.isArray(req.shared_scope) ? req.shared_scope : [];
                     const isIncoming = requestSubTab === 'incoming';
-                    const isPending = req.status === 'pending';
+                    const reqStatus = req.status as string;
+                    const isHomeApproval = reqStatus === 'pending_home_approval' && req.primary_incubator_id === currentOrgId;
+                    const isPending =
+                      reqStatus === 'pending' ||
+                      (reqStatus === 'pending_partner' && (!currentOrgId || req.co_incubator_id === currentOrgId)) ||
+                      isHomeApproval;
                     const isDeclining = decliningId === req.id;
 
                     return (
@@ -679,11 +701,15 @@ export default function CoIncubationsPage() {
                                   : 'bg-slate-100 text-slate-600 border-slate-200'
                               }`}
                             >
-                              {req.status === 'active'
+                              {(req.status as string) === 'active'
                                 ? 'Active'
-                                : req.status === 'pending'
+                                : (req.status as string) === 'pending_home_approval'
+                                ? 'Pending Home Approval'
+                                : (req.status as string) === 'pending_partner'
+                                ? 'Pending Partner'
+                                : (req.status as string) === 'pending'
                                 ? 'Pending'
-                                : req.status === 'rejected'
+                                : (req.status as string) === 'rejected'
                                 ? 'Declined'
                                 : 'Ended'}
                             </span>
@@ -772,8 +798,8 @@ export default function CoIncubationsPage() {
                                         if (r?.data?.data) {
                                           setMouByCollabId((prev) => ({ ...prev, [req.id]: r.data.data }));
                                         }
-                                      } catch {
-                                        // Ignore
+                                      } catch (err: any) {
+                                        alert(err?.response?.data?.error || 'Failed to upload signed MOU');
                                       } finally {
                                         setUploadingMouId(null);
                                       }
@@ -794,11 +820,19 @@ export default function CoIncubationsPage() {
                                 <button
                                   type="button"
                                   onClick={() => handleAcceptRequest(req.id)}
-                                  disabled={actionInProgress === req.id}
-                                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition cursor-pointer inline-flex items-center gap-1.5"
+                                  disabled={
+                                    actionInProgress === req.id ||
+                                    (!isHomeApproval && !mouByCollabId[req.id]?.is_signed)
+                                  }
+                                  title={
+                                    !isHomeApproval && !mouByCollabId[req.id]?.is_signed
+                                      ? 'Upload signed MOU before accepting'
+                                      : undefined
+                                  }
+                                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition cursor-pointer inline-flex items-center gap-1.5"
                                 >
                                   {actionInProgress === req.id && <Loader2 className="w-3 h-3 animate-spin" />}
-                                  <span>Accept</span>
+                                  <span>{isHomeApproval ? 'Approve' : 'Accept'}</span>
                                 </button>
                               </div>
                             )}

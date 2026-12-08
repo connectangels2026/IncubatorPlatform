@@ -92,6 +92,34 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (body.application_type === 'incubator') {
+      const rawReg = body.is_registered ?? body.form_data?.is_registered;
+      if (typeof rawReg !== 'boolean') {
+        return NextResponse.json(
+          { error: 'Validation Error: Please select whether your startup is registered (Yes/No).' },
+          { status: 400 }
+        );
+      }
+      const numericKeys = [
+        'customerAcquisitionCost',
+        'lifetimeValue',
+        'projectedRevenue6M',
+        'projectedRevenue12M',
+        'fundingRequired',
+      ];
+      for (const key of numericKeys) {
+        const val = body.form_data?.[key];
+        if (val !== undefined && val !== null && String(val).trim() !== '') {
+          if (!/^\d+(\.\d+)?$/.test(String(val).trim())) {
+            return NextResponse.json(
+              { error: `Validation Error: ${key} must be a valid number.` },
+              { status: 400 }
+            );
+          }
+        }
+      }
+    }
+
     // Try optional auth or fallback to guest applicant
     const { user } = await verifyAuth(req);
     const cleanEmail = body.applicant_email.toLowerCase().trim();

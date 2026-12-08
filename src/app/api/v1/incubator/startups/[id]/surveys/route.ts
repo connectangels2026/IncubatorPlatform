@@ -4,9 +4,12 @@ import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
 
 export const dynamic = 'force-dynamic';
 
-async function resolveSessionIncubatorId(user: any): Promise<string | null> {
+const isUuid = (v?: string | null) =>
+  Boolean(v && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v));
+
+async function resolveSessionIncubatorId(req: NextRequest, user: any): Promise<string | null> {
   if (user?.organization_id) return user.organization_id;
-  if (user?.id) {
+  if (isUuid(user?.id)) {
     const { data: org } = await supabaseAdmin
       .from('organizations')
       .select('id')
@@ -15,12 +18,40 @@ async function resolveSessionIncubatorId(user: any): Promise<string | null> {
     if (org?.id) return org.id;
   }
   if (user?.email) {
+    const emailLower = user.email.trim().toLowerCase();
     const { data: uRec } = await supabaseAdmin
       .from('users')
       .select('organization_id')
-      .ilike('email', user.email)
+      .ilike('email', emailLower)
       .maybeSingle();
     if (uRec?.organization_id) return uRec.organization_id;
+
+    const { data: orgByEmail } = await supabaseAdmin
+      .from('organizations')
+      .select('id')
+      .ilike('founder_email', emailLower)
+      .maybeSingle();
+    if (orgByEmail?.id) return orgByEmail.id;
+
+    const { data: collab } = await supabaseAdmin
+      .from('organization_collaborators')
+      .select('organization_id')
+      .ilike('email', emailLower)
+      .eq('status', 'active')
+      .limit(1)
+      .maybeSingle();
+    if (collab?.organization_id) return collab.organization_id;
+  }
+  const role = (user?.role || '').toLowerCase();
+  const isStaff =
+    role === 'super-admin' ||
+    role === 'super_admin' ||
+    role === 'admin' ||
+    role.includes('incubator') ||
+    user?.id === 'mock-user-admin';
+  if (isStaff) {
+    const reqOrg = req.headers.get('x-org-id') || req.nextUrl.searchParams.get('org_id');
+    if (isUuid(reqOrg)) return reqOrg;
   }
   return null;
 }
@@ -56,7 +87,7 @@ export async function GET(
     const { user, errorResponse } = await verifyAuth(req);
     if (errorResponse) return errorResponse;
 
-    const incubatorId = await resolveSessionIncubatorId(user);
+    const incubatorId = await resolveSessionIncubatorId(req, user);
     if (!incubatorId) {
       return NextResponse.json({ error: 'Organization ID not found in session' }, { status: 403 });
     }
@@ -91,7 +122,7 @@ export async function PATCH(
     const { user, errorResponse } = await verifyAuth(req);
     if (errorResponse) return errorResponse;
 
-    const incubatorId = await resolveSessionIncubatorId(user);
+    const incubatorId = await resolveSessionIncubatorId(req, user);
     if (!incubatorId) {
       return NextResponse.json({ error: 'Organization ID not found in session' }, { status: 403 });
     }
@@ -134,7 +165,7 @@ export async function POST(
     const { user, errorResponse } = await verifyAuth(req);
     if (errorResponse) return errorResponse;
 
-    const incubatorId = await resolveSessionIncubatorId(user);
+    const incubatorId = await resolveSessionIncubatorId(req, user);
     if (!incubatorId) {
       return NextResponse.json({ error: 'Organization ID not found in session' }, { status: 403 });
     }

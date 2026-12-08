@@ -6,7 +6,7 @@ export interface CoIncubationRecord {
   startup_id: string;
   primary_incubator_id: string;
   co_incubator_id: string;
-  status: 'pending' | 'active' | 'rejected' | 'ended';
+  status: 'pending' | 'pending_home_approval' | 'pending_partner' | 'active' | 'rejected' | 'ended';
   message?: string | null;
   reject_reason?: string | null;
   shared_scope?: string[] | Record<string, any> | null;
@@ -129,7 +129,7 @@ export class CoIncubationService {
       .select('id, status')
       .eq('startup_id', params.startup_id)
       .eq('co_incubator_id', params.co_incubator_id)
-      .in('status', ['pending', 'active'])
+      .in('status', ['pending', 'pending_home_approval', 'pending_partner', 'active'])
       .maybeSingle();
 
     if (existing) {
@@ -218,6 +218,118 @@ export class CoIncubationService {
     return created;
   }
 
+  static async requestCoIncubationFromStartup(
+    params: {
+      startup_id: string;
+      co_incubator_id: string;
+      shared_scope?: string[];
+      message?: string;
+    },
+    user: UserContext
+  ): Promise<CoIncubationRecord> {
+    if (!user) throw new Error('Unauthorized: User authentication required');
+    if (!params.startup_id) throw new Error('startup_id is required');
+    if (!params.co_incubator_id) throw new Error('Partner incubator is required');
+
+    const { data: startup, error: stErr } = await supabaseAdmin
+      .from('startups')
+      .select('id, organization_id, startup_name, founder_id, founder_email')
+      .eq('id', params.startup_id)
+      .maybeSingle();
+
+    if (stErr || !startup) {
+      throw new Error(stErr ? `Startup lookup failed: ${stErr.message}` : 'Startup not found');
+    }
+
+    const emailLower = (user.email || '').trim().toLowerCase();
+    const isOwner =
+      (user.id && startup.founder_id && user.id === startup.founder_id) ||
+      Boolean(emailLower && startup.founder_email && startup.founder_email.toLowerCase() === emailLower);
+
+    if (!isOwner) {
+      throw new Error('Forbidden: You can only request co-incubation for your own startup');
+    }
+
+    const homeIncubatorId = startup.organization_id;
+    if (!homeIncubatorId) {
+      throw new Error('Startup does not have a home incubator assigned');
+    }
+    if (homeIncubatorId === params.co_incubator_id) {
+      throw new Error('Partner incubator must be different from your home incubator');
+    }
+
+    const { data: partnerOrg } = await supabaseAdmin
+      .from('organizations')
+      .select('id, name, logo_url')
+      .eq('id', params.co_incubator_id)
+      .maybeSingle();
+
+    if (!partnerOrg) {
+      throw new Error('Partner incubator not found');
+    }
+
+    const { data: existing } = await supabaseAdmin
+      .from('co_incubations')
+      .select('id, status')
+      .eq('startup_id', params.startup_id)
+      .eq('co_incubator_id', params.co_incubator_id)
+      .in('status', ['pending', 'pending_home_approval', 'pending_partner', 'active'])
+      .maybeSingle();
+
+    if (existing) {
+      throw new Error(`A co-incubation request (${existing.status}) already exists for this partner incubator`);
+    }
+
+    const now = new Date().toISOString();
+    const finalSharedScope =
+      Array.isArray(params.shared_scope) && params.shared_scope.length > 0
+        ? params.shared_scope
+        : DEFAULT_SHARED_SCOPE;
+    const validRequestedBy = await CoIncubationService.resolveValidUserId(user, homeIncubatorId);
+
+    const { data: inserted, error: insErr } = await supabaseAdmin
+      .from('co_incubations')
+      .insert({
+        startup_id: params.startup_id,
+        primary_incubator_id: homeIncubatorId,
+        co_incubator_id: params.co_incubator_id,
+        status: 'pending_home_approval',
+        message: params.message?.trim() || null,
+        shared_scope: finalSharedScope,
+        requested_by: validRequestedBy,
+        requested_at: now,
+        created_at: now,
+        updated_at: now,
+      })
+      .select()
+      .single();
+
+    if (insErr) {
+      throw new Error(`Failed to create co-incubation request: ${insErr.message}`);
+    }
+
+    try {
+      await NotificationService.createNotification({
+        organization_id: homeIncubatorId,
+        recipient_id: homeIncubatorId,
+        title: 'Startup Co-Incubation Request',
+        message: `${startup.startup_name || 'A startup'} requested co-incubation with ${partnerOrg.name}.`,
+        notification_type: 'general',
+        related_entity_type: 'co_incubation',
+        related_entity_id: inserted.id,
+        send_email: true,
+        send_in_app: true,
+      });
+    } catch {
+      // Non-blocking notification
+    }
+
+    return {
+      ...inserted,
+      co_incubator: partnerOrg,
+    };
+  }
+
   /**
    * Decide Co-Incubation (Accept or Reject)
    * Allowed ONLY by the co_incubator organization
@@ -247,18 +359,30 @@ export class CoIncubationService {
       throw new Error('Co-incubation request not found');
     }
 
-    if (coinc.status !== 'pending') {
+    if (
+      coinc.status !== 'pending' &&
+      coinc.status !== 'pending_home_approval' &&
+      coinc.status !== 'pending_partner'
+    ) {
       throw new Error(`Cannot decide request with current status '${coinc.status}'`);
     }
 
-    // 2. Authorization: Only the co_incubator organization can decide
     const isSuperAdmin = user.role === 'super-admin' || user.role === 'super_admin';
-    if (!isSuperAdmin && user.organization_id && user.organization_id !== coinc.co_incubator_id) {
-      throw new Error('Forbidden: Only the partner co-incubator organization can accept or reject this request');
+    const isHomeApprovalStage = coinc.status === 'pending_home_approval';
+
+    if (isHomeApprovalStage) {
+      if (!isSuperAdmin && user.organization_id && user.organization_id !== coinc.primary_incubator_id) {
+        throw new Error('Forbidden: Only the home incubator can approve or reject this startup request');
+      }
+    } else {
+      if (!isSuperAdmin && user.organization_id && user.organization_id !== coinc.co_incubator_id) {
+        throw new Error('Forbidden: Only the partner co-incubator organization can accept or reject this request');
+      }
     }
 
     const now = new Date().toISOString();
-    const validDecidedBy = await CoIncubationService.resolveValidUserId(user, coinc.co_incubator_id);
+    const actingOrgId = isHomeApprovalStage ? coinc.primary_incubator_id : coinc.co_incubator_id;
+    const validDecidedBy = await CoIncubationService.resolveValidUserId(user, actingOrgId);
     const updates: any = {
       decided_by: validDecidedBy,
       decided_at: now,
@@ -266,8 +390,23 @@ export class CoIncubationService {
     };
 
     if (decision === 'accept') {
-      updates.status = 'active';
-      updates.start_date = now;
+      if (isHomeApprovalStage) {
+        updates.status = 'pending_partner';
+      } else {
+        const { data: signedMou } = await supabaseAdmin
+          .from('mous')
+          .select('id, is_signed')
+          .eq('collab_id', id)
+          .eq('is_signed', true)
+          .limit(1)
+          .maybeSingle();
+
+        if (!signedMou) {
+          throw new Error('Signed MOU must be uploaded before accepting this co-incubation request');
+        }
+        updates.status = 'active';
+        updates.start_date = now;
+      }
     } else {
       if (!rejectReason || !rejectReason.trim()) {
         throw new Error('A rejection reason is required when declining a co-incubation request');
@@ -292,29 +431,49 @@ export class CoIncubationService {
 
     // 3. Notifications
     try {
-      // Notification to primary incubator
-      await NotificationService.createNotification({
-        organization_id: coinc.primary_incubator_id,
-        recipient_id: coinc.primary_incubator_id,
-        title: decision === 'accept' ? 'Co-Incubation Accepted' : 'Co-Incubation Declined',
-        message: decision === 'accept'
-          ? `${partnerName} has accepted co-incubation for ${startupTitle}.`
-          : `${partnerName} declined co-incubation for ${startupTitle}. Reason: ${updates.reject_reason}`,
-        notification_type: 'general',
-        related_entity_type: 'co_incubation',
-        related_entity_id: id,
-        send_email: true,
-        send_in_app: true,
-        metadata: {
-          url: `/incubator/startups?open=${coinc.startup_id}&tab=network`,
-          action_url: `/incubator/startups?open=${coinc.startup_id}&tab=network`,
-          co_incubation_id: id,
-          startup_id: coinc.startup_id,
-        },
-      });
+      if (isHomeApprovalStage && decision === 'accept') {
+        await NotificationService.createNotification({
+          organization_id: coinc.co_incubator_id,
+          recipient_id: coinc.co_incubator_id,
+          title: 'Co-Incubation Request',
+          message: `${coinc.primary_org?.name || 'Home incubator'} approved ${startupTitle}'s co-incubation request for your review.`,
+          notification_type: 'general',
+          related_entity_type: 'co_incubation',
+          related_entity_id: id,
+          send_email: true,
+          send_in_app: true,
+          metadata: {
+            url: '/incubator/co-incubations',
+            action_url: '/incubator/co-incubations',
+            co_incubation_id: id,
+            startup_id: coinc.startup_id,
+          },
+        });
+      } else {
+        // Notification to primary incubator
+        await NotificationService.createNotification({
+          organization_id: coinc.primary_incubator_id,
+          recipient_id: coinc.primary_incubator_id,
+          title: decision === 'accept' ? 'Co-Incubation Accepted' : 'Co-Incubation Declined',
+          message: decision === 'accept'
+            ? `${partnerName} has accepted co-incubation for ${startupTitle}.`
+            : `${isHomeApprovalStage ? 'Home incubator' : partnerName} declined co-incubation for ${startupTitle}. Reason: ${updates.reject_reason}`,
+          notification_type: 'general',
+          related_entity_type: 'co_incubation',
+          related_entity_id: id,
+          send_email: true,
+          send_in_app: true,
+          metadata: {
+            url: `/incubator/startups?open=${coinc.startup_id}&tab=network`,
+            action_url: `/incubator/startups?open=${coinc.startup_id}&tab=network`,
+            co_incubation_id: id,
+            startup_id: coinc.startup_id,
+          },
+        });
+      }
 
-      // If accepted: Notification to startup founder
-      if (decision === 'accept') {
+      // If partner accepted (now active): Notification to startup founder
+      if (decision === 'accept' && !isHomeApprovalStage) {
         const startupRecipient = coinc.startups?.founder_id || coinc.startups?.founder_email || coinc.startup_id;
         await NotificationService.createNotification({
           organization_id: coinc.primary_incubator_id,
@@ -549,6 +708,9 @@ export class CoIncubationService {
         co_incubator_id,
         status,
         message,
+        reject_reason,
+        requested_by,
+        requested_at,
         shared_scope,
         duration_months,
         start_date,
@@ -558,7 +720,6 @@ export class CoIncubationService {
         co_incubator:organizations!co_incubations_co_incubator_id_fkey(id, name, slug, logo_url)
       `)
       .eq('startup_id', startupId)
-      .eq('status', 'active')
       .order('created_at', { ascending: false });
 
     if (error) {
