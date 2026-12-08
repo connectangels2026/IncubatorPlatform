@@ -822,9 +822,9 @@
     "semantic_hash": ""
   },
   "src/app/super-admin/organizations/page.tsx": {
-    "mtime": 1796744944.7272184,
-    "seen": 1796745038.96136,
-    "ast_hash": "36e426848db029a37c6e488eae9b6667",
+    "mtime": 1796745736.5512626,
+    "seen": 1796745830.0240571,
+    "ast_hash": "7dac199870db046ad9aabc038b7bd404",
     "semantic_hash": ""
   },
   "src/app/super-admin/page.tsx": {
@@ -2844,9 +2844,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/super-admin/TopHeader.tsx": {
-    "mtime": 1796744420.67724,
-    "seen": 1796744533.7648795,
-    "ast_hash": "25fb1dc2b84fee6342853ebaba07db3d",
+    "mtime": 1796745699.8879745,
+    "seen": 1796745830.1320317,
+    "ast_hash": "d440bfd379e6d397cfec7dfe6566aefb",
     "semantic_hash": ""
   },
   "src/app/api/v1/super-admin/organizations/route.ts": {
@@ -2877,6 +2877,18 @@
     "mtime": 1796636609.246772,
     "seen": 1796636855.4372988,
     "ast_hash": "25022db292060ec0fbea6a18c98d2a19",
+    "semantic_hash": ""
+  },
+  "src/app/api/v1/super-admin/profile/route.ts": {
+    "mtime": 1796745679.5539036,
+    "seen": 1796745829.9569433,
+    "ast_hash": "40526839f1de6939ae8874ae30287f5b",
+    "semantic_hash": ""
+  },
+  "src/app/super-admin/profile/page.tsx": {
+    "mtime": 1796745679.6958797,
+    "seen": 1796745830.0260441,
+    "ast_hash": "c534c001a1049e3609a32b932118e725",
     "semantic_hash": ""
   }
 }

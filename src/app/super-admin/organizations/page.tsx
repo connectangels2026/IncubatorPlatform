@@ -579,29 +579,32 @@ export default function OrganizationsPage() {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <SuperAdminTopHeader
-          title="Organizations Directory"
-          subtitle="Manage tenant incubators, subscription tiers, and billing health."
-          searchValue={searchQuery}
-          onSearchChange={(val) => {
-            setSearchQuery(val);
-            setPage(1);
-          }}
-          searchPlaceholder="Search by org name, admin email..."
-          actions={
+        <SuperAdminTopHeader searchPlaceholder="Global search..." />
+
+        {/* Inner Content Area (24px spacing) */}
+        <main className="px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+          {/* Page Header Row: Title + Subtitle left, Add Organization far right */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight truncate">
+                Organizations Directory
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5 truncate">
+                Manage tenant incubators, subscription tiers, and billing health.
+              </p>
+            </div>
+
             <button
               type="button"
               onClick={() => setIsAddOrgOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white text-xs font-semibold shadow-2xs flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              aria-label="Add Organization"
+              title="Add Organization"
+              className="h-10 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
               <Plus className="w-4 h-4" />
               <span className="hidden sm:inline">Add Organization</span>
             </button>
-          }
-        />
-
-        {/* Inner Content Area */}
-        <main className="px-4 sm:px-6 lg:px-8 py-6 space-y-5 flex-1">
+          </div>
           {/* Bulk Action Bar (only shown when rows are selected) */}
           {selectedIds.length > 0 && (
             <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-sky-50 border border-sky-200 text-xs w-fit">
