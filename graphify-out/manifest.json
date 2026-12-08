@@ -822,9 +822,9 @@
     "semantic_hash": ""
   },
   "src/app/super-admin/organizations/page.tsx": {
-    "mtime": 1796744420.8261046,
-    "seen": 1796744533.6594687,
-    "ast_hash": "1613ecc696de3daf0cc6788e0307c141",
+    "mtime": 1796744944.7272184,
+    "seen": 1796745038.96136,
+    "ast_hash": "36e426848db029a37c6e488eae9b6667",
     "semantic_hash": ""
   },
   "src/app/super-admin/page.tsx": {
@@ -2850,9 +2850,9 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/super-admin/organizations/route.ts": {
-    "mtime": 1796636725.0855594,
-    "seen": 1796636855.3104823,
-    "ast_hash": "160eae16413961adf88f86338400a035",
+    "mtime": 1796744944.575858,
+    "seen": 1796745038.9213514,
+    "ast_hash": "38c1b176a7141fef3724bcf1163a7d49",
     "semantic_hash": ""
   },
   "src/app/api/v1/super-admin/organizations/[id]/route.ts": {
@@ -2868,9 +2868,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/super-admin/AddOrganizationDrawer.tsx": {
-    "mtime": 1796635786.9333284,
-    "seen": 1796636230.3031971,
-    "ast_hash": "45696071f78f066a82988f0ceda2cbfc",
+    "mtime": 1796744944.3829508,
+    "seen": 1796745039.021471,
+    "ast_hash": "87fa85555b72ab2bbe41e4d3118aced9",
     "semantic_hash": ""
   },
   "src/frontend/components/shared/ExportPdfButton.tsx": {

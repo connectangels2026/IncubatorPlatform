@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { randomInt } from 'crypto';
+import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { verifyAuth } from '@/backend/middleware/auth';
 import { isSuperAdminEmail } from '@/backend/lib/superadmin';
@@ -204,20 +206,16 @@ export async function POST(req: NextRequest) {
 
     const v = parsed.data;
     const cleanEmail = v.admin_email.toLowerCase();
-    const orgToken = v.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (!orgToken) {
+    const orgNameCleaned = v.name.replace(/[^a-zA-Z0-9]/g, '');
+    if (!orgNameCleaned) {
       return NextResponse.json(
         { success: false, error: 'Organization name must contain alphanumeric characters for password generation' },
         { status: 400 }
       );
     }
-    const generatedPassword = `${orgToken}@arba360`;
-    if (generatedPassword.length < 8) {
-      return NextResponse.json(
-        { success: false, error: 'Generated password is too short (minimum 8 characters)' },
-        { status: 400 }
-      );
-    }
+    const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    const random8 = Array.from({ length: 8 }, () => charset[randomInt(0, charset.length)]).join('');
+    const generatedPassword = `${orgNameCleaned}@${random8}`;
 
     // Pre-check duplicate org name or admin email
     const [{ data: dupOrg }, { data: dupUser }] = await Promise.all([
@@ -265,6 +263,37 @@ export async function POST(req: NextRequest) {
     }
 
     createdAuthUserId = authData.user.id;
+
+    // Verify login works with temporary anon client on server
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !supabaseAnonKey) {
+      await supabaseAdmin.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
+      return NextResponse.json(
+        { success: false, error: 'Server configuration error: Missing Supabase env credentials' },
+        { status: 500 }
+      );
+    }
+    const tempAnonClient = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: verifyData, error: verifyErr } = await tempAnonClient.auth.signInWithPassword({
+      email: cleanEmail,
+      password: generatedPassword,
+    });
+    await tempAnonClient.auth.signOut().catch(() => {});
+
+    if (verifyErr || !verifyData?.user) {
+      await supabaseAdmin.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
+      return NextResponse.json(
+        {
+          success: false,
+          error: verifyErr?.message || 'Created admin account failed login verification',
+        },
+        { status: 400 }
+      );
+    }
+
     const slugBase = v.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'org';
     const slug = `${slugBase}-${Date.now().toString().slice(-4)}`;
 

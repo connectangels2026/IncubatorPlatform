@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { X, Upload, Loader2, KeyRound, Building2 } from 'lucide-react';
+import { X, Upload, Loader2, Building2 } from 'lucide-react';
 import { supabase } from '@/backend/lib/supabase';
 
 const addOrgSchema = z.object({
@@ -58,7 +58,6 @@ export default function AddOrganizationDrawer({
   const {
     register,
     handleSubmit,
-    watch,
     reset,
     formState: { errors, isSubmitting },
   } = useForm<AddOrgFormValues>({
@@ -77,10 +76,6 @@ export default function AddOrganizationDrawer({
       status: 'Active',
     },
   });
-
-  const watchedName = watch('name') || '';
-  const passwordToken = watchedName.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const passwordPreview = passwordToken ? `${passwordToken}@arba360` : '<orgname>@arba360';
 
   useEffect(() => {
     if (!isOpen) return;
@@ -372,23 +367,6 @@ export default function AddOrganizationDrawer({
                 <option value="Suspended">Suspended</option>
               </select>
             </div>
-          </div>
-
-          {/* Read-only Login Password Preview */}
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-            <div className="flex items-center gap-1.5 text-slate-700 font-semibold">
-              <KeyRound className="w-3.5 h-3.5 text-blue-600" />
-              <span>Login password (auto-generated)</span>
-            </div>
-            <input
-              type="text"
-              readOnly
-              value={passwordPreview}
-              className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-800 font-semibold tabular-nums focus:outline-none"
-            />
-            <p className="text-[11px] text-slate-400">
-              Admin will be required to change this password on first login.
-            </p>
           </div>
         </form>
 

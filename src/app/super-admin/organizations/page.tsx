@@ -1131,104 +1131,122 @@ export default function OrganizationsPage() {
       />
 
       {/* One-time Credentials Success Dialog */}
-      {createdCredentials && (
-        <div className="fixed inset-0 z-[75] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 text-xs">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  {createdCredentials.orgName} Created
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  Save these admin login credentials now — they are shown once.
-                </p>
-              </div>
-            </div>
+      {createdCredentials && (() => {
+        const loginUrl =
+          typeof window !== 'undefined' ? `${window.location.origin}/login` : '/login';
+        const copyAllText = [
+          `Organization: ${createdCredentials.orgName}`,
+          `Login URL: ${loginUrl}`,
+          `Email: ${createdCredentials.email}`,
+          `Password: ${createdCredentials.password}`,
+        ].join('\n');
 
-            <div className="space-y-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="text-[11px] text-slate-400 block">Admin Email</span>
-                  <span className="font-semibold text-slate-900 truncate block">
-                    {createdCredentials.email}
-                  </span>
+        return (
+          <div className="fixed inset-0 z-[75] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 text-xs">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-5 h-5" />
                 </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {createdCredentials.orgName} Created
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Share these with the organization admin. Password must be changed on first login.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                {[
+                  { label: 'Organization Name', value: createdCredentials.orgName, toastMsg: 'Organization name copied' },
+                  { label: 'Login URL', value: loginUrl, toastMsg: 'Login URL copied' },
+                  { label: 'Email', value: createdCredentials.email, toastMsg: 'Email copied' },
+                  { label: 'Password', value: createdCredentials.password, toastMsg: 'Password copied' },
+                ].map((item, idx) => (
+                  <div
+                    key={item.label}
+                    className={`flex items-center justify-between gap-2 ${
+                      idx > 0 ? 'pt-2 border-t border-slate-200/80' : ''
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <span className="text-[11px] text-slate-400 block">{item.label}</span>
+                      <span className="font-semibold text-slate-900 truncate block tabular-nums">
+                        {item.value}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(item.value);
+                        showToast(item.toastMsg);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" />
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(copyAllText);
+                      showToast('All credentials copied');
+                    }}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy all</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      exportArba360Pdf({
+                        title: `${createdCredentials.orgName} Onboarding`,
+                        subtitle: 'Super Admin Provisioning Summary',
+                        columns: ['Organization', 'Login URL', 'Admin Email', 'Temporary Password'],
+                        rows: [
+                          [
+                            createdCredentials.orgName,
+                            loginUrl,
+                            createdCredentials.email,
+                            createdCredentials.password,
+                          ],
+                        ],
+                        fileName: `arba360-${createdCredentials.orgName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-onboarding.pdf`,
+                      })
+                    }
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>PDF</span>
+                  </button>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard.writeText(createdCredentials.email);
-                    showToast('Email copied');
+                    const newId = createdCredentials.orgId;
+                    setCreatedCredentials(null);
+                    openOrgDrawer(newId);
                   }}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer"
                 >
-                  <Copy className="w-3 h-3" />
-                  <span>Copy</span>
+                  Done &amp; Open
                 </button>
               </div>
-
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/80">
-                <div className="min-w-0">
-                  <span className="text-[11px] text-slate-400 block">Temporary Password</span>
-                  <span className="font-semibold text-slate-900 truncate block">
-                    {createdCredentials.password}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(createdCredentials.password);
-                    showToast('Password copied');
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                >
-                  <Copy className="w-3 h-3" />
-                  <span>Copy</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() =>
-                  exportArba360Pdf({
-                    title: `${createdCredentials.orgName} Onboarding`,
-                    subtitle: 'Super Admin Provisioning Summary',
-                    columns: ['Organization', 'Admin Email', 'Temporary Password'],
-                    rows: [
-                      [
-                        createdCredentials.orgName,
-                        createdCredentials.email,
-                        createdCredentials.password,
-                      ],
-                    ],
-                    fileName: `arba360-${createdCredentials.orgName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-onboarding.pdf`,
-                  })
-                }
-                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Download PDF</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const newId = createdCredentials.orgId;
-                  setCreatedCredentials(null);
-                  openOrgDrawer(newId);
-                }}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer"
-              >
-                Done &amp; Open Organization
-              </button>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Toast */}
       {toast && (
