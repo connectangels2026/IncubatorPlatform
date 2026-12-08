@@ -5,12 +5,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import SuperAdminSidebar from '@/frontend/components/super-admin/Sidebar';
 import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
 import AddOrganizationDrawer, { PricingTierOption } from '@/frontend/components/super-admin/AddOrganizationDrawer';
-import ExportPdfButton, { exportArba360Pdf } from '@/frontend/components/shared/ExportPdfButton';
+import { exportArba360Pdf } from '@/frontend/components/shared/ExportPdfButton';
 import { supabase } from '@/backend/lib/supabase';
 import {
   Search,
   Plus,
   Download,
+  FileDown,
+  FileSpreadsheet,
   Filter,
   MoreVertical,
   Eye,
@@ -144,6 +146,168 @@ export default function OrganizationsPage() {
     email: string;
     password: string;
   } | null>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportingType, setExportingType] = useState<'csv' | 'pdf' | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExportMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [exportMenuOpen]);
+
+  const fetchAllExportOrgs = async (): Promise<{ rows: Organization[]; adminLabel: string }> => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const adminLabel = session?.user?.email || 'Super Admin';
+    if (selectedIds.length > 0) {
+      return { rows: orgs.filter((o) => selectedIds.includes(o.id)), adminLabel };
+    }
+    const headers: Record<string, string> = {};
+    if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+    const params = new URLSearchParams({
+      search: searchQuery,
+      tier: tierFilter,
+      status: statusFilter,
+      payment: paymentFilter,
+      sort: sortBy,
+      export: 'true',
+    });
+    const res = await fetch(`/api/v1/super-admin/organizations?${params.toString()}`, { headers });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to fetch organizations for export');
+    }
+    return { rows: (json.data || []).map(mapViewRow), adminLabel };
+  };
+
+  const handleExportCsv = async () => {
+    setExportMenuOpen(false);
+    if (orgs.length === 0 || exportingType) return;
+    setExportingType('csv');
+    try {
+      const { rows } = await fetchAllExportOrgs();
+      const headers = [
+        'Org name',
+        'Admin name',
+        'Admin email',
+        'Tier',
+        'Users',
+        'Startups',
+        'Payment status',
+        'Last payment',
+        'Next billing',
+        'Status',
+      ];
+      const esc = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csvLines = [
+        headers.map(esc).join(','),
+        ...rows.map((o) =>
+          [
+            o.name,
+            o.adminName,
+            o.adminEmail,
+            o.tier,
+            o.usersCount,
+            o.startupsCount,
+            o.paymentStatus,
+            o.lastPayment,
+            o.nextBilling,
+            o.status,
+          ]
+            .map(esc)
+            .join(',')
+        ),
+      ];
+      const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], {
+        type: 'text/csv;charset=utf-8;',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `arba360-organizations-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${rows.length} organization(s) to CSV`);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to export CSV', 'error');
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    setExportMenuOpen(false);
+    if (orgs.length === 0 || exportingType) return;
+    setExportingType('pdf');
+    try {
+      const { rows, adminLabel } = await fetchAllExportOrgs();
+      const generatedAt = new Date().toLocaleString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const filters: string[] = [];
+      if (tierFilter !== 'All') filters.push(`Tier: ${tierFilter}`);
+      if (statusFilter !== 'All') filters.push(`Status: ${statusFilter}`);
+      if (paymentFilter !== 'All') filters.push(`Payment: ${paymentFilter}`);
+      if (searchQuery.trim()) filters.push(`Search: "${searchQuery.trim()}"`);
+      filters.push(`Sort: ${sortBy}`);
+      if (selectedIds.length > 0) filters.push(`Selected: ${selectedIds.length}`);
+
+      await exportArba360Pdf({
+        title: 'Organizations Report',
+        subtitle: `Generated by ${adminLabel} (${rows.length} total)`,
+        generatedAt,
+        filtersSummary: filters.join('  •  '),
+        columns: [
+          'Org name',
+          'Admin',
+          'Tier',
+          'Users',
+          'Startups',
+          'Payment status',
+          'Last payment',
+          'Next billing',
+          'Status',
+        ],
+        rows: rows.map((o) => [
+          o.name,
+          o.adminName,
+          o.tier,
+          o.usersCount,
+          o.startupsCount,
+          o.paymentStatus,
+          o.lastPayment,
+          o.nextBilling,
+          o.status,
+        ]),
+        fileName: `arba360-organizations-${new Date().toISOString().slice(0, 10)}.pdf`,
+        rightAlignColumns: [3, 4],
+        statusColumns: [5, 8],
+      });
+      showToast('PDF exported successfully!');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to export PDF', 'error');
+    } finally {
+      setExportingType(null);
+    }
+  };
 
   const [searchQuery, setSearchQuery] = useState('');
   const [tierFilter, setTierFilter] = useState('All');
@@ -414,88 +578,91 @@ export default function OrganizationsPage() {
       <SuperAdminSidebar />
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+      <div className="flex-1 flex flex-col min-w-0">
         <SuperAdminTopHeader
           title="Organizations Directory"
           subtitle="Manage tenant incubators, subscription tiers, and billing health."
           searchValue={searchQuery}
-          onSearchChange={setSearchQuery}
+          onSearchChange={(val) => {
+            setSearchQuery(val);
+            setPage(1);
+          }}
           searchPlaceholder="Search by org name, admin email..."
+          actions={
+            <button
+              type="button"
+              onClick={() => setIsAddOrgOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white text-xs font-semibold shadow-2xs flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            >
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">Add Organization</span>
+            </button>
+          }
         />
 
         {/* Inner Content Area */}
         <main className="px-4 sm:px-6 lg:px-8 py-6 space-y-5 flex-1">
-          {/* Action Bar */}
-          <div className="flex items-center justify-between gap-4 flex-wrap">
-            {selectedIds.length > 0 ? (
-              <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-sky-50 border border-sky-200 text-xs">
-                <span className="font-semibold text-sky-900 tabular-nums">
-                  {selectedIds.length} selected
-                </span>
-                <span className="text-sky-300">|</span>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      await patchOrganization({ ids: selectedIds, status: 'Active' });
-                      setSelectedIds([]);
-                      fetchOrganizations();
-                    } catch (err: any) {
-                      alert(err?.message || 'Failed to update');
-                    }
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 font-semibold hover:bg-emerald-50 transition cursor-pointer"
-                >
-                  Set Active
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      await patchOrganization({ ids: selectedIds, status: 'Suspended' });
-                      setSelectedIds([]);
-                      fetchOrganizations();
-                    } catch (err: any) {
-                      alert(err?.message || 'Failed to update');
-                    }
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 font-semibold hover:bg-rose-50 transition cursor-pointer"
-                >
-                  Suspend
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedIds([])}
-                  className="px-2 py-1 text-slate-500 hover:text-slate-800 font-medium cursor-pointer"
-                >
-                  Clear
-                </button>
-              </div>
-            ) : (
-              <div />
-            )}
-
-            <button
-              type="button"
-              onClick={() => setIsAddOrgOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white text-xs font-semibold shadow-2xs flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ml-auto"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Organization</span>
-            </button>
-          </div>
+          {/* Bulk Action Bar (only shown when rows are selected) */}
+          {selectedIds.length > 0 && (
+            <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-sky-50 border border-sky-200 text-xs w-fit">
+              <span className="font-semibold text-sky-900 tabular-nums">
+                {selectedIds.length} selected
+              </span>
+              <span className="text-sky-300">|</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await patchOrganization({ ids: selectedIds, status: 'Active' });
+                    setSelectedIds([]);
+                    fetchOrganizations();
+                  } catch (err: any) {
+                    showToast(err?.message || 'Failed to update', 'error');
+                  }
+                }}
+                className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 font-semibold hover:bg-emerald-50 transition cursor-pointer"
+              >
+                Set Active
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await patchOrganization({ ids: selectedIds, status: 'Suspended' });
+                    setSelectedIds([]);
+                    fetchOrganizations();
+                  } catch (err: any) {
+                    showToast(err?.message || 'Failed to update', 'error');
+                  }
+                }}
+                className="px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 font-semibold hover:bg-rose-50 transition cursor-pointer"
+              >
+                Suspend
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                className="px-2 py-1 text-slate-500 hover:text-slate-800 font-medium cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          )}
 
           {/* Filters & Search Toolbar */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3 flex-1">
-              <div className="relative flex-1 min-w-[240px]">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 flex-1">
+              <div className="relative flex-1 min-w-[220px]">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setPage(1);
+                  }}
                   placeholder="Search by org name, admin email..."
-                  className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-cyan-500 transition"
+                  className="w-full h-9 pl-10 pr-4 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-cyan-500 focus-visible:ring-2 focus-visible:ring-sky-500/30 transition"
                 />
               </div>
 
@@ -503,10 +670,13 @@ export default function OrganizationsPage() {
               <div className="relative">
                 <select
                   value={tierFilter}
-                  onChange={(e) => setTierFilter(e.target.value)}
-                  className="appearance-none pl-3 pr-8 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none cursor-pointer"
+                  onChange={(e) => {
+                    setTierFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
                 >
-                  <option value="All">Tier: All (Free/Pro/Enterprise)</option>
+                  <option value="All">Tier: All</option>
                   <option value="Free">Tier: Free</option>
                   <option value="Pro">Tier: Pro</option>
                   <option value="Enterprise">Tier: Enterprise</option>
@@ -518,8 +688,11 @@ export default function OrganizationsPage() {
               <div className="relative">
                 <select
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="appearance-none pl-3 pr-8 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none cursor-pointer"
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
                 >
                   <option value="All">Status: All</option>
                   <option value="Active">Status: Active</option>
@@ -533,8 +706,11 @@ export default function OrganizationsPage() {
               <div className="relative">
                 <select
                   value={paymentFilter}
-                  onChange={(e) => setPaymentFilter(e.target.value)}
-                  className="appearance-none pl-3 pr-8 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none cursor-pointer"
+                  onChange={(e) => {
+                    setPaymentFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
                 >
                   <option value="All">Payment: All</option>
                   <option value="Paid">Payment: Paid</option>
@@ -543,9 +719,28 @@ export default function OrganizationsPage() {
                 </select>
                 <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
               </div>
+
+              {(searchQuery.trim() !== '' ||
+                tierFilter !== 'All' ||
+                statusFilter !== 'All' ||
+                paymentFilter !== 'All') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setTierFilter('All');
+                      setStatusFilter('All');
+                      setPaymentFilter('All');
+                      setPage(1);
+                    }}
+                    className="text-xs font-semibold text-blue-600 hover:underline px-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded"
+                  >
+                    Clear filters
+                  </button>
+                )}
             </div>
 
-            <div className="flex items-center gap-3 self-end md:self-auto">
+            <div className="flex items-center gap-2.5 self-end lg:self-auto">
               <div className="relative">
                 <select
                   value={sortBy}
@@ -553,7 +748,7 @@ export default function OrganizationsPage() {
                     setSortBy(e.target.value as any);
                     setPage(1);
                   }}
-                  className="appearance-none pl-3 pr-8 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none cursor-pointer"
+                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
                 >
                   <option value="recent">Sort: Recent</option>
                   <option value="name_asc">Sort: Name (A–Z)</option>
@@ -563,103 +758,59 @@ export default function OrganizationsPage() {
                 <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
               </div>
 
-              <button
-                type="button"
-                onClick={() => alert('Exporting organizations to CSV...')}
-                className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:border-slate-300 transition cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export CSV</span>
-              </button>
+              {/* Unified Export Dropdown */}
+              <div className="relative" ref={exportMenuRef}>
+                <button
+                  type="button"
+                  disabled={orgs.length === 0 || Boolean(exportingType)}
+                  aria-haspopup="menu"
+                  aria-expanded={exportMenuOpen}
+                  onClick={() => setExportMenuOpen((v) => !v)}
+                  className="h-9 flex items-center gap-1.5 px-3 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                >
+                  {exportingType ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>{exportingType ? 'Exporting...' : 'Export'}</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                </button>
 
-              <ExportPdfButton
-                title="Organizations Report"
-                columns={[
-                  'Org name',
-                  'Admin',
-                  'Tier',
-                  'Users',
-                  'Startups',
-                  'Payment status',
-                  'Last payment',
-                  'Next billing',
-                  'Status',
-                ]}
-                fileName={`arba360-organizations-${new Date().toISOString().slice(0, 10)}.pdf`}
-                disabled={orgs.length === 0}
-                rightAlignColumns={[3, 4]}
-                statusColumns={[5, 8]}
-                onSuccess={(msg) => showToast(msg)}
-                onError={(msg) => showToast(msg, 'error')}
-                onFetchData={async () => {
-                  const { data: { session } } = await supabase.auth.getSession();
-                  const adminLabel = session?.user?.email || 'Super Admin';
-                  const generatedAt = new Date().toLocaleString('en-US', {
-                    year: 'numeric',
-                    month: 'short',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  });
-
-                  const filters: string[] = [];
-                  if (tierFilter !== 'All') filters.push(`Tier: ${tierFilter}`);
-                  if (statusFilter !== 'All') filters.push(`Status: ${statusFilter}`);
-                  if (paymentFilter !== 'All') filters.push(`Payment: ${paymentFilter}`);
-                  if (searchQuery.trim()) filters.push(`Search: "${searchQuery.trim()}"`);
-                  filters.push(`Sort: ${sortBy}`);
-                  if (selectedIds.length > 0) filters.push(`Selected: ${selectedIds.length}`);
-
-                  let exportRows: Organization[] = [];
-                  if (selectedIds.length > 0) {
-                    exportRows = orgs.filter((o) => selectedIds.includes(o.id));
-                  } else {
-                    const headers: Record<string, string> = {};
-                    if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
-                    const params = new URLSearchParams({
-                      search: searchQuery,
-                      tier: tierFilter,
-                      status: statusFilter,
-                      payment: paymentFilter,
-                      sort: sortBy,
-                      export: 'true',
-                    });
-                    const res = await fetch(`/api/v1/super-admin/organizations?${params.toString()}`, {
-                      headers,
-                    });
-                    const json = await res.json();
-                    if (!res.ok || !json.success) {
-                      throw new Error(json.error || 'Failed to fetch organizations for PDF');
-                    }
-                    exportRows = (json.data || []).map(mapViewRow);
-                  }
-
-                  return {
-                    subtitle: `Generated by ${adminLabel} (${exportRows.length} total)`,
-                    generatedAt,
-                    filtersSummary: filters.join('  •  '),
-                    rows: exportRows.map((o) => [
-                      o.name,
-                      o.adminName,
-                      o.tier,
-                      o.usersCount,
-                      o.startupsCount,
-                      o.paymentStatus,
-                      o.lastPayment,
-                      o.nextBilling,
-                      o.status,
-                    ]),
-                  };
-                }}
-              />
+                {exportMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-1.5 w-44 bg-white rounded-xl border border-slate-200 shadow-lg py-1 z-30 text-xs"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleExportCsv}
+                      className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 font-medium flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:bg-slate-50"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Export as CSV</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleExportPdf}
+                      className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 font-medium flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:bg-slate-50"
+                    >
+                      <FileDown className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Export as PDF</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
           {/* Organizations Data Table */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
-            <div className="overflow-x-auto max-h-[65vh]">
+            <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs border-b border-slate-200/80 text-slate-500 font-medium text-xs">
+                <thead className="sticky top-16 z-10 bg-slate-50/95 backdrop-blur-xs border-b border-slate-200/80 text-slate-500 font-medium text-xs">
                   <tr>
                     <th className="p-4 w-10">
                       <input
@@ -722,178 +873,177 @@ export default function OrganizationsPage() {
                     </tr>
                   ) : (
                     filteredOrgs.map((org) => {
-                    const isSelected = selectedOrg?.id === org.id;
-                    const isRowChecked = selectedIds.includes(org.id);
+                      const isSelected = selectedOrg?.id === org.id;
+                      const isRowChecked = selectedIds.includes(org.id);
 
-                    return (
-                      <tr
-                        key={org.id}
-                        onClick={() => openOrgDrawer(org.id, org)}
-                        className={`hover:bg-slate-50/90 transition cursor-pointer group ${
-                          isRowChecked ? 'bg-sky-50/50' : isSelected ? 'bg-cyan-50/50' : ''
-                        }`}
-                      >
-                        <td className="p-4" onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${org.name}`}
-                            checked={isRowChecked}
-                            onChange={() => toggleSelectOrg(org.id)}
-                            className="w-4 h-4 rounded border-slate-300 text-sky-600 accent-sky-600 focus:ring-sky-500 cursor-pointer"
-                          />
-                        </td>
-                        <td className="py-4 px-3">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[11px] flex items-center justify-center shrink-0">
-                              {org.name
-                                .split(' ')
-                                .map((w) => w[0])
-                                .join('')
-                                .slice(0, 2)
-                                .toUpperCase()}
+                      return (
+                        <tr
+                          key={org.id}
+                          onClick={() => openOrgDrawer(org.id, org)}
+                          className={`hover:bg-slate-50/90 transition cursor-pointer group ${isRowChecked ? 'bg-sky-50/50' : isSelected ? 'bg-cyan-50/50' : ''
+                            }`}
+                        >
+                          <td className="p-4" onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${org.name}`}
+                              checked={isRowChecked}
+                              onChange={() => toggleSelectOrg(org.id)}
+                              className="w-4 h-4 rounded border-slate-300 text-sky-600 accent-sky-600 focus:ring-sky-500 cursor-pointer"
+                            />
+                          </td>
+                          <td className="py-4 px-3">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[11px] flex items-center justify-center shrink-0">
+                                {org.name
+                                  .split(' ')
+                                  .map((w) => w[0])
+                                  .join('')
+                                  .slice(0, 2)
+                                  .toUpperCase()}
+                              </div>
+                              <span className="font-bold text-slate-900 group-hover:text-blue-600 transition truncate">
+                                {org.name}
+                              </span>
                             </div>
-                            <span className="font-bold text-slate-900 group-hover:text-blue-600 transition truncate">
-                              {org.name}
+                          </td>
+                          <td className="py-4 px-3 text-slate-600">{org.adminName}</td>
+                          <td className="py-4 px-3">
+                            <span className="font-semibold text-slate-800">
+                              {org.tier}
                             </span>
-                          </div>
-                        </td>
-                        <td className="py-4 px-3 text-slate-600">{org.adminName}</td>
-                        <td className="py-4 px-3">
-                          <span className="font-semibold text-slate-800">
-                            {org.tier}
-                          </span>
-                        </td>
-                        <td className="py-4 px-3 text-center font-bold text-slate-800 tabular-nums">{org.usersCount}</td>
-                        <td className="py-4 px-3 text-center font-bold text-slate-800 tabular-nums">{org.startupsCount}</td>
-                        <td className="py-4 px-3">
-                          {org.paymentStatus === 'Paid' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px]">
-                              <CheckCircle2 className="w-3 h-3" />
-                              Paid
-                            </span>
-                          )}
-                          {org.paymentStatus === 'Overdue' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold text-[11px]">
-                              <AlertTriangle className="w-3 h-3" />
-                              Overdue
-                            </span>
-                          )}
-                          {org.paymentStatus === 'Suspended' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold text-[11px]">
-                              <XCircle className="w-3 h-3" />
-                              Suspended
-                            </span>
-                          )}
-                          {org.paymentStatus === 'Pending' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 font-semibold text-[11px]">
-                              <Clock className="w-3 h-3" />
-                              Pending
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-4 px-3 text-slate-600 tabular-nums">{org.lastPayment}</td>
-                        <td className="py-4 px-3 text-slate-600 tabular-nums">{org.nextBilling}</td>
-                        <td className="py-4 px-3">
-                          {org.status === 'Active' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px]">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                              Active
-                            </span>
-                          )}
-                          {org.status === 'Suspended' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold text-[11px]">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                              Suspended
-                            </span>
-                          )}
-                          {org.status === 'Blocked' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold text-[11px]">
-                              <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                              Blocked
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-4 px-4 text-right relative" onClick={(e) => e.stopPropagation()}>
-                          <div className="inline-flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => openOrgDrawer(org.id, org)}
-                              title="View organization"
-                              aria-label={`View ${org.name}`}
-                              className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => setOpenKebabId(openKebabId === org.id ? null : org.id)}
-                              title="More actions"
-                              aria-label={`More actions for ${org.name}`}
-                              className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-                            >
-                              <MoreVertical className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-
-                          {openKebabId === org.id && (
-                            <div className="absolute right-4 top-12 z-30 w-40 bg-white rounded-xl border border-slate-200 shadow-lg py-1 text-left text-xs">
+                          </td>
+                          <td className="py-4 px-3 text-center font-bold text-slate-800 tabular-nums">{org.usersCount}</td>
+                          <td className="py-4 px-3 text-center font-bold text-slate-800 tabular-nums">{org.startupsCount}</td>
+                          <td className="py-4 px-3">
+                            {org.paymentStatus === 'Paid' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px]">
+                                <CheckCircle2 className="w-3 h-3" />
+                                Paid
+                              </span>
+                            )}
+                            {org.paymentStatus === 'Overdue' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold text-[11px]">
+                                <AlertTriangle className="w-3 h-3" />
+                                Overdue
+                              </span>
+                            )}
+                            {org.paymentStatus === 'Suspended' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold text-[11px]">
+                                <XCircle className="w-3 h-3" />
+                                Suspended
+                              </span>
+                            )}
+                            {org.paymentStatus === 'Pending' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 font-semibold text-[11px]">
+                                <Clock className="w-3 h-3" />
+                                Pending
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-4 px-3 text-slate-600 tabular-nums">{org.lastPayment}</td>
+                          <td className="py-4 px-3 text-slate-600 tabular-nums">{org.nextBilling}</td>
+                          <td className="py-4 px-3">
+                            {org.status === 'Active' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px]">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Active
+                              </span>
+                            )}
+                            {org.status === 'Suspended' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold text-[11px]">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                Suspended
+                              </span>
+                            )}
+                            {org.status === 'Blocked' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold text-[11px]">
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                Blocked
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-4 px-4 text-right relative" onClick={(e) => e.stopPropagation()}>
+                            <div className="inline-flex items-center justify-end gap-1">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setOpenKebabId(null);
-                                  openOrgDrawer(org.id, org);
-                                }}
-                                className="w-full px-3 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2 cursor-pointer"
+                                onClick={() => openOrgDrawer(org.id, org)}
+                                title="View organization"
+                                aria-label={`View ${org.name}`}
+                                className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                               >
-                                <Eye className="w-3.5 h-3.5 text-slate-400" />
-                                <span>View</span>
+                                <Eye className="w-3.5 h-3.5" />
                               </button>
+
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setOpenKebabId(null);
-                                  openOrgDrawer(org.id, org);
-                                  setShowTierSelector(true);
-                                }}
-                                className="w-full px-3 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2 cursor-pointer"
+                                onClick={() => setOpenKebabId(openKebabId === org.id ? null : org.id)}
+                                title="More actions"
+                                aria-label={`More actions for ${org.name}`}
+                                className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                               >
-                                <Sliders className="w-3.5 h-3.5 text-slate-400" />
-                                <span>Edit Tier</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenKebabId(null);
-                                  setConfirmState({
-                                    title:
-                                      org.status === 'Blocked'
-                                        ? `Unblock ${org.name}?`
-                                        : `Block ${org.name}?`,
-                                    message:
-                                      org.status === 'Blocked'
-                                        ? 'Restore access for this organization?'
-                                        : 'Restrict dashboard access for this organization?',
-                                    confirmLabel:
-                                      org.status === 'Blocked' ? 'Unblock' : 'Block',
-                                    destructive: org.status !== 'Blocked',
-                                    onConfirm: async () => {
-                                      await runDrawerAction(org.id, 'toggle_block');
-                                      setConfirmState(null);
-                                    },
-                                  });
-                                }}
-                                className="w-full px-3 py-2 hover:bg-rose-50 text-rose-600 font-medium flex items-center gap-2 cursor-pointer"
-                              >
-                                <Ban className="w-3.5 h-3.5" />
-                                <span>{org.status === 'Blocked' ? 'Unblock' : 'Block'}</span>
+                                <MoreVertical className="w-3.5 h-3.5" />
                               </button>
                             </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
+
+                            {openKebabId === org.id && (
+                              <div className="absolute right-4 top-12 z-30 w-40 bg-white rounded-xl border border-slate-200 shadow-lg py-1 text-left text-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenKebabId(null);
+                                    openOrgDrawer(org.id, org);
+                                  }}
+                                  className="w-full px-3 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2 cursor-pointer"
+                                >
+                                  <Eye className="w-3.5 h-3.5 text-slate-400" />
+                                  <span>View</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenKebabId(null);
+                                    openOrgDrawer(org.id, org);
+                                    setShowTierSelector(true);
+                                  }}
+                                  className="w-full px-3 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2 cursor-pointer"
+                                >
+                                  <Sliders className="w-3.5 h-3.5 text-slate-400" />
+                                  <span>Edit Tier</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenKebabId(null);
+                                    setConfirmState({
+                                      title:
+                                        org.status === 'Blocked'
+                                          ? `Unblock ${org.name}?`
+                                          : `Block ${org.name}?`,
+                                      message:
+                                        org.status === 'Blocked'
+                                          ? 'Restore access for this organization?'
+                                          : 'Restrict dashboard access for this organization?',
+                                      confirmLabel:
+                                        org.status === 'Blocked' ? 'Unblock' : 'Block',
+                                      destructive: org.status !== 'Blocked',
+                                      onConfirm: async () => {
+                                        await runDrawerAction(org.id, 'toggle_block');
+                                        setConfirmState(null);
+                                      },
+                                    });
+                                  }}
+                                  className="w-full px-3 py-2 hover:bg-rose-50 text-rose-600 font-medium flex items-center gap-2 cursor-pointer"
+                                >
+                                  <Ban className="w-3.5 h-3.5" />
+                                  <span>{org.status === 'Blocked' ? 'Unblock' : 'Block'}</span>
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -1083,9 +1233,8 @@ export default function OrganizationsPage() {
       {/* Toast */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-[70] px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold text-white flex items-center gap-2 ${
-            toast.type === 'success' ? 'bg-slate-900' : 'bg-rose-600'
-          }`}
+          className={`fixed bottom-5 right-5 z-[70] px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold text-white flex items-center gap-2 ${toast.type === 'success' ? 'bg-slate-900' : 'bg-rose-600'
+            }`}
         >
           <span>{toast.message}</span>
         </div>
@@ -1115,11 +1264,10 @@ export default function OrganizationsPage() {
                 type="button"
                 disabled={Boolean(actionBusy)}
                 onClick={confirmState.onConfirm}
-                className={`px-3.5 py-2 rounded-xl text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${
-                  confirmState.destructive
+                className={`px-3.5 py-2 rounded-xl text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${confirmState.destructive
                     ? 'bg-rose-600 hover:bg-rose-700'
                     : 'bg-blue-600 hover:bg-blue-700'
-                }`}
+                  }`}
               >
                 {actionBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>{confirmState.confirmLabel}</span>
@@ -1210,13 +1358,12 @@ export default function OrganizationsPage() {
                         {selectedOrg.name}
                       </h2>
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                          selectedOrg.status === 'Active'
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${selectedOrg.status === 'Active'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : selectedOrg.status === 'Suspended'
                               ? 'bg-amber-50 text-amber-700 border-amber-200'
                               : 'bg-rose-50 text-rose-700 border-rose-200'
-                        }`}
+                          }`}
                       >
                         {selectedOrg.status}
                       </span>
@@ -1400,11 +1547,10 @@ export default function OrganizationsPage() {
                     <button
                       type="button"
                       onClick={handleToggleBlock}
-                      className={`px-3.5 py-2 rounded-xl border font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer ${
-                        selectedOrg.status === 'Blocked'
+                      className={`px-3.5 py-2 rounded-xl border font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer ${selectedOrg.status === 'Blocked'
                           ? 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
                           : 'border-rose-200 bg-rose-50/70 hover:bg-rose-100/70 text-rose-600'
-                      }`}
+                        }`}
                     >
                       <Ban className="w-3.5 h-3.5" />
                       <span>
@@ -1553,14 +1699,13 @@ export default function OrganizationsPage() {
                               </td>
                               <td className="py-2.5 px-4">
                                 <span
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                    row.status.toLowerCase() === 'paid'
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${row.status.toLowerCase() === 'paid'
                                       ? 'bg-emerald-100 text-emerald-700'
                                       : row.status.toLowerCase() === 'overdue' ||
-                                          row.status.toLowerCase() === 'unpaid'
+                                        row.status.toLowerCase() === 'unpaid'
                                         ? 'bg-amber-100 text-amber-700'
                                         : 'bg-rose-100 text-rose-700'
-                                  }`}
+                                    }`}
                                 >
                                   {row.status}
                                 </span>

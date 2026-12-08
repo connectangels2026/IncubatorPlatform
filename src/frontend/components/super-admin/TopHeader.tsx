@@ -11,6 +11,7 @@ interface SuperAdminTopHeaderProps {
   searchPlaceholder?: string;
   onBellClick?: () => void;
   notificationCount?: number;
+  actions?: React.ReactNode;
 }
 
 export default function SuperAdminTopHeader({
@@ -21,19 +22,23 @@ export default function SuperAdminTopHeader({
   searchPlaceholder = 'Search...',
   onBellClick,
   notificationCount = 1,
+  actions,
 }: SuperAdminTopHeaderProps) {
   return (
     <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200/80">
       <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate leading-tight">
-            {title}
-          </h1>
-          {subtitle && (
-            <p className="text-[11px] sm:text-xs text-slate-500 truncate mt-0.5">
-              {subtitle}
-            </p>
-          )}
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate leading-tight">
+              {title}
+            </h1>
+            {subtitle && (
+              <p className="text-[11px] sm:text-xs text-slate-500 truncate mt-0.5">
+                {subtitle}
+              </p>
+            )}
+          </div>
+          {actions && <div className="shrink-0">{actions}</div>}
         </div>
 
         <div className="flex items-center gap-3 sm:gap-4 shrink-0">
