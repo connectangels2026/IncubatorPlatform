@@ -822,9 +822,9 @@
     "semantic_hash": ""
   },
   "src/app/super-admin/organizations/page.tsx": {
-    "mtime": 1796745736.5512626,
-    "seen": 1796745830.0240571,
-    "ast_hash": "7dac199870db046ad9aabc038b7bd404",
+    "mtime": 1796746459.0398922,
+    "seen": 1796746501.648942,
+    "ast_hash": "add535d3772f611fa4ba5f631d81a958",
     "semantic_hash": ""
   },
   "src/app/super-admin/page.tsx": {
@@ -834,9 +834,9 @@
     "semantic_hash": ""
   },
   "src/app/super-admin/pricing/page.tsx": {
-    "mtime": 1796633175.679747,
-    "seen": 1796633249.8592598,
-    "ast_hash": "e3a71f14bd71ce76fbb64847e7fdd741",
+    "mtime": 1796746459.44714,
+    "seen": 1796746501.649937,
+    "ast_hash": "6cbcb2c3cfb33b1f234fc968619524e3",
     "semantic_hash": ""
   },
   "src/app/super-admin/reminders/page.tsx": {
@@ -2850,15 +2850,15 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/super-admin/organizations/route.ts": {
-    "mtime": 1796744944.575858,
-    "seen": 1796745038.9213514,
-    "ast_hash": "38c1b176a7141fef3724bcf1163a7d49",
+    "mtime": 1796746767.5427098,
+    "seen": 1796746848.4405062,
+    "ast_hash": "f399fa01798a0d40eebd3e4e4ba6fa30",
     "semantic_hash": ""
   },
   "src/app/api/v1/super-admin/organizations/[id]/route.ts": {
-    "mtime": 1796635033.7346973,
-    "seen": 1796635132.0448246,
-    "ast_hash": "f4d42b6966764f47adb6317ed45c05e1",
+    "mtime": 1796746404.8512204,
+    "seen": 1796746501.5816448,
+    "ast_hash": "3b5346259fc9ce915854bd14622c0d54",
     "semantic_hash": ""
   },
   "src/app/api/v1/auth/change-password/route.ts": {
@@ -2868,9 +2868,9 @@
     "semantic_hash": ""
   },
   "src/frontend/components/super-admin/AddOrganizationDrawer.tsx": {
-    "mtime": 1796744944.3829508,
-    "seen": 1796745039.021471,
-    "ast_hash": "87fa85555b72ab2bbe41e4d3118aced9",
+    "mtime": 1796746404.454859,
+    "seen": 1796746501.7268562,
+    "ast_hash": "1a946a1b118f686841dc98736cfc0c8e",
     "semantic_hash": ""
   },
   "src/frontend/components/shared/ExportPdfButton.tsx": {
@@ -2889,6 +2889,12 @@
     "mtime": 1796745679.6958797,
     "seen": 1796745830.0260441,
     "ast_hash": "c534c001a1049e3609a32b932118e725",
+    "semantic_hash": ""
+  },
+  "src/frontend/components/shared/LogoUploadField.tsx": {
+    "mtime": 1796746387.2091584,
+    "seen": 1796746501.691737,
+    "ast_hash": "dedb24af642cc36126c29cc1e9e0ccd9",
     "semantic_hash": ""
   }
 }

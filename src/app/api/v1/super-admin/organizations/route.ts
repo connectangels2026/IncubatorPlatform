@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
       query = query.or(`name.ilike.%${search}%,admin_email.ilike.%${search}%`);
     }
     if (tier !== 'All') {
-      query = query.eq('tier', tier);
+      query = query.eq('tier', tier === 'Free' ? 'Free Tier' : tier);
     }
     if (status !== 'All') {
       query = query.eq('status', status);
@@ -297,6 +297,9 @@ export async function POST(req: NextRequest) {
     const slugBase = v.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'org';
     const slug = `${slugBase}-${Date.now().toString().slice(-4)}`;
 
+    const normalizedTier = v.tier.toLowerCase().includes('free') ? 'free' : v.tier.toLowerCase();
+    const effectiveTrialDays = normalizedTier === 'free' ? v.trial_days : 0;
+
     // 2. Atomic DB transaction via RPC
     const { data: newOrgId, error: rpcErr } = await supabaseAdmin.rpc(
       'create_organization_with_admin',
@@ -311,26 +314,130 @@ export async function POST(req: NextRequest) {
         p_admin_email: cleanEmail,
         p_phone: v.phone || '',
         p_address: v.address || '',
-        p_tier: v.tier,
-        p_trial_days: v.trial_days,
+        p_tier: normalizedTier,
+        p_trial_days: effectiveTrialDays,
         p_billing_email: v.billing_email || cleanEmail,
         p_status: v.status,
       }
     );
 
-    if (rpcErr || !newOrgId) {
-      // Rollback created auth user so no partial/orphan records exist
-      await supabaseAdmin.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
-      return NextResponse.json(
-        { success: false, error: rpcErr?.message || 'Failed to create organization records' },
-        { status: 400 }
-      );
+    let finalOrgId: string | null = newOrgId || null;
+
+    if (rpcErr || !finalOrgId) {
+      console.error('[POST /api/v1/super-admin/organizations] RPC error:', rpcErr);
+      const isMissingRpc =
+        rpcErr?.code === 'PGRST202' ||
+        rpcErr?.message?.toLowerCase().includes('could not find the function') ||
+        rpcErr?.message?.toLowerCase().includes('does not exist');
+
+      if (!isMissingRpc) {
+        await supabaseAdmin.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
+        return NextResponse.json(
+          { success: false, error: rpcErr?.message || 'Failed to create organization records' },
+          { status: 400 }
+        );
+      }
+
+      // Fallback when RPC migration has not been applied yet: transactional insert with manual rollback
+      let createdOrgId: string | null = null;
+      try {
+        const monthlyCost =
+          normalizedTier === 'enterprise' ? 1299 : normalizedTier === 'pro' ? 499 : 0;
+        const maxStartups =
+          normalizedTier === 'enterprise' ? 100 : normalizedTier === 'pro' ? 50 : 10;
+        const trialEndIso =
+          effectiveTrialDays > 0
+            ? new Date(Date.now() + effectiveTrialDays * 86400000).toISOString()
+            : null;
+        const periodEndIso = new Date(
+          Date.now() + Math.max(30, effectiveTrialDays) * 86400000
+        ).toISOString();
+
+        const { data: orgRow, error: orgInsErr } = await supabaseAdmin
+          .from('organizations')
+          .insert({
+            name: v.name,
+            slug,
+            logo_url: v.logo_url || null,
+            website: v.website || null,
+            email: cleanEmail,
+            phone: v.phone || null,
+            address: v.address || null,
+            founder_name: v.admin_name,
+            founder_email: cleanEmail,
+            billing_email: v.billing_email || cleanEmail,
+            subscription_tier: normalizedTier,
+            subscription_status: v.status.toLowerCase(),
+            subscription_started_at: new Date().toISOString(),
+            subscription_ends_at: periodEndIso,
+            max_startups_allowed: maxStartups,
+            is_active: v.status === 'Active',
+          })
+          .select('id')
+          .single();
+
+        if (orgInsErr || !orgRow?.id) {
+          throw new Error(orgInsErr?.message || 'Failed to insert organization');
+        }
+        createdOrgId = orgRow.id;
+
+        const firstName = v.admin_name.split(' ')[0] || 'Admin';
+        const lastName = v.admin_name.split(' ').slice(1).join(' ') || null;
+
+        const { error: userErr } = await supabaseAdmin.from('users').upsert(
+          {
+            id: createdAuthUserId,
+            organization_id: createdOrgId,
+            email: cleanEmail,
+            phone: v.phone || null,
+            first_name: firstName,
+            last_name: lastName,
+            full_name: v.admin_name,
+            is_active: true,
+            email_verified: true,
+          },
+          { onConflict: 'id' }
+        );
+        if (userErr) throw new Error(userErr.message);
+
+        await supabaseAdmin.from('user_roles').insert({
+          user_id: createdAuthUserId,
+          organization_id: createdOrgId,
+          role: 'admin',
+          is_active: true,
+        });
+
+        await supabaseAdmin.from('organization_subscriptions').insert({
+          organization_id: createdOrgId,
+          tier: normalizedTier,
+          status: v.status.toLowerCase(),
+          monthly_cost: monthlyCost,
+          billing_email: v.billing_email || cleanEmail,
+          trial_start_date: effectiveTrialDays > 0 ? new Date().toISOString().slice(0, 10) : null,
+          trial_end_date: trialEndIso ? trialEndIso.slice(0, 10) : null,
+          next_billing_date: periodEndIso.slice(0, 10),
+          max_startups: maxStartups,
+        });
+
+        finalOrgId = createdOrgId;
+      } catch (fbErr: any) {
+        if (createdOrgId) {
+          try {
+            await supabaseAdmin.from('organizations').delete().eq('id', createdOrgId);
+          } catch {}
+        }
+        await supabaseAdmin.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
+        return NextResponse.json(
+          { success: false, error: fbErr?.message || 'Failed to create organization records' },
+          { status: 400 }
+        );
+      }
     }
 
     return NextResponse.json(
       {
         success: true,
-        id: newOrgId,
+        id: finalOrgId,
         credentials: {
           email: cleanEmail,
           password: generatedPassword,

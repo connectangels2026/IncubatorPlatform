@@ -51,7 +51,7 @@ interface Organization {
   adminEmail: string;
   phone: string;
   address: string;
-  tier: 'Free' | 'Pro' | 'Enterprise';
+  tier: 'Free Tier' | 'Pro' | 'Enterprise';
   planDisplayName?: string;
   cost: number;
   billingEmail: string;
@@ -127,7 +127,7 @@ export default function OrganizationsPage() {
   const [drawerOrgId, setDrawerOrgId] = useState<string | null>(null);
   const [openKebabId, setOpenKebabId] = useState<string | null>(null);
   const [showTierSelector, setShowTierSelector] = useState(false);
-  const [pendingTier, setPendingTier] = useState<'Free' | 'Pro' | 'Enterprise'>('Pro');
+  const [pendingTier, setPendingTier] = useState<'Free Tier' | 'Pro' | 'Enterprise'>('Pro');
   const [showActivityPanel, setShowActivityPanel] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [confirmState, setConfirmState] = useState<{
@@ -337,7 +337,7 @@ export default function OrganizationsPage() {
       adminEmail: r.admin_email || '',
       phone: r.phone || '',
       address: r.address || '',
-      tier: (r.tier || 'Free') as Organization['tier'],
+      tier: ((r.tier === 'Free' ? 'Free Tier' : r.tier) || 'Free Tier') as Organization['tier'],
       planDisplayName: r.plan_display_name || `${r.tier || 'Free'} Tier`,
       cost: Number(r.cost || 0),
       billingEmail: r.billing_email || r.admin_email || '',
@@ -514,11 +514,28 @@ export default function OrganizationsPage() {
 
   const filteredOrgs = orgs;
 
+  const currentPageIds = orgs.map((o) => o.id);
+  const allOnPageSelected =
+    currentPageIds.length > 0 && currentPageIds.every((id) => selectedIds.includes(id));
+
   const toggleSelectAllOrgs = (checked: boolean) => {
-    setSelectedIds(checked ? filteredOrgs.map((o) => o.id) : []);
+    if (checked) {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...currentPageIds])));
+    } else {
+      setSelectedIds((prev) => prev.filter((id) => !currentPageIds.includes(id)));
+    }
   };
   const toggleSelectOrg = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+  const handleSelectAllMatching = async () => {
+    try {
+      const { rows } = await fetchAllExportOrgs();
+      setSelectedIds(rows.map((r) => r.id));
+      showToast(`Selected all ${rows.length} matching organizations`);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to select all organizations', 'error');
+    }
   };
 
   const patchOrganization = async (payload: Record<string, any>) => {
@@ -584,8 +601,8 @@ export default function OrganizationsPage() {
         {/* Inner Content Area (24px spacing) */}
         <main className="px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
           {/* Page Header Row: Title + Subtitle left, Add Organization far right */}
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
+          <div className="flex items-center justify-between gap-4 w-full">
+            <div className="min-w-0 flex-1">
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight truncate">
                 Organizations Directory
               </h1>
@@ -599,58 +616,12 @@ export default function OrganizationsPage() {
               onClick={() => setIsAddOrgOpen(true)}
               aria-label="Add Organization"
               title="Add Organization"
-              className="h-10 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              className="h-10 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 shrink-0 ml-auto cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
               <Plus className="w-4 h-4" />
               <span className="hidden sm:inline">Add Organization</span>
             </button>
           </div>
-          {/* Bulk Action Bar (only shown when rows are selected) */}
-          {selectedIds.length > 0 && (
-            <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-sky-50 border border-sky-200 text-xs w-fit">
-              <span className="font-semibold text-sky-900 tabular-nums">
-                {selectedIds.length} selected
-              </span>
-              <span className="text-sky-300">|</span>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await patchOrganization({ ids: selectedIds, status: 'Active' });
-                    setSelectedIds([]);
-                    fetchOrganizations();
-                  } catch (err: any) {
-                    showToast(err?.message || 'Failed to update', 'error');
-                  }
-                }}
-                className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 font-semibold hover:bg-emerald-50 transition cursor-pointer"
-              >
-                Set Active
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await patchOrganization({ ids: selectedIds, status: 'Suspended' });
-                    setSelectedIds([]);
-                    fetchOrganizations();
-                  } catch (err: any) {
-                    showToast(err?.message || 'Failed to update', 'error');
-                  }
-                }}
-                className="px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 font-semibold hover:bg-rose-50 transition cursor-pointer"
-              >
-                Suspend
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedIds([])}
-                className="px-2 py-1 text-slate-500 hover:text-slate-800 font-medium cursor-pointer"
-              >
-                Clear
-              </button>
-            </div>
-          )}
 
           {/* Filters & Search Toolbar */}
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -680,7 +651,7 @@ export default function OrganizationsPage() {
                   className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
                 >
                   <option value="All">Tier: All</option>
-                  <option value="Free">Tier: Free</option>
+                  <option value="Free Tier">Tier: Free Tier</option>
                   <option value="Pro">Tier: Pro</option>
                   <option value="Enterprise">Tier: Enterprise</option>
                 </select>
@@ -811,6 +782,18 @@ export default function OrganizationsPage() {
 
           {/* Organizations Data Table */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+            {allOnPageSelected && totalCount > orgs.length && selectedIds.length < totalCount && (
+              <div className="px-4 py-2 bg-sky-50 border-b border-sky-100 text-xs text-sky-900 flex items-center justify-center gap-2">
+                <span>All {orgs.length} organizations on this page are selected.</span>
+                <button
+                  type="button"
+                  onClick={handleSelectAllMatching}
+                  className="font-bold text-blue-600 hover:underline cursor-pointer"
+                >
+                  Select all {totalCount}
+                </button>
+              </div>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-16 z-10 bg-slate-50/95 backdrop-blur-xs border-b border-slate-200/80 text-slate-500 font-medium text-xs">
@@ -818,8 +801,8 @@ export default function OrganizationsPage() {
                     <th className="p-4 w-10">
                       <input
                         type="checkbox"
-                        aria-label="Select all organizations"
-                        checked={filteredOrgs.length > 0 && selectedIds.length === filteredOrgs.length}
+                        aria-label="Select current page organizations"
+                        checked={allOnPageSelected}
                         onChange={(e) => toggleSelectAllOrgs(e.target.checked)}
                         className="w-4 h-4 rounded border-slate-300 text-sky-600 accent-sky-600 focus:ring-sky-500 cursor-pointer"
                       />
@@ -1251,6 +1234,117 @@ export default function OrganizationsPage() {
         );
       })()}
 
+      {/* Floating Bottom-Center Bulk Action Bar */}
+      <div
+        aria-hidden={selectedIds.length === 0}
+        className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-40 transition-all duration-200 ${
+          selectedIds.length > 0
+            ? 'translate-y-0 opacity-100'
+            : 'translate-y-6 opacity-0 pointer-events-none'
+        }`}
+      >
+        <div className="bg-slate-900 text-white rounded-xl shadow-2xl border border-slate-800 px-3 py-2 flex items-center gap-2 text-xs whitespace-nowrap">
+          <span className="font-semibold px-2 tabular-nums">
+            {selectedIds.length} selected
+          </span>
+
+          <div className="h-5 w-px bg-slate-700" />
+
+          <button
+            type="button"
+            disabled={Boolean(actionBusy)}
+            onClick={() =>
+              setConfirmState({
+                title: `Unblock ${selectedIds.length} organization${selectedIds.length === 1 ? '' : 's'}?`,
+                message: `Restore Active status and dashboard access for ${selectedIds.length} selected organization${selectedIds.length === 1 ? '' : 's'}?`,
+                confirmLabel: 'Unblock',
+                onConfirm: async () => {
+                  setActionBusy('bulk_unblock');
+                  try {
+                    await patchOrganization({ ids: selectedIds, status: 'Active' });
+                    showToast(`Unblocked ${selectedIds.length} organization(s)`);
+                    setSelectedIds([]);
+                    setConfirmState(null);
+                    fetchOrganizations();
+                  } catch (err: any) {
+                    showToast(err?.message || 'Failed to update', 'error');
+                  } finally {
+                    setActionBusy(null);
+                  }
+                },
+              })
+            }
+            className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+          >
+            {actionBusy === 'bulk_unblock' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Check className="w-3.5 h-3.5" />
+            )}
+            <span>Unblock</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={Boolean(actionBusy)}
+            onClick={() =>
+              setConfirmState({
+                title: `Block ${selectedIds.length} organization${selectedIds.length === 1 ? '' : 's'}?`,
+                message: `Restrict dashboard access for ${selectedIds.length} selected organization${selectedIds.length === 1 ? '' : 's'}?`,
+                confirmLabel: 'Block',
+                destructive: true,
+                onConfirm: async () => {
+                  setActionBusy('bulk_block');
+                  try {
+                    await patchOrganization({ ids: selectedIds, status: 'Blocked' });
+                    showToast(`Blocked ${selectedIds.length} organization(s)`);
+                    setSelectedIds([]);
+                    setConfirmState(null);
+                    fetchOrganizations();
+                  } catch (err: any) {
+                    showToast(err?.message || 'Failed to update', 'error');
+                  } finally {
+                    setActionBusy(null);
+                  }
+                },
+              })
+            }
+            className="h-9 px-3 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+          >
+            {actionBusy === 'bulk_block' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Ban className="w-3.5 h-3.5" />
+            )}
+            <span>Block</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={Boolean(exportingType)}
+            onClick={handleExportCsv}
+            className="h-9 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+          >
+            {exportingType ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            <span>Export selected</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label="Clear selection"
+            title="Clear selection"
+            onClick={() => setSelectedIds([])}
+            className="h-9 w-9 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white inline-flex items-center justify-center transition cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
       {/* Toast */}
       {toast && (
         <div
@@ -1510,7 +1604,7 @@ export default function OrganizationsPage() {
                         onChange={(e) => setPendingTier(e.target.value as any)}
                         className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800"
                       >
-                        <option value="Free">Free</option>
+                        <option value="Free Tier">Free Tier</option>
                         <option value="Pro">Pro</option>
                         <option value="Enterprise">Enterprise</option>
                       </select>

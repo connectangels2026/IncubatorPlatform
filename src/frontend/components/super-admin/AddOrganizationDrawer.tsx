@@ -4,27 +4,39 @@ import React, { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { X, Upload, Loader2, Building2 } from 'lucide-react';
+import { X, Loader2, Building2 } from 'lucide-react';
 import { supabase } from '@/backend/lib/supabase';
+import LogoUploadField from '@/frontend/components/shared/LogoUploadField';
 
-const addOrgSchema = z.object({
-  name: z.string().trim().min(2, 'Organization name must be at least 2 characters'),
-  org_type: z.enum(['Incubator', 'Accelerator']),
-  website: z.string().trim().optional(),
-  admin_name: z.string().trim().min(2, 'Admin full name is required'),
-  admin_email: z.string().trim().email('Enter a valid admin email address'),
-  phone: z.string().trim().optional(),
-  address: z.string().trim().optional(),
-  tier: z.string().min(1, 'Please select a tier'),
-  trial_days: z.coerce.number().int().min(0, 'Must be 0 or more').max(365, 'Max 365 days'),
-  billing_email: z
-    .string()
-    .trim()
-    .email('Enter a valid billing email')
-    .optional()
-    .or(z.literal('')),
-  status: z.enum(['Active', 'Suspended']),
-});
+const addOrgSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Organization name must be at least 2 characters'),
+    org_type: z.enum(['Incubator', 'Accelerator']),
+    website: z.string().trim().optional(),
+    admin_name: z.string().trim().min(2, 'Admin full name is required'),
+    admin_email: z.string().trim().email('Enter a valid admin email address'),
+    phone: z.string().trim().optional(),
+    address: z.string().trim().optional(),
+    tier: z.string().min(1, 'Please select a tier'),
+    trial_days: z.coerce.number().int().min(0, 'Must be 0 or more').max(365, 'Max 365 days').optional(),
+    billing_email: z
+      .string()
+      .trim()
+      .email('Enter a valid billing email')
+      .optional()
+      .or(z.literal('')),
+    status: z.enum(['Active', 'Suspended']),
+  })
+  .superRefine((data, ctx) => {
+    const isFree = data.tier.toLowerCase().includes('free');
+    if (isFree && (data.trial_days === undefined || Number.isNaN(data.trial_days) || data.trial_days < 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['trial_days'],
+        message: 'Trial days is required for Free Tier',
+      });
+    }
+  });
 
 type AddOrgFormValues = z.infer<typeof addOrgSchema>;
 
@@ -58,6 +70,7 @@ export default function AddOrganizationDrawer({
   const {
     register,
     handleSubmit,
+    watch,
     reset,
     formState: { errors, isSubmitting },
   } = useForm<AddOrgFormValues>({
@@ -77,6 +90,9 @@ export default function AddOrganizationDrawer({
     },
   });
 
+  const watchedTier = watch('tier') || '';
+  const isFreeTier = watchedTier.toLowerCase().includes('free');
+
   useEffect(() => {
     if (!isOpen) return;
     setSubmitError(null);
@@ -91,9 +107,13 @@ export default function AddOrganizationDrawer({
 
   const tierOptions =
     pricingTiers.length > 0
-      ? pricingTiers
+      ? pricingTiers.map((t) => ({
+          ...t,
+          display_name:
+            t.tier_name.toLowerCase() === 'free' ? 'Free Tier' : t.display_name || t.tier_name,
+        }))
       : [
-          { tier_name: 'free', display_name: 'Community Free', monthly_price: 0 },
+          { tier_name: 'free', display_name: 'Free Tier', monthly_price: 0 },
           { tier_name: 'pro', display_name: 'Incubator Pro', monthly_price: 499 },
           { tier_name: 'enterprise', display_name: 'Enterprise Cluster', monthly_price: 1299 },
         ];
@@ -124,6 +144,7 @@ export default function AddOrganizationDrawer({
         headers,
         body: JSON.stringify({
           ...values,
+          trial_days: isFreeTier ? (values.trial_days ?? 14) : 0,
           logo_url: uploadedLogoUrl,
         }),
       });
@@ -232,27 +253,14 @@ export default function AddOrganizationDrawer({
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block font-semibold text-slate-700 mb-1">Logo Upload</label>
-              <label className="flex items-center gap-3 px-3 py-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 hover:bg-slate-50 cursor-pointer">
-                {logoPreview ? (
-                  <img src={logoPreview} alt="Preview" className="w-8 h-8 rounded-lg object-cover border border-slate-200" />
-                ) : (
-                  <Upload className="w-4 h-4 text-slate-400" />
-                )}
-                <span className="text-slate-600 truncate">
-                  {logoFile ? logoFile.name : 'Choose PNG, JPG, or SVG (optional)'}
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0] || null;
-                    setLogoFile(f);
-                    setLogoPreview(f ? URL.createObjectURL(f) : null);
-                  }}
-                />
-              </label>
+              <LogoUploadField
+                previewUrl={logoPreview}
+                fileName={logoFile?.name}
+                onSelectFile={(f, prev) => {
+                  setLogoFile(f);
+                  setLogoPreview(prev);
+                }}
+              />
             </div>
           </div>
 
@@ -332,17 +340,19 @@ export default function AddOrganizationDrawer({
               {errors.tier && <p className="text-[11px] text-rose-600 mt-1">{errors.tier.message}</p>}
             </div>
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Trial Days</label>
-              <input
-                type="number"
-                {...register('trial_days')}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 tabular-nums"
-              />
-              {errors.trial_days && (
-                <p className="text-[11px] text-rose-600 mt-1">{errors.trial_days.message}</p>
-              )}
-            </div>
+            {isFreeTier && (
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Trial Days</label>
+                <input
+                  type="number"
+                  {...register('trial_days')}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 tabular-nums"
+                />
+                {errors.trial_days && (
+                  <p className="text-[11px] text-rose-600 mt-1">{errors.trial_days.message}</p>
+                )}
+              </div>
+            )}
 
             <div>
               <label className="block font-semibold text-slate-700 mb-1">Billing Email</label>

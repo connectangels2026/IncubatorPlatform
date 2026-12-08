@@ -27,7 +27,7 @@ interface Tier {
 const INITIAL_TIERS: Tier[] = [
   {
     id: 'free',
-    name: 'Community Free',
+    name: 'Free Tier',
     badgeColor: 'bg-slate-100 text-slate-700',
     price: 0,
     active: true,

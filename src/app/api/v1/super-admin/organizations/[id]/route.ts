@@ -97,7 +97,8 @@ export async function POST(
     }
 
     if (action === 'change_tier') {
-      const targetTier = String(body.tier || '').trim().toLowerCase();
+      const rawTier = String(body.tier || '').trim().toLowerCase();
+      const targetTier = rawTier === 'free tier' ? 'free' : rawTier;
       if (!['free', 'pro', 'enterprise'].includes(targetTier)) {
         return NextResponse.json({ success: false, error: 'Invalid tier' }, { status: 400 });
       }
