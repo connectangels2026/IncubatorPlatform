@@ -5,7 +5,13 @@ import { useRouter } from 'next/navigation';
 import SuperAdminSidebar from '@/frontend/components/super-admin/Sidebar';
 import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
 import { supabase } from '@/backend/lib/supabase';
-import { Shield, Upload, Loader2, KeyRound, LogOut, CheckCircle2 } from 'lucide-react';
+import { Shield, Upload, Loader2, KeyRound, LogOut, CheckCircle2, Check } from 'lucide-react';
+
+const PRESET_AVATARS = [
+  '/avatars/admin-1.svg',
+  '/avatars/admin-2.svg',
+  '/avatars/admin-3.svg',
+];
 
 export default function SuperAdminProfilePage() {
   const router = useRouter();
@@ -199,20 +205,49 @@ export default function SuperAdminProfilePage() {
                     className="w-16 h-16 rounded-full object-cover border border-slate-200 shrink-0"
                   />
                   <div className="space-y-1.5">
-                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">
-                      <Upload className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Upload Avatar</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) handleAvatarUpload(f);
-                        }}
-                      />
-                    </label>
-                    <p className="text-[11px] text-slate-400">PNG, JPG up to 2MB</p>
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">
+                        <Upload className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Upload Avatar</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleAvatarUpload(f);
+                          }}
+                        />
+                      </label>
+                      <div className="flex items-center gap-2.5" role="radiogroup" aria-label="Preset avatars">
+                        {PRESET_AVATARS.map((preset, idx) => {
+                          const selected = avatarUrl === preset;
+                          return (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => setAvatarUrl(preset)}
+                              aria-label={`Select preset avatar ${idx + 1}`}
+                              aria-checked={selected}
+                              role="radio"
+                              className={`relative w-12 h-12 rounded-full overflow-hidden border transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                                selected
+                                  ? 'ring-2 ring-blue-600 ring-offset-2 border-blue-600'
+                                  : 'border-slate-200 hover:border-slate-300'
+                              }`}
+                            >
+                              <img src={preset} alt={`Preset avatar ${idx + 1}`} className="w-full h-full object-cover" />
+                              {selected && (
+                                <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center ring-2 ring-white">
+                                  <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-400">PNG, JPG up to 2MB or choose a preset</p>
                   </div>
                 </div>
 

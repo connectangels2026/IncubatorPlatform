@@ -2886,15 +2886,33 @@
     "semantic_hash": ""
   },
   "src/app/super-admin/profile/page.tsx": {
-    "mtime": 1796745679.6958797,
-    "seen": 1796745830.0260441,
-    "ast_hash": "c534c001a1049e3609a32b932118e725",
+    "mtime": 1796815088.0022469,
+    "seen": 1796815175.586883,
+    "ast_hash": "ccda62a9f8b64436987c6c804a68a90b",
     "semantic_hash": ""
   },
   "src/frontend/components/shared/LogoUploadField.tsx": {
     "mtime": 1796746387.2091584,
     "seen": 1796746501.691737,
     "ast_hash": "dedb24af642cc36126c29cc1e9e0ccd9",
+    "semantic_hash": ""
+  },
+  "public/avatars/admin-1.svg": {
+    "mtime": 1796815087.8958883,
+    "seen": 1796815175.9001262,
+    "ast_hash": "e7af9a07934fabb64e4fc86e43f61a94",
+    "semantic_hash": ""
+  },
+  "public/avatars/admin-2.svg": {
+    "mtime": 1796815087.9343112,
+    "seen": 1796815175.9001262,
+    "ast_hash": "324c962321bd992d6c4fa2691cca660e",
+    "semantic_hash": ""
+  },
+  "public/avatars/admin-3.svg": {
+    "mtime": 1796815087.9685693,
+    "seen": 1796815175.9001262,
+    "ast_hash": "cf85e3deb55a45f86bb57eaebe01c23f",
     "semantic_hash": ""
   }
 }
