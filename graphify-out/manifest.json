@@ -822,9 +822,9 @@
     "semantic_hash": ""
   },
   "src/app/super-admin/organizations/page.tsx": {
-    "mtime": 1796815686.8087704,
-    "seen": 1796815768.8805618,
-    "ast_hash": "c06859b594a7bfbe33aa0013fbefa41c",
+    "mtime": 1796816534.1772425,
+    "seen": 1796816589.8843875,
+    "ast_hash": "70407a948f33377e4f87e4e2a3dc306d",
     "semantic_hash": ""
   },
   "src/app/super-admin/page.tsx": {

@@ -822,9 +822,9 @@
     "semantic_hash": ""
   },
   "src/app/super-admin/organizations/page.tsx": {
-    "mtime": 1796815583.6783319,
-    "seen": 1796815675.0612266,
-    "ast_hash": "4a65e465c943993b098325543a69b986",
+    "mtime": 1796815686.8087704,
+    "seen": 1796815768.8805618,
+    "ast_hash": "c06859b594a7bfbe33aa0013fbefa41c",
     "semantic_hash": ""
   },
   "src/app/super-admin/page.tsx": {
@@ -2856,9 +2856,9 @@
     "semantic_hash": ""
   },
   "src/app/api/v1/super-admin/organizations/[id]/route.ts": {
-    "mtime": 1796815452.9607809,
-    "seen": 1796815571.5257027,
-    "ast_hash": "9b5b9ef6a90f928a0d2774b6adb6669f",
+    "mtime": 1796815937.561246,
+    "seen": 1796816012.9337027,
+    "ast_hash": "e6f3e4fe44b414d2997ad38c36087ceb",
     "semantic_hash": ""
   },
   "src/app/api/v1/auth/change-password/route.ts": {

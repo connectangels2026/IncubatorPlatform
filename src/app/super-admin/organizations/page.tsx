@@ -40,6 +40,7 @@ import {
   MessageSquare,
   Check,
   Loader2,
+  Pencil,
 } from 'lucide-react';
 
 interface Organization {
@@ -64,6 +65,7 @@ interface Organization {
   lastPayment: string;
   nextBilling: string;
   status: 'Active' | 'Blocked' | 'Suspended';
+  blockReason?: string | null;
   features: string[];
   invoices: { id: string; invoice_number?: string; date: string; amount: number; currency?: string; status: string; invoice_url?: string | null }[];
   notes: { id?: string; text: string; author: string; time?: string; created_at?: string }[];
@@ -127,6 +129,7 @@ export default function OrganizationsPage() {
   const [drawerOrgId, setDrawerOrgId] = useState<string | null>(null);
   const [openKebabId, setOpenKebabId] = useState<string | null>(null);
   const [showTierSelector, setShowTierSelector] = useState(false);
+  const [isDrawerEditing, setIsDrawerEditing] = useState(false);
   const [pendingTier, setPendingTier] = useState<'Free Tier' | 'Pro' | 'Enterprise'>('Pro');
   const [showActivityPanel, setShowActivityPanel] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
@@ -433,6 +436,7 @@ export default function OrganizationsPage() {
         setPendingTier(preview.tier);
       }
       setShowTierSelector(false);
+      setIsDrawerEditing(false);
       setShowActivityPanel(false);
       const next = new URLSearchParams(searchParams?.toString() || '');
       next.set('org', orgId);
@@ -447,6 +451,7 @@ export default function OrganizationsPage() {
     setSelectedOrg(null);
     setDrawerError(null);
     setShowTierSelector(false);
+    setIsDrawerEditing(false);
     setShowActivityPanel(false);
     const next = new URLSearchParams(searchParams?.toString() || '');
     next.delete('org');
@@ -1452,7 +1457,7 @@ export default function OrganizationsPage() {
       {drawerOrgId && (
         <div
           onClick={closeOrgDrawer}
-          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end"
+          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end transition-opacity"
         >
           <div
             ref={drawerRef}
@@ -1461,510 +1466,505 @@ export default function OrganizationsPage() {
             aria-modal="true"
             aria-label={selectedOrg ? `${selectedOrg.name} details` : 'Organization details'}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full max-w-[760px] h-full shadow-2xl border-l border-slate-200/90 flex flex-col overflow-y-auto p-6 sm:p-8 space-y-5 animate-in slide-in-from-right duration-200 focus:outline-none"
+            className="bg-white w-full sm:max-w-[560px] h-full shadow-2xl border-l border-slate-200/90 sm:rounded-l-2xl flex flex-col overflow-hidden animate-in slide-in-from-right duration-200 focus:outline-none"
           >
-            {/* Top Close Button */}
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400">Organization Details</span>
-              <button
-                type="button"
-                aria-label="Close drawer"
-                onClick={closeOrgDrawer}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {drawerLoading && !selectedOrg ? (
-              <div className="space-y-4 animate-pulse py-4">
-                <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-2xl bg-slate-200" />
-                  <div className="space-y-2 flex-1">
-                    <div className="h-6 bg-slate-200 rounded w-48" />
-                    <div className="h-3 bg-slate-100 rounded w-32" />
-                  </div>
-                </div>
-                <div className="h-24 bg-slate-100 rounded-2xl" />
-                <div className="h-36 bg-slate-100 rounded-2xl" />
-                <div className="h-40 bg-slate-100 rounded-2xl" />
-              </div>
-            ) : drawerError && !selectedOrg ? (
-              <div className="py-16 text-center space-y-3">
-                <AlertTriangle className="w-8 h-8 text-rose-500 mx-auto" />
-                <p className="text-sm font-semibold text-slate-800">{drawerError}</p>
-                <button
-                  type="button"
-                  onClick={() => fetchOrgDetails(drawerOrgId)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Retry</span>
-                </button>
-              </div>
-            ) : selectedOrg ? (
-              <>
-                {/* Header: Logo, Name, Status, Website */}
-                <div className="flex items-start gap-4">
-                  {selectedOrg.logo ? (
-                    <img
-                      src={selectedOrg.logo}
-                      alt={selectedOrg.name}
-                      className="w-16 h-16 rounded-2xl object-cover border border-slate-200 shrink-0 shadow-xs"
-                    />
-                  ) : (
-                    <div className="w-16 h-16 rounded-2xl bg-slate-900 text-white font-extrabold text-lg flex items-center justify-center shrink-0 shadow-xs">
-                      {selectedOrg.name
-                        .split(' ')
-                        .map((w) => w[0])
-                        .join('')
-                        .slice(0, 2)
-                        .toUpperCase()}
-                    </div>
-                  )}
-
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight truncate">
+            {/* Sticky Header */}
+            <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-xs border-b border-slate-200/80 px-5 sm:px-6 py-4 space-y-3 shrink-0">
+              <div className="flex items-start justify-between gap-3">
+                {selectedOrg ? (
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    {selectedOrg.logo ? (
+                      <img
+                        src={selectedOrg.logo}
+                        alt={selectedOrg.name}
+                        className="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0 shadow-xs"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-cyan-500 text-white font-extrabold text-base flex items-center justify-center shrink-0 shadow-xs">
+                        {selectedOrg.name
+                          .split(' ')
+                          .map((w) => w[0])
+                          .join('')
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0 space-y-1">
+                      <h2 className="text-lg font-extrabold text-slate-900 tracking-tight truncate">
                         {selectedOrg.name}
                       </h2>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${selectedOrg.status === 'Active'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : selectedOrg.status === 'Suspended'
-                              ? 'bg-amber-50 text-amber-700 border-amber-200'
-                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                            selectedOrg.status === 'Active'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : selectedOrg.status === 'Suspended'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
                           }`}
-                      >
-                        {selectedOrg.status}
-                      </span>
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              selectedOrg.status === 'Active'
+                                ? 'bg-emerald-500'
+                                : selectedOrg.status === 'Suspended'
+                                  ? 'bg-amber-500'
+                                  : 'bg-rose-500'
+                            }`}
+                          />
+                          {selectedOrg.status}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-semibold">
+                          {selectedOrg.planDisplayName || selectedOrg.tier}
+                        </span>
+                        {selectedOrg.website && (
+                          <a
+                            href={selectedOrg.website}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline ml-0.5"
+                          >
+                            <Globe className="w-3 h-3" />
+                            <span>Website</span>
+                          </a>
+                        )}
+                      </div>
                     </div>
+                  </div>
+                ) : (
+                  <span className="text-xs font-semibold text-slate-400">Organization Details</span>
+                )}
 
-                    {selectedOrg.website && (
-                      <a
-                        href={selectedOrg.website}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
-                      >
-                        <span>{selectedOrg.website}</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {selectedOrg && (
+                    <button
+                      type="button"
+                      onClick={() => setIsDrawerEditing((v) => !v)}
+                      className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                        isDrawerEditing
+                          ? 'bg-slate-900 text-white hover:bg-slate-800'
+                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {isDrawerEditing ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Done</span>
+                        </>
+                      ) : (
+                        <>
+                          <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                          <span>Edit</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Close drawer"
+                    onClick={closeOrgDrawer}
+                    className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {selectedOrg?.status === 'Blocked' && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold">Organization Blocked: </span>
+                    <span>{selectedOrg.blockReason || 'Access restricted by Super Admin.'}</span>
                   </div>
                 </div>
+              )}
+            </div>
 
-                {/* 2-Column Info Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs text-slate-700 pt-1">
-                  <div className="space-y-1.5">
-                    <p>
-                      Admin Name:{' '}
-                      <span className="font-semibold text-slate-900">
-                        {selectedOrg.adminName || '—'}
-                      </span>
-                    </p>
-                    <div className="flex items-center gap-1.5">
-                      <span>Email:</span>
-                      {selectedOrg.adminEmail ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(selectedOrg.adminEmail);
-                            showToast(`Copied ${selectedOrg.adminEmail}`);
-                          }}
-                          className="font-semibold text-slate-900 hover:text-cyan-600 inline-flex items-center gap-1 group cursor-pointer"
-                          title="Click to copy email"
-                        >
-                          <span>{selectedOrg.adminEmail}</span>
-                          <Copy className="w-3 h-3 text-slate-400 group-hover:text-cyan-600" />
-                        </button>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </div>
+            {/* Scrollable Body */}
+            <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-4">
+              {drawerLoading && !selectedOrg ? (
+                <div className="space-y-4 animate-pulse py-2">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="h-20 bg-slate-100 rounded-xl" />
+                    <div className="h-20 bg-slate-100 rounded-xl" />
+                    <div className="h-20 bg-slate-100 rounded-xl" />
                   </div>
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <span>Phone:</span>
-                      {selectedOrg.phone ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(selectedOrg.phone);
-                            showToast(`Copied ${selectedOrg.phone}`);
-                          }}
-                          className="font-semibold text-slate-900 hover:text-cyan-600 inline-flex items-center gap-1 group cursor-pointer"
-                          title="Click to copy phone"
-                        >
-                          <span>{selectedOrg.phone}</span>
-                          <Copy className="w-3 h-3 text-slate-400 group-hover:text-cyan-600" />
-                        </button>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </div>
-                    <p>
-                      Address:{' '}
-                      <span className="font-semibold text-slate-900">
-                        {selectedOrg.address || '—'}
-                      </span>
-                    </p>
-                  </div>
+                  <div className="h-28 bg-slate-100 rounded-xl" />
+                  <div className="h-36 bg-slate-100 rounded-xl" />
+                  <div className="h-32 bg-slate-100 rounded-xl" />
                 </div>
-
-                {/* Action Buttons Toolbar */}
-                <div className="space-y-2 pt-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowTierSelector((v) => !v)}
-                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-semibold text-xs shadow-xs transition cursor-pointer"
-                    >
-                      Change Tier
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setConfirmState({
-                          title: 'Send Payment Reminder?',
-                          message: `Send a reminder for the latest unpaid invoice to ${selectedOrg.billingEmail || selectedOrg.adminEmail || 'this organization'}?`,
-                          confirmLabel: 'Send Reminder',
-                          onConfirm: async () => {
-                            await runDrawerAction(selectedOrg.id, 'send_reminder');
-                            setConfirmState(null);
-                          },
-                        })
-                      }
-                      className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
-                    >
-                      <Mail className="w-3.5 h-3.5 text-slate-400" />
-                      <span>Send Payment Reminder</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => router.push(`/super-admin/invoices?org=${selectedOrg.id}`)}
-                      className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
-                    >
-                      <FileText className="w-3.5 h-3.5 text-slate-400" />
-                      <span>View Invoices</span>
-                    </button>
-                  </div>
-
-                  {showTierSelector && (
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-2 flex-wrap text-xs">
-                      <span className="font-semibold text-slate-700">Select new tier:</span>
-                      <select
-                        value={pendingTier}
-                        onChange={(e) => setPendingTier(e.target.value as any)}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800"
-                      >
-                        <option value="Free Tier">Free Tier</option>
-                        <option value="Pro">Pro</option>
-                        <option value="Enterprise">Enterprise</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setConfirmState({
-                            title: `Change tier to ${pendingTier}?`,
-                            message: `Update ${selectedOrg.name}'s subscription tier to ${pendingTier}?`,
-                            confirmLabel: 'Confirm Tier Change',
-                            onConfirm: async () => {
-                              await runDrawerAction(selectedOrg.id, 'change_tier', {
-                                tier: pendingTier,
-                              });
-                              setShowTierSelector(false);
-                              setConfirmState(null);
-                            },
-                          })
-                        }
-                        className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer"
-                      >
-                        Apply
-                      </button>
+              ) : drawerError && !selectedOrg ? (
+                <div className="py-16 text-center space-y-3">
+                  <AlertTriangle className="w-8 h-8 text-rose-500 mx-auto" />
+                  <p className="text-sm font-semibold text-slate-800">{drawerError}</p>
+                  <button
+                    type="button"
+                    onClick={() => fetchOrgDetails(drawerOrgId)}
+                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              ) : selectedOrg ? (
+                <>
+                  {/* Edit Mode Controls */}
+                  {isDrawerEditing && (
+                    <div className="rounded-xl border border-blue-200/80 bg-blue-50/40 p-4 space-y-3 text-xs">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-700">
+                        Manage Organization
+                      </p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <select
+                          value={pendingTier}
+                          onChange={(e) => setPendingTier(e.target.value as any)}
+                          className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800"
+                        >
+                          <option value="Free Tier">Free Tier</option>
+                          <option value="Pro">Pro</option>
+                          <option value="Enterprise">Enterprise</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              title: `Change tier to ${pendingTier}?`,
+                              message: `Update ${selectedOrg.name}'s subscription tier to ${pendingTier}?`,
+                              confirmLabel: 'Confirm Tier Change',
+                              onConfirm: async () => {
+                                await runDrawerAction(selectedOrg.id, 'change_tier', {
+                                  tier: pendingTier,
+                                });
+                                setConfirmState(null);
+                              },
+                            })
+                          }
+                          className="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer"
+                        >
+                          Apply
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              title: 'Extend Trial by 14 Days?',
+                              message: `Extend ${selectedOrg.name}'s trial end date by 14 days?`,
+                              confirmLabel: 'Extend +14 Days',
+                              onConfirm: async () => {
+                                await runDrawerAction(selectedOrg.id, 'extend_trial');
+                                setConfirmState(null);
+                              },
+                            })
+                          }
+                          className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
+                        >
+                          Extend Trial (+14d)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              title: 'Send Payment Reminder?',
+                              message: `Send a reminder for the latest unpaid invoice to ${selectedOrg.billingEmail || selectedOrg.adminEmail || 'this organization'}?`,
+                              confirmLabel: 'Send Reminder',
+                              onConfirm: async () => {
+                                await runDrawerAction(selectedOrg.id, 'send_reminder');
+                                setConfirmState(null);
+                              },
+                            })
+                          }
+                          className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Mail className="w-3.5 h-3.5 text-slate-400" />
+                          <span>Send Reminder</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleToggleBlock}
+                          className={`h-8 px-3 rounded-lg border font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                            selectedOrg.status === 'Blocked'
+                              ? 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
+                              : 'border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600'
+                          }`}
+                        >
+                          <Ban className="w-3.5 h-3.5" />
+                          <span>{selectedOrg.status === 'Blocked' ? 'Unblock' : 'Block'}</span>
+                        </button>
+                      </div>
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowActivityPanel((v) => !v)}
-                      className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{showActivityPanel ? 'Hide Activity Log' : 'View Activity Log'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setConfirmState({
-                          title: 'Extend Trial by 14 Days?',
-                          message: `Extend ${selectedOrg.name}'s trial end date by 14 days?`,
-                          confirmLabel: 'Extend +14 Days',
-                          onConfirm: async () => {
-                            await runDrawerAction(selectedOrg.id, 'extend_trial');
-                            setConfirmState(null);
-                          },
-                        })
-                      }
-                      className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition cursor-pointer"
-                    >
-                      Extend Trial (+14 Days)
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleToggleBlock}
-                      className={`px-3.5 py-2 rounded-xl border font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer ${selectedOrg.status === 'Blocked'
-                          ? 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
-                          : 'border-rose-200 bg-rose-50/70 hover:bg-rose-100/70 text-rose-600'
-                        }`}
-                    >
-                      <Ban className="w-3.5 h-3.5" />
-                      <span>
-                        {selectedOrg.status === 'Blocked'
-                          ? 'Unblock Organization'
-                          : 'Block Organization'}
-                      </span>
-                    </button>
+                  {/* 3 Stat Cards */}
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-3.5 shadow-2xs">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Users
+                      </p>
+                      <p className="text-lg font-extrabold text-slate-900 mt-1 tabular-nums">
+                        {selectedOrg.usersCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-3.5 shadow-2xs">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Startups
+                      </p>
+                      <p className="text-lg font-extrabold text-slate-900 mt-1 tabular-nums">
+                        {selectedOrg.startupsCount}
+                        <span className="text-xs font-medium text-slate-400">
+                          /{selectedOrg.maxStartups}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-3.5 shadow-2xs">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Monthly Cost
+                      </p>
+                      <p className="text-lg font-extrabold text-slate-900 mt-1 tabular-nums">
+                        ₹{Math.round(selectedOrg.cost * 83).toLocaleString('en-IN')}
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                {/* Activity Log Panel (when toggled) */}
-                {showActivityPanel && (
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2 text-xs">
-                    <h3 className="font-bold text-slate-900">Activity Log</h3>
-                    {selectedOrg.activityLogs && selectedOrg.activityLogs.length > 0 ? (
-                      <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                        {selectedOrg.activityLogs.map((log) => (
-                          <div
-                            key={log.id}
-                            className="flex items-center justify-between gap-3 bg-white px-3 py-2 rounded-lg border border-slate-100"
+                  {/* Contact Card */}
+                  <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Contact
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <p className="text-[11px] text-slate-400">Admin</p>
+                        <p className="font-semibold text-slate-900 mt-0.5">
+                          {selectedOrg.adminName || '—'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-slate-400">Email</p>
+                        {selectedOrg.adminEmail ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(selectedOrg.adminEmail);
+                              showToast(`Copied ${selectedOrg.adminEmail}`);
+                            }}
+                            className="font-semibold text-slate-900 hover:text-blue-600 inline-flex items-center gap-1.5 mt-0.5 group cursor-pointer truncate max-w-full"
+                            title="Copy email"
                           >
-                            <span className="text-slate-700 font-medium truncate">
-                              {log.description || log.action}
+                            <span className="truncate">{selectedOrg.adminEmail}</span>
+                            <Copy className="w-3 h-3 text-slate-400 group-hover:text-blue-600 shrink-0" />
+                          </button>
+                        ) : (
+                          <p className="text-slate-400 mt-0.5">—</p>
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-slate-400">Phone</p>
+                        <p className="font-semibold text-slate-900 mt-0.5 tabular-nums">
+                          {selectedOrg.phone || '—'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-slate-400">Address</p>
+                        <p className="font-semibold text-slate-900 mt-0.5">
+                          {selectedOrg.address || '—'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Subscription Card */}
+                  {(() => {
+                    const pct =
+                      selectedOrg.maxStartups > 0
+                        ? Math.min(100, Math.round((selectedOrg.startupsCount / selectedOrg.maxStartups) * 100))
+                        : 0;
+                    return (
+                      <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3.5">
+                        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          Subscription
+                        </h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                          <div>
+                            <p className="text-[11px] text-slate-400">Plan</p>
+                            <p className="font-semibold text-slate-900 mt-0.5">
+                              {selectedOrg.planDisplayName || `${selectedOrg.tier} Tier`}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-slate-400">Billing Email</p>
+                            <p className="font-semibold text-slate-900 mt-0.5 truncate">
+                              {selectedOrg.billingEmail || '—'}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-slate-400">Trial</p>
+                            <p className="font-semibold text-slate-900 mt-0.5 tabular-nums">
+                              {selectedOrg.trialDaysLeft === null || selectedOrg.trialDaysLeft === undefined
+                                ? 'None'
+                                : selectedOrg.trialDaysLeft > 0
+                                  ? `${selectedOrg.trialDaysLeft} Days Left`
+                                  : 'Expired'}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-slate-400">Next Billing</p>
+                            <p className="font-semibold text-slate-900 mt-0.5 tabular-nums">
+                              {selectedOrg.nextBilling || '—'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5 pt-1">
+                          <div className="flex justify-between text-xs font-medium text-slate-600 tabular-nums">
+                            <span>Startups Usage</span>
+                            <span>
+                              {selectedOrg.startupsCount} / {selectedOrg.maxStartups} ({pct}%)
                             </span>
-                            <span className="text-[11px] text-slate-400 shrink-0 tabular-nums">
-                              {formatRelativeTime(log.created_at)}
-                            </span>
+                          </div>
+                          <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              style={{ width: `${pct}%` }}
+                              className="h-full bg-gradient-to-r from-blue-600 to-cyan-400 rounded-full transition-all"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Recent Invoices Card */}
+                  <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Recent Invoices
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => router.push(`/super-admin/invoices?org=${selectedOrg.id}`)}
+                        className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                      >
+                        View All →
+                      </button>
+                    </div>
+                    {selectedOrg.invoices.length === 0 ? (
+                      <p className="text-xs text-slate-400 py-3 text-center">
+                        No invoices recorded yet.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-slate-100 text-xs">
+                        {selectedOrg.invoices.map((row) => (
+                          <div key={row.id} className="py-2.5 flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900 tabular-nums truncate">
+                                {row.invoice_number || row.id}
+                              </p>
+                              <p className="text-[11px] text-slate-400 tabular-nums">{row.date}</p>
+                            </div>
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <span className="font-bold text-slate-900 tabular-nums">
+                                ₹{Math.round(Number(row.amount || 0) * 83).toLocaleString('en-IN')}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                  row.status.toLowerCase() === 'paid'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : row.status.toLowerCase() === 'overdue' ||
+                                        row.status.toLowerCase() === 'unpaid'
+                                      ? 'bg-amber-50 text-amber-700'
+                                      : 'bg-rose-50 text-rose-700'
+                                }`}
+                              >
+                                {row.status}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Activity Log Card (always visible, timeline style) */}
+                  <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Activity Log
+                    </h3>
+                    {selectedOrg.activityLogs && selectedOrg.activityLogs.length > 0 ? (
+                      <div className="relative pl-4 border-l border-slate-200 space-y-3 text-xs">
+                        {selectedOrg.activityLogs.map((log) => (
+                          <div key={log.id} className="relative">
+                            <span className="absolute -left-[21px] top-1.5 w-2 h-2 rounded-full bg-blue-500 ring-4 ring-white" />
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-slate-700 font-medium leading-snug">
+                                {log.description || log.action}
+                              </p>
+                              <span className="text-[11px] text-slate-400 shrink-0 tabular-nums">
+                                {formatRelativeTime(log.created_at)}
+                              </span>
+                            </div>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-slate-400">No activity recorded yet.</p>
+                      <p className="text-xs text-slate-400">No activity recorded yet.</p>
                     )}
                   </div>
-                )}
 
-                {/* Current Subscription Plan Card */}
-                {(() => {
-                  const pct =
-                    selectedOrg.maxStartups > 0
-                      ? Math.min(100, Math.round((selectedOrg.startupsCount / selectedOrg.maxStartups) * 100))
-                      : 0;
-                  const inrCost = Math.round(selectedOrg.cost * 83).toLocaleString('en-IN');
-                  return (
-                    <div className="rounded-2xl border border-blue-200/90 bg-slate-50/60 p-5 space-y-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-slate-900">Current Subscription Plan</h3>
-                        <span className="px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-xs font-semibold">
-                          {selectedOrg.planDisplayName || `${selectedOrg.tier} Tier`}
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-4 text-xs">
-                        <p className="tabular-nums">
-                          Monthly Cost:{' '}
-                          <span className="font-bold text-slate-900">₹{inrCost}/mo</span>{' '}
-                          <span className="text-slate-400 font-normal">(${selectedOrg.cost})</span>
-                        </p>
-                        <p>
-                          Billing Email:{' '}
-                          <span className="font-bold text-slate-900">
-                            {selectedOrg.billingEmail || '—'}
-                          </span>
-                        </p>
-                        <p className="tabular-nums">
-                          Trial:{' '}
-                          <span className="font-bold text-slate-900">
-                            {selectedOrg.trialDaysLeft === null || selectedOrg.trialDaysLeft === undefined
-                              ? 'None'
-                              : selectedOrg.trialDaysLeft > 0
-                                ? `${selectedOrg.trialDaysLeft} Days Left`
-                                : 'Expired'}
-                          </span>
-                        </p>
-                      </div>
-
-                      {/* Quota Progress Bar */}
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-xs font-medium text-slate-700 tabular-nums">
-                          <span>
-                            Startups Usage: {selectedOrg.startupsCount} of {selectedOrg.maxStartups}{' '}
-                            Startups ({pct}%)
-                          </span>
-                        </div>
-                        <div className="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
-                          <div
-                            style={{ width: `${pct}%` }}
-                            className="h-full bg-gradient-to-r from-blue-600 to-cyan-400 rounded-full transition-all"
-                          />
-                        </div>
-                      </div>
-
-                      {selectedOrg.features.length > 0 && (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
-                          {selectedOrg.features.map((feat) => (
-                            <span
-                              key={feat}
-                              className="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-700 text-[11px] font-medium flex items-center gap-1.5 shadow-2xs"
-                            >
-                              <Check className="w-3 h-3 text-cyan-600 stroke-[3]" />
-                              <span className="truncate">{feat}</span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                  {/* Internal Notes Card */}
+                  <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Internal Notes
+                      </h3>
+                      <span className="inline-flex items-center gap-1 text-slate-400 text-[11px]">
+                        <Lock className="w-3 h-3" />
+                        Confidential
+                      </span>
                     </div>
-                  );
-                })()}
 
-                {/* Recent Invoices Table (Last 5 Billing Cycles) */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-slate-900">
-                      Recent Invoices (Last 5 Billing Cycles)
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => router.push(`/super-admin/invoices?org=${selectedOrg.id}`)}
-                      className="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>View All Invoices</span>
-                      <span>→</span>
-                    </button>
-                  </div>
-
-                  <div className="border border-slate-200/90 rounded-xl overflow-hidden text-xs">
-                    {selectedOrg.invoices.length === 0 ? (
-                      <div className="py-8 text-center text-slate-400">
-                        No invoices recorded for this organization yet.
+                    {isDrawerEditing && (
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={newNoteText}
+                          onChange={(e) => setNewNoteText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleAddNote();
+                          }}
+                          placeholder="Add private internal note..."
+                          className="flex-1 h-9 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddNote}
+                          disabled={!newNoteText.trim()}
+                          className="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer shrink-0"
+                        >
+                          Add Note
+                        </button>
                       </div>
+                    )}
+
+                    {selectedOrg.notes.length === 0 ? (
+                      <p className="text-xs text-slate-400">No internal notes yet.</p>
                     ) : (
-                      <table className="w-full text-left">
-                        <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                          {selectedOrg.invoices.map((row) => (
-                            <tr key={row.id} className="hover:bg-slate-50/80 transition">
-                              <td className="py-2.5 px-4 font-bold text-slate-900 tabular-nums">
-                                {row.invoice_number || row.id}
-                              </td>
-                              <td className="py-2.5 px-4 text-slate-600 tabular-nums">{row.date}</td>
-                              <td className="py-2.5 px-4 font-bold text-slate-900 tabular-nums">
-                                ₹{Math.round(Number(row.amount || 0) * 83).toLocaleString('en-IN')}{' '}
-                                <span className="text-[11px] text-slate-400 font-normal">
-                                  (${row.amount})
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-4">
-                                <span
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${row.status.toLowerCase() === 'paid'
-                                      ? 'bg-emerald-100 text-emerald-700'
-                                      : row.status.toLowerCase() === 'overdue' ||
-                                        row.status.toLowerCase() === 'unpaid'
-                                        ? 'bg-amber-100 text-amber-700'
-                                        : 'bg-rose-100 text-rose-700'
-                                    }`}
-                                >
-                                  {row.status}
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-4 text-right">
-                                {row.invoice_url ? (
-                                  <a
-                                    href={row.invoice_url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="text-slate-600 hover:text-blue-600 font-semibold inline-flex items-center gap-1"
-                                  >
-                                    <Download className="w-3.5 h-3.5" />
-                                    <span>Download PDF</span>
-                                  </a>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      showToast(
-                                        `PDF not yet generated for ${row.invoice_number || row.id}`,
-                                        'error'
-                                      )
-                                    }
-                                    className="text-slate-500 hover:text-blue-600 font-semibold inline-flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <Download className="w-3.5 h-3.5" />
-                                    <span>Download PDF</span>
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                      <div className="space-y-2 text-xs">
+                        {selectedOrg.notes.map((n, idx) => (
+                          <div
+                            key={n.id || idx}
+                            className="rounded-lg bg-slate-50/80 border border-slate-100 px-3 py-2 text-slate-700"
+                          >
+                            <p>{n.text}</p>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              {n.author} • {n.time || formatRelativeTime(n.created_at)}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
-                </div>
-
-                {/* Internal Admin Notes Section */}
-                <div className="space-y-2.5 pt-1">
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="text-sm font-bold text-slate-900">Internal Admin Notes</h3>
-                    <span className="inline-flex items-center gap-1 text-slate-400 text-xs">
-                      <Lock className="w-3 h-3" />
-                      Confidential
-                    </span>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newNoteText}
-                      onChange={(e) => setNewNoteText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleAddNote();
-                      }}
-                      placeholder="Add private internal note about this organization..."
-                      className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddNote}
-                      disabled={!newNoteText.trim()}
-                      className="px-4 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 disabled:opacity-50 text-white font-bold text-xs transition cursor-pointer shrink-0"
-                    >
-                      Add Note
-                    </button>
-                  </div>
-
-                  {selectedOrg.notes.length === 0 ? (
-                    <p className="text-xs text-slate-400 pt-1">No internal notes yet.</p>
-                  ) : (
-                    <div className="space-y-1.5 pt-1">
-                      {selectedOrg.notes.map((n, idx) => (
-                        <p key={n.id || idx} className="text-xs text-slate-700">
-                          <span className="font-semibold text-slate-900">Note: </span>
-                          {n.text}
-                          <span className="text-slate-400 ml-1.5">
-                            — {n.author} • {n.time || formatRelativeTime(n.created_at)}
-                          </span>
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </>
-            ) : null}
+                </>
+              ) : null}
+            </div>
           </div>
         </div>
       )}

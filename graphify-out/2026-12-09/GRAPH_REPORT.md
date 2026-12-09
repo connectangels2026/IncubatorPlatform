@@ -1,7 +1,7 @@
 # Graph Report - Incubator-WebApp  (2026-12-09)
 
 ## Corpus Check
-- 469 files · ~423,732 words
+- 469 files · ~423,727 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 100 file(s) not represented in the graph (top: .ttf 54, .csv 39, (none) 3)
 
