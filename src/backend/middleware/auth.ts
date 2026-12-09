@@ -140,6 +140,43 @@ export async function verifyAuth(req: NextRequest): Promise<{ user: Authenticate
     const isSA = await isSuperAdminEmail(user.email);
     if (isSA) {
       role = 'super-admin';
+    } else {
+      // Check if user's organization (including startup/founder org) is blocked
+      let orgIdToCheck = organizationId;
+      if (!orgIdToCheck) {
+        const { data: st } = await supabaseAdmin
+          .from('startups')
+          .select('organization_id')
+          .or(`founder_id.eq.${user.id}${user.email ? `,founder_email.ilike.${user.email}` : ''}`)
+          .is('deleted_at', null)
+          .limit(1)
+          .maybeSingle();
+        if (st?.organization_id) orgIdToCheck = st.organization_id;
+      }
+      if (orgIdToCheck) {
+        const { data: orgStatusRow } = await supabaseAdmin
+          .from('organizations')
+          .select('status, subscription_status, block_reason')
+          .eq('id', orgIdToCheck)
+          .maybeSingle();
+        const isBlocked =
+          orgStatusRow?.status?.toLowerCase() === 'blocked' ||
+          orgStatusRow?.subscription_status?.toLowerCase() === 'blocked';
+        if (isBlocked) {
+          const reason = orgStatusRow?.block_reason || 'No reason provided';
+          return {
+            user: null,
+            errorResponse: NextResponse.json(
+              {
+                error: `Your organization has been blocked. Reason: ${reason}. Please contact support.`,
+                code: 'ORG_BLOCKED',
+                block_reason: reason,
+              },
+              { status: 403 }
+            ),
+          };
+        }
+      }
     }
   } catch {
     // Ignore DB lookup error in auth fallback

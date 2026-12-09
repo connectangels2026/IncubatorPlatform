@@ -110,7 +110,7 @@ export async function PATCH(req: NextRequest) {
     if (errorResponse) return errorResponse;
 
     const body = await req.json();
-    const { ids, status, note, organization_id } = body || {};
+    const { ids, status, note, organization_id, reason } = body || {};
 
     if (note && organization_id) {
       const { error: logErr } = await supabaseAdmin
@@ -142,13 +142,18 @@ export async function PATCH(req: NextRequest) {
 
     const isActive = status === 'Active';
     const subStatus = status.toLowerCase();
+    const nowIso = new Date().toISOString();
+    const blockReason = status === 'Blocked' ? String(reason || '').trim() || null : null;
 
     const { error: orgErr } = await supabaseAdmin
       .from('organizations')
       .update({
+        status: isActive ? 'active' : subStatus,
         is_active: isActive,
         subscription_status: subStatus,
-        updated_at: new Date().toISOString(),
+        block_reason: status === 'Blocked' ? blockReason : null,
+        blocked_at: status === 'Blocked' ? nowIso : null,
+        updated_at: nowIso,
       })
       .in('id', targetIds);
 

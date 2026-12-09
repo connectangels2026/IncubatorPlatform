@@ -152,6 +152,60 @@ export async function POST(req: Request) {
       }
     }
 
+    // Enforce organization block check for all non-super-admin users (admin, staff, founders, mentors)
+    if (!isSuperAdmin) {
+      let checkOrgId: string | null = orgData?.id || userData.organization_id || null;
+      if (!checkOrgId) {
+        const { data: ownedOrg } = await supabaseAdmin
+          .from('organizations')
+          .select('id')
+          .or(`auth_user_id.eq.${data.user.id},founder_email.ilike.${cleanEmail}`)
+          .limit(1)
+          .maybeSingle();
+        if (ownedOrg?.id) {
+          checkOrgId = ownedOrg.id;
+        } else {
+          const { data: stOrg } = await supabaseAdmin
+            .from('startups')
+            .select('organization_id')
+            .or(`founder_id.eq.${data.user.id},founder_email.ilike.${cleanEmail}`)
+            .is('deleted_at', null)
+            .limit(1)
+            .maybeSingle();
+          if (stOrg?.organization_id) checkOrgId = stOrg.organization_id;
+        }
+      }
+
+      if (checkOrgId) {
+        const { data: blockedOrg } = await supabaseAdmin
+          .from('organizations')
+          .select('status, subscription_status, block_reason')
+          .eq('id', checkOrgId)
+          .maybeSingle();
+        const isOrgBlocked =
+          blockedOrg?.status?.toLowerCase() === 'blocked' ||
+          blockedOrg?.subscription_status?.toLowerCase() === 'blocked';
+        if (isOrgBlocked) {
+          if (data.session?.access_token) {
+            await supabaseAdmin.auth.admin.signOut(data.session.access_token).catch(() => {});
+          }
+          const reason = blockedOrg?.block_reason || 'No reason provided';
+          const blockedRes = NextResponse.json(
+            {
+              success: false,
+              code: 'ORG_BLOCKED',
+              block_reason: reason,
+              error: `Your organization has been blocked. Reason: ${reason}. Please contact support.`,
+            },
+            { status: 403 }
+          );
+          blockedRes.cookies.set('refresh_token', '', { path: '/', maxAge: 0 });
+          blockedRes.cookies.set('sb-access-token', '', { path: '/', maxAge: 0 });
+          return blockedRes;
+        }
+      }
+    }
+
     // Check if email is verified (using users table, not organizations table)
     if (!isSuperAdmin && !userData.email_verified) {
       return NextResponse.json(

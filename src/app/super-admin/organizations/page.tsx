@@ -137,6 +137,12 @@ export default function OrganizationsPage() {
     destructive?: boolean;
     onConfirm: () => Promise<void>;
   } | null>(null);
+  const [blockModal, setBlockModal] = useState<{
+    ids: string[];
+    name: string;
+    isBulk?: boolean;
+  } | null>(null);
+  const [blockReasonInput, setBlockReasonInput] = useState('');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [isAddOrgOpen, setIsAddOrgOpen] = useState(false);
   const [pricingTiers, setPricingTiers] = useState<PricingTierOption[]>([]);
@@ -314,7 +320,6 @@ export default function OrganizationsPage() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [paymentFilter, setPaymentFilter] = useState('All');
   const [newNoteText, setNewNoteText] = useState('');
-  const [blockReason, setBlockReason] = useState('');
   const [showBlockInput, setShowBlockInput] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -574,19 +579,20 @@ export default function OrganizationsPage() {
 
   const handleToggleBlock = () => {
     if (!selectedOrg) return;
-    const isBlocked = selectedOrg.status === 'Blocked';
-    setConfirmState({
-      title: isBlocked ? `Unblock ${selectedOrg.name}?` : `Block ${selectedOrg.name}?`,
-      message: isBlocked
-        ? 'This will restore dashboard access for this organization.'
-        : 'This will immediately restrict access for all users in this organization.',
-      confirmLabel: isBlocked ? 'Unblock Organization' : 'Block Organization',
-      destructive: !isBlocked,
-      onConfirm: async () => {
-        await runDrawerAction(selectedOrg.id, 'toggle_block');
-        setConfirmState(null);
-      },
-    });
+    if (selectedOrg.status === 'Blocked') {
+      setConfirmState({
+        title: `Unblock ${selectedOrg.name}?`,
+        message: 'This will restore dashboard access for this organization.',
+        confirmLabel: 'Unblock Organization',
+        onConfirm: async () => {
+          await runDrawerAction(selectedOrg.id, 'toggle_block');
+          setConfirmState(null);
+        },
+      });
+      return;
+    }
+    setBlockReasonInput('');
+    setBlockModal({ ids: [selectedOrg.id], name: selectedOrg.name });
   };
 
   return (
@@ -979,17 +985,6 @@ export default function OrganizationsPage() {
                                   onClick={() => {
                                     setOpenKebabId(null);
                                     openOrgDrawer(org.id, org);
-                                  }}
-                                  className="w-full px-3 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2 cursor-pointer"
-                                >
-                                  <Eye className="w-3.5 h-3.5 text-slate-400" />
-                                  <span>View</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenKebabId(null);
-                                    openOrgDrawer(org.id, org);
                                     setShowTierSelector(true);
                                   }}
                                   className="w-full px-3 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2 cursor-pointer"
@@ -1001,25 +996,26 @@ export default function OrganizationsPage() {
                                   type="button"
                                   onClick={() => {
                                     setOpenKebabId(null);
-                                    setConfirmState({
-                                      title:
-                                        org.status === 'Blocked'
-                                          ? `Unblock ${org.name}?`
-                                          : `Block ${org.name}?`,
-                                      message:
-                                        org.status === 'Blocked'
-                                          ? 'Restore access for this organization?'
-                                          : 'Restrict dashboard access for this organization?',
-                                      confirmLabel:
-                                        org.status === 'Blocked' ? 'Unblock' : 'Block',
-                                      destructive: org.status !== 'Blocked',
-                                      onConfirm: async () => {
-                                        await runDrawerAction(org.id, 'toggle_block');
-                                        setConfirmState(null);
-                                      },
-                                    });
+                                    if (org.status === 'Blocked') {
+                                      setConfirmState({
+                                        title: `Unblock ${org.name}?`,
+                                        message: 'Restore access for this organization?',
+                                        confirmLabel: 'Unblock',
+                                        onConfirm: async () => {
+                                          await runDrawerAction(org.id, 'toggle_block');
+                                          setConfirmState(null);
+                                        },
+                                      });
+                                    } else {
+                                      setBlockReasonInput('');
+                                      setBlockModal({ ids: [org.id], name: org.name });
+                                    }
                                   }}
-                                  className="w-full px-3 py-2 hover:bg-rose-50 text-rose-600 font-medium flex items-center gap-2 cursor-pointer"
+                                  className={`w-full px-3 py-2 font-medium flex items-center gap-2 cursor-pointer ${
+                                    org.status === 'Blocked'
+                                      ? 'hover:bg-emerald-50 text-emerald-700'
+                                      : 'hover:bg-rose-50 text-rose-600'
+                                  }`}
                                 >
                                   <Ban className="w-3.5 h-3.5" />
                                   <span>{org.status === 'Blocked' ? 'Unblock' : 'Block'}</span>
@@ -1287,28 +1283,14 @@ export default function OrganizationsPage() {
           <button
             type="button"
             disabled={Boolean(actionBusy)}
-            onClick={() =>
-              setConfirmState({
-                title: `Block ${selectedIds.length} organization${selectedIds.length === 1 ? '' : 's'}?`,
-                message: `Restrict dashboard access for ${selectedIds.length} selected organization${selectedIds.length === 1 ? '' : 's'}?`,
-                confirmLabel: 'Block',
-                destructive: true,
-                onConfirm: async () => {
-                  setActionBusy('bulk_block');
-                  try {
-                    await patchOrganization({ ids: selectedIds, status: 'Blocked' });
-                    showToast(`Blocked ${selectedIds.length} organization(s)`);
-                    setSelectedIds([]);
-                    setConfirmState(null);
-                    fetchOrganizations();
-                  } catch (err: any) {
-                    showToast(err?.message || 'Failed to update', 'error');
-                  } finally {
-                    setActionBusy(null);
-                  }
-                },
-              })
-            }
+            onClick={() => {
+              setBlockReasonInput('');
+              setBlockModal({
+                ids: selectedIds,
+                name: `${selectedIds.length} organization${selectedIds.length === 1 ? '' : 's'}`,
+                isBulk: true,
+              });
+            }}
             className="h-9 px-3 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
           >
             {actionBusy === 'bulk_block' ? (
@@ -1352,6 +1334,80 @@ export default function OrganizationsPage() {
             }`}
         >
           <span>{toast.message}</span>
+        </div>
+      )}
+
+      {/* Block Reason Modal */}
+      {blockModal && (
+        <div
+          onClick={() => setBlockModal(null)}
+          className="fixed inset-0 z-[65] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const reason = blockReasonInput.trim();
+              if (!reason) return;
+              setActionBusy('block_org');
+              try {
+                if (blockModal.isBulk) {
+                  await patchOrganization({
+                    ids: blockModal.ids,
+                    status: 'Blocked',
+                    reason,
+                  });
+                  showToast(`Blocked ${blockModal.ids.length} organization(s)`);
+                  setSelectedIds([]);
+                  fetchOrganizations();
+                } else {
+                  await runDrawerAction(blockModal.ids[0], 'toggle_block', { reason });
+                }
+                setBlockModal(null);
+                setBlockReasonInput('');
+              } catch (err: any) {
+                showToast(err?.message || 'Failed to block organization', 'error');
+              } finally {
+                setActionBusy(null);
+              }
+            }}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-xs"
+          >
+            <h3 className="text-sm font-bold text-slate-900">Block {blockModal.name}?</h3>
+            <p className="text-slate-600 leading-relaxed">
+              This will immediately sign out and block dashboard access for all users in this organization.
+            </p>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Reason <span className="text-rose-600">*</span>
+              </label>
+              <textarea
+                required
+                rows={3}
+                value={blockReasonInput}
+                onChange={(e) => setBlockReasonInput(e.target.value)}
+                placeholder="Enter reason for blocking..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 resize-none"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setBlockModal(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={Boolean(actionBusy) || !blockReasonInput.trim()}
+                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {actionBusy === 'block_org' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Confirm</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

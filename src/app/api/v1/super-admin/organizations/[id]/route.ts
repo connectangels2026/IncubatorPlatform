@@ -86,11 +86,32 @@ export async function POST(
     const { action } = body || {};
     const nowIso = new Date().toISOString();
 
-    const { data: orgRow } = await supabaseAdmin
+    let { data: orgRow } = await supabaseAdmin
       .from('super_admin_organizations_view')
       .select('id, name, status, tier, billing_email, trial_ends_at')
       .eq('id', id)
       .maybeSingle();
+
+    if (!orgRow) {
+      const { data: baseOrg } = await supabaseAdmin
+        .from('organizations')
+        .select('id, name, status, is_active, subscription_status, subscription_tier, founder_email')
+        .eq('id', id)
+        .maybeSingle();
+      if (baseOrg) {
+        const isBlocked =
+          baseOrg.status?.toLowerCase() === 'blocked' ||
+          baseOrg.subscription_status?.toLowerCase() === 'blocked';
+        orgRow = {
+          id: baseOrg.id,
+          name: baseOrg.name,
+          status: isBlocked ? 'Blocked' : baseOrg.is_active === false ? 'Suspended' : 'Active',
+          tier: baseOrg.subscription_tier || 'free',
+          billing_email: baseOrg.founder_email || null,
+          trial_ends_at: null,
+        };
+      }
+    }
 
     if (!orgRow) {
       return NextResponse.json({ success: false, error: 'Organization not found' }, { status: 404 });
@@ -254,37 +275,57 @@ export async function POST(
     if (action === 'toggle_block') {
       const nextStatus = orgRow.status === 'Blocked' ? 'Active' : 'Blocked';
       const isActive = nextStatus === 'Active';
+      const reason = String(body.reason || '').trim();
 
-      await supabaseAdmin
+      if (!isActive && !reason) {
+        return NextResponse.json(
+          { success: false, error: 'Block reason is required' },
+          { status: 400 }
+        );
+      }
+
+      const { error: orgUpdateErr } = await supabaseAdmin
         .from('organizations')
         .update({
+          status: isActive ? 'active' : 'blocked',
           is_active: isActive,
           subscription_status: nextStatus.toLowerCase(),
+          block_reason: isActive ? null : reason,
+          blocked_at: isActive ? null : nowIso,
           updated_at: nowIso,
         })
         .eq('id', id);
 
-      await supabaseAdmin
-        .from('organization_subscriptions')
-        .update({
-          status: nextStatus.toLowerCase(),
-          is_blocked: nextStatus === 'Blocked',
-          blocked_at: nextStatus === 'Blocked' ? nowIso : null,
-          updated_at: nowIso,
-        })
-        .eq('organization_id', id);
+      if (orgUpdateErr) {
+        return NextResponse.json({ success: false, error: orgUpdateErr.message }, { status: 500 });
+      }
 
-      await supabaseAdmin.from('organization_activity_log').insert({
-        organization_id: id,
-        action: nextStatus === 'Blocked' ? 'org_blocked' : 'org_unblocked',
-        description: `Organization ${nextStatus === 'Blocked' ? 'blocked' : 'unblocked'} by Super Admin`,
-        triggered_by: user?.email || 'Super Admin',
-        triggered_by_id: user?.id || null,
-      });
+      await Promise.all([
+        supabaseAdmin
+          .from('organization_subscriptions')
+          .update({
+            status: nextStatus.toLowerCase(),
+            is_blocked: nextStatus === 'Blocked',
+            blocked_at: nextStatus === 'Blocked' ? nowIso : null,
+            updated_at: nowIso,
+          })
+          .eq('organization_id', id),
+        supabaseAdmin.from('organization_activity_log').insert({
+          organization_id: id,
+          action: nextStatus === 'Blocked' ? 'org_blocked' : 'org_unblocked',
+          description:
+            nextStatus === 'Blocked'
+              ? `Organization blocked by Super Admin. Reason: ${reason}`
+              : 'Organization unblocked by Super Admin',
+          triggered_by: user?.email || 'Super Admin',
+          triggered_by_id: user?.id || null,
+        }),
+      ]);
 
       return NextResponse.json({
         success: true,
         status: nextStatus,
+        block_reason: isActive ? null : reason,
         message: `Organization ${nextStatus === 'Blocked' ? 'blocked' : 'unblocked'}`,
       });
     }
