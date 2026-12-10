@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
 
-const VALID_ROLES = ['startup', 'incubator_admin', 'incubator', 'mentor'];
+const VALID_ROLES = ['startup', 'incubator_admin', 'incubator', 'mentor', 'investor'];
 
 interface JwtPayload {
   sub: string;
@@ -128,6 +128,8 @@ export async function POST(req: Request) {
       let redirect_to = '/auth/incubator-plans';
       if (userData.role === 'startup' || role === 'startup') {
         redirect_to = '/startup/application';
+      } else if (userData.role === 'investor' || role === 'investor') {
+        redirect_to = '/investor/onboarding';
       } else if (userData.role === 'mentor' || role === 'mentor') {
         const { data: existingMentor } = await supabaseAdmin
           .from('mentors')
@@ -158,10 +160,13 @@ export async function POST(req: Request) {
 
     const isStartupRole = role === 'startup';
     const isMentorRole = role === 'mentor';
+    const isInvestorRole = role === 'investor';
     const dbRoleToAssign = isStartupRole
       ? 'startup'
       : isMentorRole
       ? 'mentor'
+      : isInvestorRole
+      ? 'investor'
       : 'pending_incubator';
 
     // Update user role in database - use the user's DB id (from lookup) not JWT sub
@@ -249,6 +254,8 @@ export async function POST(req: Request) {
     // Determine redirect URL based on role
     const redirect_to = isStartupRole
       ? '/startup/application'
+      : isInvestorRole
+      ? '/investor/onboarding'
       : isMentorRole
       ? '/mentor/application-form'
       : '/auth/incubator-plans';
