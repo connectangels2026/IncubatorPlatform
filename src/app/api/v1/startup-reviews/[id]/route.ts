@@ -3,7 +3,23 @@ import { verifyAuth } from '@/backend/middleware/auth';
 import { requireOrg } from '@/backend/middleware/tenant';
 import { handleApiError } from '@/backend/middleware/errorHandler';
 import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
-import { calculatePerformanceRating } from '../route';
+
+function calculatePerformanceRating(revenue: number, customerCount: number, milestonesAchievedCount: number): { rating: string; score: number } {
+  let score = 50;
+  if (revenue > 50000) score += 20;
+  else if (revenue > 10000) score += 10;
+  if (customerCount > 100) score += 15;
+  else if (customerCount > 20) score += 10;
+  if (milestonesAchievedCount >= 3) score += 15;
+  else if (milestonesAchievedCount >= 1) score += 10;
+  score = Math.min(100, Math.max(0, score));
+  let rating = 'On Track';
+  if (score >= 85) rating = 'Exceeding Expectations';
+  else if (score >= 70) rating = 'On Track';
+  else if (score >= 50) rating = 'Needs Attention';
+  else rating = 'Critical Support Needed';
+  return { rating, score };
+}
 
 const DEFAULT_ORG_ID = '6f0ac9a7-4c1d-48df-81ba-f9d34f1eb279';
 const isValidUUID = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);

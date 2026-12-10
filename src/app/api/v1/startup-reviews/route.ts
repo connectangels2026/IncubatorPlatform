@@ -8,7 +8,7 @@ const DEFAULT_ORG_ID = '6f0ac9a7-4c1d-48df-81ba-f9d34f1eb279';
 const isValidUUID = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
 const resolveOrg = (id: string | null) => (id && isValidUUID(id) ? id : DEFAULT_ORG_ID);
 
-export function calculatePerformanceRating(revenue: number, customerCount: number, milestonesAchievedCount: number): { rating: string; score: number } {
+function calculatePerformanceRating(revenue: number, customerCount: number, milestonesAchievedCount: number): { rating: string; score: number } {
   let score = 50; // base score
   if (revenue > 50000) score += 20;
   else if (revenue > 10000) score += 10;
