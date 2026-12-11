@@ -1,4 +1,4 @@
-export type DashboardTab = 'overview' | 'pitch' | 'tech' | 'activity' | 'surveys' | 'policies' | 'mous' | 'competitive';
+export type DashboardTab = 'overview' | 'pitch' | 'tech' | 'activity' | 'surveys' | 'policies' | 'mous' | 'competitive' | 'investors';
 
 export interface CompetitorEntry {
   name: string;

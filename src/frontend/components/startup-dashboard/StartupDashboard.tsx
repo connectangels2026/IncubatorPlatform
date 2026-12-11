@@ -41,6 +41,9 @@ import {
   ArrowLeftRight,
   ClipboardList,
   Target,
+  Handshake,
+  ExternalLink,
+  Mail,
 } from 'lucide-react';
 import Link from 'next/link';
 import Logo from '@/frontend/components/ui/Logo';
@@ -66,6 +69,10 @@ export default function StartupDashboard({
   const [isStartupModalOpen, setIsStartupModalOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<'more' | 'profile' | null>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const [alignedDeals, setAlignedDeals] = useState<any[]>([]);
+  const [bannerIdx, setBannerIdx] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [showConfetti, setShowConfetti] = useState(false);
 
   // Track founder startups count for multi-startup switching
   const [startupsCount, setStartupsCount] = useState<number>(() => {
@@ -118,6 +125,55 @@ export default function StartupDashboard({
     initialData: initialStartup,
     enabled: Boolean(initialStartup || (!authLoading && user)),
   });
+
+  useEffect(() => {
+    const sid = rawStartup?.id;
+    if (!sid) return;
+    let active = true;
+    async function loadAlignedDeals() {
+      const { data } = await supabase
+        .from('deals')
+        .select(
+          'id, status, nda_required, nda_doc_url, signed_doc_url, accepted_at, updated_at, created_at, investor_profiles(id, full_name, organization_name, investor_type, sectors, ticket_size_min, ticket_size_max)'
+        )
+        .eq('startup_id', sid)
+        .in('status', ['in_talks', 'term_sheet', 'closed'])
+        .order('accepted_at', { ascending: false, nullsFirst: false });
+
+      if (!active || !data) return;
+      setAlignedDeals(data);
+
+      const now = Date.now();
+      const unseenFresh = data.filter((d: any) => {
+        const t = new Date(d.accepted_at || d.updated_at).getTime();
+        if (Number.isNaN(t) || now - t >= 24 * 60 * 60 * 1000) return false;
+        return typeof window !== 'undefined' && !localStorage.getItem(`startup_aligned_confetti_${d.id}`);
+      });
+
+      if (unseenFresh.length > 0 && typeof window !== 'undefined') {
+        unseenFresh.forEach((d: any) => {
+          localStorage.setItem(`startup_aligned_confetti_${d.id}`, '1');
+        });
+        setShowConfetti(true);
+        setTimeout(() => {
+          if (active) setShowConfetti(false);
+        }, 2800);
+      }
+    }
+    loadAlignedDeals();
+    return () => {
+      active = false;
+    };
+  }, [rawStartup?.id]);
+
+  useEffect(() => {
+    const clock = setInterval(() => setNowMs(Date.now()), 60000);
+    const ticker = setInterval(() => setBannerIdx((i) => i + 1), 4000);
+    return () => {
+      clearInterval(clock);
+      clearInterval(ticker);
+    };
+  }, []);
 
   // Redirect to login if unauthenticated on founder dashboard
   useEffect(() => {
@@ -706,11 +762,90 @@ export default function StartupDashboard({
             <Target className="w-4 h-4" />
             <span>Competitive Analysis</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('investors')}
+            className={`h-full inline-flex items-center gap-2 text-sm font-medium border-b-2 transition-colors cursor-pointer shrink-0 ${activeTab === 'investors'
+              ? 'border-blue-600 text-blue-600 font-semibold'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+          >
+            <Handshake className="w-4 h-4" />
+            <span>Investors</span>
+            {alignedDeals.some((d) => {
+              const t = new Date(d.accepted_at || d.updated_at).getTime();
+              return nowMs - t < 24 * 60 * 60 * 1000;
+            }) && (
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            )}
+          </button>
         </div>
       </nav>
 
       {/* Main Container Sharing Exact Same max-w-7xl mx-auto px-6 */}
       <main className="flex-1 w-full max-w-7xl mx-auto px-6 py-6 space-y-6">
+        {(() => {
+          const freshDeals = alignedDeals
+            .filter((d) => {
+              const t = new Date(d.accepted_at || d.updated_at).getTime();
+              return !Number.isNaN(t) && nowMs - t < 24 * 60 * 60 * 1000;
+            })
+            .sort(
+              (a, b) =>
+                new Date(b.accepted_at || b.updated_at).getTime() -
+                new Date(a.accepted_at || a.updated_at).getTime()
+            );
+          if (freshDeals.length === 0) return null;
+          const activeBanner = freshDeals[bannerIdx % freshDeals.length];
+          const inv = activeBanner.investor_profiles || {};
+          const alignedTime = new Date(activeBanner.accepted_at || activeBanner.updated_at).getTime();
+          const hoursLeft = Math.max(
+            1,
+            Math.ceil((alignedTime + 24 * 60 * 60 * 1000 - nowMs) / (60 * 60 * 1000))
+          );
+          return (
+            <div
+              onClick={() => setActiveTab('investors')}
+              className="rounded-xl bg-gradient-to-r from-emerald-50 via-blue-50 to-indigo-50 border border-emerald-200 px-4 py-3 flex items-center justify-between gap-3 cursor-pointer shadow-2xs"
+            >
+              <p className="text-xs sm:text-sm font-semibold text-slate-800 truncate">
+                🎉 <span className="font-bold">{inv.full_name || 'Investor'}</span> ·{' '}
+                <span className="text-blue-700">{inv.organization_name || 'Firm'}</span> is now
+                aligned with you
+              </p>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="px-2.5 py-0.5 rounded-full bg-white border border-emerald-200 text-emerald-700 text-[11px] font-bold tabular-nums">
+                  {hoursLeft}h left
+                </span>
+                {freshDeals.length > 1 && (
+                  <span className="text-[11px] text-slate-400 tabular-nums">
+                    {(bannerIdx % freshDeals.length) + 1}/{freshDeals.length}
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
+        {showConfetti && (
+          <div
+            aria-hidden="true"
+            className="fixed inset-0 pointer-events-none z-50 overflow-hidden"
+          >
+            {Array.from({ length: 28 }).map((_, i) => (
+              <span
+                key={i}
+                style={{
+                  left: `${(i * 3.7) % 100}%`,
+                  animationDelay: `${(i % 7) * 80}ms`,
+                  backgroundColor: ['#2563eb', '#10b981', '#f59e0b', '#6366f1', '#ec4899'][i % 5],
+                }}
+                className="absolute top-0 w-2.5 h-2.5 rounded-xs animate-bounce opacity-90"
+              />
+            ))}
+          </div>
+        )}
         <div className="transition-all duration-200">
           {activeTab === 'overview' && (
             <OverviewTab
@@ -760,6 +895,155 @@ export default function StartupDashboard({
               onOpenProfile={(section) => handleOpenProfileSection(section || 'overview')}
               onStartupUpdate={handleStartupUpdate}
             />
+          )}
+          {activeTab === 'investors' && (
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Aligned Investors</h2>
+                <p className="text-xs text-slate-500">
+                  Investors currently aligned with your startup across deal stages.
+                </p>
+              </div>
+              {alignedDeals.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-400">
+                  No aligned investors yet.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {alignedDeals.map((deal) => {
+                    const inv = deal.investor_profiles || {};
+                    const initials = (inv.full_name || 'IN')
+                      .split(' ')
+                      .map((w: string) => w[0])
+                      .join('')
+                      .slice(0, 2)
+                      .toUpperCase();
+                    const stagesList = ['Aligned', 'In Talks', 'Term Sheet', 'Closed'];
+                    const activeStep =
+                      deal.status === 'closed'
+                        ? 3
+                        : deal.status === 'term_sheet'
+                          ? 2
+                          : 1;
+                    const docPath = deal.signed_doc_url || deal.nda_doc_url;
+                    const orgEmail = rawStartup?.organization?.founder_email || '';
+
+                    return (
+                      <div
+                        key={deal.id}
+                        className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs space-y-4 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold flex items-center justify-center shrink-0">
+                              {initials}
+                            </div>
+                            <div className="min-w-0">
+                              <h3 className="text-sm font-bold text-slate-900 truncate">
+                                {inv.full_name || 'Investor'}
+                              </h3>
+                              <p className="text-slate-500 truncate">
+                                {inv.organization_name || 'Independent'}
+                              </p>
+                            </div>
+                          </div>
+                          {inv.investor_type && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold text-[11px] shrink-0">
+                              {inv.investor_type}
+                            </span>
+                          )}
+                        </div>
+
+                        {Array.isArray(inv.sectors) && inv.sectors.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {inv.sectors.slice(0, 4).map((sec: string) => (
+                              <span
+                                key={sec}
+                                className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium text-[11px]"
+                              >
+                                {sec}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-3 text-[11px] bg-slate-50 rounded-xl p-3 border border-slate-100">
+                          <div>
+                            <span className="text-slate-400 block">Ticket Range</span>
+                            <span className="font-semibold text-slate-800 tabular-nums">
+                              {inv.ticket_size_min || inv.ticket_size_max
+                                ? `$${Number(inv.ticket_size_min || 0).toLocaleString()} – $${Number(
+                                    inv.ticket_size_max || 0
+                                  ).toLocaleString()}`
+                                : '—'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 block">Date Aligned</span>
+                            <span className="font-semibold text-slate-800 tabular-nums">
+                              {new Date(deal.accepted_at || deal.updated_at).toLocaleDateString()}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Stage Tracker */}
+                        <div className="grid grid-cols-4 gap-1.5 pt-1">
+                          {stagesList.map((stLabel, idx) => (
+                            <div key={stLabel} className="space-y-1">
+                              <div
+                                className={`h-1.5 rounded-full ${
+                                  idx <= activeStep ? 'bg-emerald-500' : 'bg-slate-200'
+                                }`}
+                              />
+                              <p
+                                className={`text-[10px] font-semibold text-center truncate ${
+                                  idx <= activeStep ? 'text-emerald-700' : 'text-slate-400'
+                                }`}
+                              >
+                                {stLabel}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                          {docPath && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const { data } = await supabase.storage
+                                  .from('deal-docs')
+                                  .createSignedUrl(docPath, 3600);
+                                if (data?.signedUrl) {
+                                  window.open(data.signedUrl, '_blank', 'noreferrer');
+                                }
+                              }}
+                              className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                              <span>View NDA/MOU</span>
+                            </button>
+                          )}
+                          <a
+                            href={orgEmail ? `mailto:${orgEmail}?subject=Investor%20Alignment` : '#'}
+                            onClick={(e) => {
+                              if (!orgEmail) {
+                                e.preventDefault();
+                                setActiveTab('activity');
+                              }
+                            }}
+                            className="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <Mail className="w-3.5 h-3.5" />
+                            <span>Contact incubator</span>
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </main>
