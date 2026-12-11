@@ -31,36 +31,62 @@ export async function GET(
 
     const { id } = await params;
 
-    const [{ data: org, error }, { data: activityLogs }, { data: pricingTiers }] = await Promise.all([
-      supabaseAdmin
-        .from('super_admin_organizations_view')
-        .select('*')
-        .eq('id', id)
-        .maybeSingle(),
-      supabaseAdmin
-        .from('organization_activity_log')
-        .select('id, action, description, triggered_by, created_at')
-        .eq('organization_id', id)
-        .order('created_at', { ascending: false })
-        .limit(20),
-      supabaseAdmin
-        .from('pricing_tiers')
-        .select('tier_name, display_name, monthly_price, max_startups')
-        .eq('is_active', true)
-        .order('display_order', { ascending: true }),
-    ]);
+    const [{ data: org, error }, { data: baseOrg }, { data: activityLogs }, { data: pricingTiers }] =
+      await Promise.all([
+        supabaseAdmin
+          .from('super_admin_organizations_view')
+          .select('*')
+          .eq('id', id)
+          .maybeSingle(),
+        supabaseAdmin
+          .from('organizations')
+          .select('id, name, status, is_active, subscription_status, subscription_tier, founder_email, block_reason')
+          .eq('id', id)
+          .maybeSingle(),
+        supabaseAdmin
+          .from('organization_activity_log')
+          .select('id, action, description, triggered_by, created_at')
+          .eq('organization_id', id)
+          .order('created_at', { ascending: false })
+          .limit(20),
+        supabaseAdmin
+          .from('pricing_tiers')
+          .select('tier_name, display_name, monthly_price, max_startups')
+          .eq('is_active', true)
+          .order('display_order', { ascending: true }),
+      ]);
 
     if (error) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
-    if (!org) {
+
+    const resolvedOrg =
+      org ||
+      (baseOrg
+        ? {
+            id: baseOrg.id,
+            name: baseOrg.name,
+            admin_email: baseOrg.founder_email || '',
+            tier: baseOrg.subscription_tier || 'Free Tier',
+            status:
+              baseOrg.status?.toLowerCase() === 'blocked' ||
+              baseOrg.subscription_status?.toLowerCase() === 'blocked'
+                ? 'Blocked'
+                : baseOrg.is_active === false
+                  ? 'Suspended'
+                  : 'Active',
+          }
+        : null);
+
+    if (!resolvedOrg) {
       return NextResponse.json({ success: false, error: 'Organization not found' }, { status: 404 });
     }
 
     return NextResponse.json({
       success: true,
       data: {
-        ...org,
+        ...resolvedOrg,
+        block_reason: baseOrg?.block_reason ?? resolvedOrg.block_reason ?? null,
         activity_logs: activityLogs || [],
         pricing_tiers: pricingTiers || [],
       },

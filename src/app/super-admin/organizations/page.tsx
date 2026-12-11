@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import SuperAdminSidebar from '@/frontend/components/super-admin/Sidebar';
 import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
@@ -110,7 +110,7 @@ const fmtDate = (val?: string | null) => {
     : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
-export default function OrganizationsPage() {
+function OrganizationsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -160,14 +160,21 @@ export default function OrganizationsPage() {
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!exportMenuOpen) return;
+    if (!exportMenuOpen && !openKebabId) return;
     const onOutside = (e: MouseEvent) => {
       if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
         setExportMenuOpen(false);
       }
+      const target = e.target as HTMLElement | null;
+      if (openKebabId && !target?.closest('[data-kebab-root]')) {
+        setOpenKebabId(null);
+      }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExportMenuOpen(false);
+      if (e.key === 'Escape') {
+        setExportMenuOpen(false);
+        setOpenKebabId(null);
+      }
     };
     document.addEventListener('mousedown', onOutside);
     window.addEventListener('keydown', onKey);
@@ -175,7 +182,7 @@ export default function OrganizationsPage() {
       document.removeEventListener('mousedown', onOutside);
       window.removeEventListener('keydown', onKey);
     };
-  }, [exportMenuOpen]);
+  }, [exportMenuOpen, openKebabId]);
 
   const fetchAllExportOrgs = async (): Promise<{ rows: Organization[]; adminLabel: string }> => {
     const { data: { session } } = await supabase.auth.getSession();
@@ -358,6 +365,7 @@ export default function OrganizationsPage() {
       lastPayment: fmtDate(r.last_payment_date),
       nextBilling: fmtDate(r.next_billing_date),
       status: (r.status || 'Active') as Organization['status'],
+      blockReason: r.block_reason || null,
       features: extractFeatures(r.features_enabled),
       invoices: Array.isArray(r.invoices) ? r.invoices : [],
       notes: Array.isArray(r.notes) ? r.notes : [],
@@ -805,7 +813,7 @@ export default function OrganizationsPage() {
                 </button>
               </div>
             )}
-            <div className="overflow-x-auto">
+            <div className={`overflow-x-auto ${filteredOrgs.length > 0 ? 'min-h-[240px]' : ''}`}>
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-16 z-10 bg-slate-50/95 backdrop-blur-xs border-b border-slate-200/80 text-slate-500 font-medium text-xs">
                   <tr>
@@ -890,7 +898,7 @@ export default function OrganizationsPage() {
                             />
                           </td>
                           <td className="py-4 px-3">
-                            <div className="flex items-center gap-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0 max-w-[220px]">
                               <div className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[11px] flex items-center justify-center shrink-0">
                                 {org.name
                                   .split(' ')
@@ -899,7 +907,10 @@ export default function OrganizationsPage() {
                                   .slice(0, 2)
                                   .toUpperCase()}
                               </div>
-                              <span className="font-bold text-slate-900 group-hover:text-blue-600 transition truncate">
+                              <span
+                                title={org.name}
+                                className="font-bold text-slate-900 group-hover:text-blue-600 transition truncate"
+                              >
                                 {org.name}
                               </span>
                             </div>
@@ -960,7 +971,11 @@ export default function OrganizationsPage() {
                               </span>
                             )}
                           </td>
-                          <td className="py-4 px-4 text-right relative" onClick={(e) => e.stopPropagation()}>
+                          <td
+                            data-kebab-root
+                            className="py-4 px-4 text-right relative"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <div className="inline-flex items-center justify-end gap-1">
                               <button
                                 type="button"
@@ -1244,7 +1259,7 @@ export default function OrganizationsPage() {
             : 'translate-y-6 opacity-0 pointer-events-none'
         }`}
       >
-        <div className="bg-slate-900 text-white rounded-xl shadow-2xl border border-slate-800 px-3 py-2 flex items-center gap-2 text-xs whitespace-nowrap">
+        <div className="bg-slate-900 text-white rounded-xl shadow-2xl border border-slate-800 px-3 py-2 flex items-center gap-2 text-xs whitespace-nowrap max-w-[calc(100vw-2rem)] overflow-x-auto">
           <span className="font-semibold px-2 tabular-nums">
             {selectedIds.length} selected
           </span>
@@ -1969,5 +1984,19 @@ export default function OrganizationsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function OrganizationsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+          <Loader2 className="w-7 h-7 animate-spin text-blue-600" />
+        </div>
+      }
+    >
+      <OrganizationsPageContent />
+    </Suspense>
   );
 }
