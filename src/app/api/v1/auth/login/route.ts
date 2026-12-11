@@ -266,6 +266,8 @@ export async function POST(req: Request) {
       redirectTo = orgData?.id ? `/incubator?org=${orgData.id}` : '/incubator';
     } else if (userRole === 'pending_incubator') {
       redirectTo = orgData?.id ? `/incubator?org=${orgData.id}` : '/auth/incubator-plans';
+    } else if (userRole === 'investor') {
+      redirectTo = '/investor/onboarding';
     } else if (userRole === 'mentor') {
       const { data: existingMentor } = await supabaseAdmin
         .from('mentors')
