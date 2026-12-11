@@ -16,10 +16,11 @@ export default function InvestorPortfolioPage() {
       if (!id) return;
       try {
         const { data } = await supabase
-          .from('investor_portfolio')
-          .select('id, amount, invested_date, status, startups(id, name, sector, stage)')
+          .from('deals')
+          .select('id, invested_amount, accepted_at, updated_at, status, startups(id, name, sector, stage)')
           .eq('investor_id', id)
-          .order('invested_date', { ascending: false });
+          .eq('status', 'closed')
+          .order('updated_at', { ascending: false });
         if (active) setRows(data || []);
       } finally {
         if (active) setLoading(false);
@@ -36,7 +37,7 @@ export default function InvestorPortfolioPage() {
       <div>
         <h1 className="text-xl font-bold text-slate-900 tracking-tight">My Portfolio</h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-          Startups you have invested in, investment amounts, dates, and status.
+          Closed deals and invested amounts.
         </p>
       </div>
 
@@ -47,7 +48,7 @@ export default function InvestorPortfolioPage() {
           </div>
         ) : rows.length === 0 ? (
           <div className="py-14 text-center text-slate-400">
-            No portfolio investments recorded yet.
+            No closed deals in your portfolio yet.
           </div>
         ) : (
           <table className="w-full text-left">
@@ -55,8 +56,8 @@ export default function InvestorPortfolioPage() {
               <tr>
                 <th className="py-3 px-4">Startup</th>
                 <th className="py-3 px-4">Sector / Stage</th>
-                <th className="py-3 px-4">Amount</th>
-                <th className="py-3 px-4">Date</th>
+                <th className="py-3 px-4">Invested Amount</th>
+                <th className="py-3 px-4">Closed Date</th>
                 <th className="py-3 px-4">Status</th>
               </tr>
             </thead>
@@ -70,14 +71,14 @@ export default function InvestorPortfolioPage() {
                     {r.startups?.sector || '—'} • {r.startups?.stage || '—'}
                   </td>
                   <td className="py-3.5 px-4 font-bold text-slate-900 tabular-nums">
-                    ${Number(r.amount || 0).toLocaleString()}
+                    ${Number(r.invested_amount || 0).toLocaleString()}
                   </td>
                   <td className="py-3.5 px-4 text-slate-600 tabular-nums">
-                    {new Date(r.invested_date).toLocaleDateString()}
+                    {new Date(r.updated_at || r.accepted_at).toLocaleDateString()}
                   </td>
                   <td className="py-3.5 px-4">
                     <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px]">
-                      {r.status}
+                      Closed
                     </span>
                   </td>
                 </tr>

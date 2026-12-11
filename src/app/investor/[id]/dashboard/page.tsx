@@ -23,58 +23,44 @@ export default function InvestorDashboardPage() {
     async function load() {
       if (!id) return;
       try {
-        const [profileRes, portfolioRes, dealsRes] = await Promise.all([
-          supabase
-            .from('investor_profiles')
-            .select('startups_viewed_count')
-            .eq('id', id)
-            .maybeSingle(),
-          supabase
-            .from('investor_portfolio')
-            .select('id, amount, invested_date, status, startups(name)')
-            .eq('investor_id', id)
-            .order('invested_date', { ascending: false }),
-          supabase
-            .from('investor_deals')
-            .select('id, stage, updated_at, startups(name)')
-            .eq('investor_id', id)
-            .order('updated_at', { ascending: false }),
-        ]);
+        const { data: deals } = await supabase
+          .from('deals')
+          .select('id, status, invested_amount, viewed_at, updated_at, startups(name)')
+          .eq('investor_id', id)
+          .order('updated_at', { ascending: false });
 
         if (!active) return;
 
-        const portfolio = portfolioRes.data || [];
-        const deals = dealsRes.data || [];
-        const totalInvested = portfolio.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-        const activeDeals = deals.filter((d) =>
-          ['Interested', 'In Talks', 'Term Sheet'].includes(d.stage)
+        const rows = deals || [];
+        const closedDeals = rows.filter((d) => d.status === 'closed');
+        const totalInvested = closedDeals.reduce(
+          (sum, d) => sum + Number(d.invested_amount || 0),
+          0
+        );
+        const activeDeals = rows.filter((d) =>
+          ['invited', 'viewing', 'in_talks', 'term_sheet'].includes(d.status)
         ).length;
+        const startupsViewed = rows.filter((d) => Boolean(d.viewed_at)).length;
 
         setStats({
           totalInvested,
           activeDeals,
-          portfolioCount: portfolio.length,
-          startupsViewed: profileRes.data?.startups_viewed_count || 0,
+          portfolioCount: closedDeals.length,
+          startupsViewed,
         });
 
-        const activity = [
-          ...deals.slice(0, 5).map((d: any) => ({
-            id: `deal-${d.id}`,
+        setRecentActivity(
+          rows.slice(0, 6).map((d: any) => ({
+            id: d.id,
             title: d.startups?.name || 'Startup',
-            subtitle: `Deal stage: ${d.stage}`,
+            subtitle:
+              d.status === 'closed' && d.invested_amount
+                ? `Closed • Invested $${Number(d.invested_amount).toLocaleString()}`
+                : `Stage: ${String(d.status).replace('_', ' ')}`,
             date: new Date(d.updated_at).toLocaleDateString(),
-            badge: d.stage,
-          })),
-          ...portfolio.slice(0, 5).map((p: any) => ({
-            id: `port-${p.id}`,
-            title: p.startups?.name || 'Startup',
-            subtitle: `Invested $${Number(p.amount || 0).toLocaleString()}`,
-            date: new Date(p.invested_date).toLocaleDateString(),
-            badge: p.status || 'Active',
-          })),
-        ].slice(0, 6);
-
-        setRecentActivity(activity);
+            badge: String(d.status).replace('_', ' '),
+          }))
+        );
       } finally {
         if (active) setLoading(false);
       }
@@ -155,7 +141,7 @@ export default function InvestorDashboardPage() {
         <h2 className="text-sm font-bold text-slate-900">Recent Activity</h2>
         {recentActivity.length === 0 ? (
           <p className="text-xs text-slate-400 py-6 text-center">
-            No recent activity yet. Explore startups in Discover Startups to express interest.
+            No recent activity yet. Check Introduced Startups for new deals.
           </p>
         ) : (
           <div className="divide-y divide-slate-100 text-xs">
@@ -163,10 +149,10 @@ export default function InvestorDashboardPage() {
               <div key={item.id} className="py-3 flex items-center justify-between gap-3">
                 <div>
                   <p className="font-semibold text-slate-900">{item.title}</p>
-                  <p className="text-slate-500">{item.subtitle}</p>
+                  <p className="text-slate-500 capitalize">{item.subtitle}</p>
                 </div>
                 <div className="text-right shrink-0">
-                  <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold text-[11px]">
+                  <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold text-[11px] capitalize">
                     {item.badge}
                   </span>
                   <p className="text-[11px] text-slate-400 mt-1 tabular-nums">{item.date}</p>
