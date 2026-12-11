@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
-import { CheckCircle2, KeyRound, Loader2, LogOut, Upload, User } from 'lucide-react';
+import { useParams } from 'next/navigation';
+import { CheckCircle2, KeyRound, Loader2 } from 'lucide-react';
 import { supabase } from '@/backend/lib/supabase';
 
 const SECTORS = [
@@ -23,24 +23,10 @@ const INVESTMENT_TYPES = ['Equity', 'Convertible', 'Debt'];
 
 export default function InvestorSettingsPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
 
-  const [tab, setTab] = useState<'profile' | 'preferences' | 'account'>('profile');
+  const [tab, setTab] = useState<'preferences' | 'account'>('preferences');
   const [loading, setLoading] = useState(true);
-  const [userId, setUserId] = useState<string | null>(null);
   const [email, setEmail] = useState('');
-
-  // Profile fields
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [city, setCity] = useState('');
-  const [country, setCountry] = useState('');
-  const [linkedinUrl, setLinkedinUrl] = useState('');
-  const [organizationName, setOrganizationName] = useState('');
-  const [designation, setDesignation] = useState('');
-  const [website, setWebsite] = useState('');
-  const [bio, setBio] = useState('');
-  const [profilePhotoUrl, setProfilePhotoUrl] = useState('');
 
   // Investment preferences
   const [sectors, setSectors] = useState<string[]>([]);
@@ -54,10 +40,8 @@ export default function InvestorSettingsPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const [savingProfile, setSavingProfile] = useState(false);
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -76,14 +60,11 @@ export default function InvestorSettingsPage() {
         if (!session?.user) return;
         if (!active) return;
 
-        setUserId(session.user.id);
         setEmail(session.user.email || '');
 
         const { data, error } = await supabase
           .from('investor_profiles')
-          .select(
-            'full_name, phone, city, country, linkedin_url, organization_name, designation, website, bio, profile_photo_url, sectors, stages, ticket_size_min, ticket_size_max, preferred_geography, investment_type'
-          )
+          .select('sectors, stages, ticket_size_min, ticket_size_max, preferred_geography, investment_type')
           .eq('id', id)
           .maybeSingle();
 
@@ -91,16 +72,6 @@ export default function InvestorSettingsPage() {
         if (error) {
           showToast(error.message, 'error');
         } else if (data) {
-          setFullName(data.full_name || '');
-          setPhone(data.phone || '');
-          setCity(data.city || '');
-          setCountry(data.country || '');
-          setLinkedinUrl(data.linkedin_url || '');
-          setOrganizationName(data.organization_name || '');
-          setDesignation(data.designation || '');
-          setWebsite(data.website || '');
-          setBio(data.bio || '');
-          setProfilePhotoUrl(data.profile_photo_url || '');
           setSectors(Array.isArray(data.sectors) ? data.sectors : []);
           setStages(Array.isArray(data.stages) ? data.stages : []);
           setTicketMin(
@@ -125,68 +96,6 @@ export default function InvestorSettingsPage() {
       active = false;
     };
   }, [id]);
-
-  const handlePhotoUpload = async (file: File) => {
-    if (!userId) return;
-    setUploadingPhoto(true);
-    try {
-      const ext = file.name.split('.').pop() || 'png';
-      const path = `${userId}/photo-${Date.now()}.${ext}`;
-      const { error } = await supabase.storage
-        .from('investor-docs')
-        .upload(path, file, { upsert: true });
-      if (error) throw error;
-      setProfilePhotoUrl(path);
-      showToast('Photo uploaded — click Update to save');
-    } catch (err: any) {
-      showToast(err?.message || 'Photo upload failed', 'error');
-    } finally {
-      setUploadingPhoto(false);
-    }
-  };
-
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (fullName.trim().length < 2) {
-      showToast('Full name must be at least 2 characters', 'error');
-      return;
-    }
-    if (!phone.trim() || !city.trim() || !country.trim() || !linkedinUrl.trim()) {
-      showToast('Phone, city, country, and LinkedIn URL are required', 'error');
-      return;
-    }
-    if (!organizationName.trim() || !designation.trim() || bio.trim().length < 10) {
-      showToast('Organization, designation, and bio (min 10 chars) are required', 'error');
-      return;
-    }
-
-    setSavingProfile(true);
-    try {
-      const { error } = await supabase
-        .from('investor_profiles')
-        .update({
-          full_name: fullName.trim(),
-          phone: phone.trim(),
-          city: city.trim(),
-          country: country.trim(),
-          linkedin_url: linkedinUrl.trim(),
-          organization_name: organizationName.trim(),
-          designation: designation.trim(),
-          website: website.trim() || null,
-          bio: bio.trim(),
-          profile_photo_url: profilePhotoUrl || null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', id);
-
-      if (error) throw error;
-      showToast('Profile updated');
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to update profile', 'error');
-    } finally {
-      setSavingProfile(false);
-    }
-  };
 
   const toggleItem = (
     list: string[],
@@ -265,11 +174,6 @@ export default function InvestorSettingsPage() {
     }
   };
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    router.replace('/login');
-  };
-
   if (loading) {
     return (
       <div className="py-20 flex justify-center">
@@ -283,7 +187,7 @@ export default function InvestorSettingsPage() {
       <div>
         <h1 className="text-xl font-bold text-slate-900 tracking-tight">Settings</h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-          Manage your investor profile, investment preferences, and account security.
+          Manage your investment preferences and account security.
         </p>
       </div>
 
@@ -291,7 +195,6 @@ export default function InvestorSettingsPage() {
       <div className="flex items-center gap-2 border-b border-slate-200 pb-2 text-xs">
         {(
           [
-            { key: 'profile', label: 'Profile' },
             { key: 'preferences', label: 'Investment Preferences' },
             { key: 'account', label: 'Account' },
           ] as const
@@ -310,145 +213,6 @@ export default function InvestorSettingsPage() {
           </button>
         ))}
       </div>
-
-      {/* Profile Section */}
-      {tab === 'profile' && (
-        <form
-          onSubmit={handleSaveProfile}
-          className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-6 space-y-5 text-xs"
-        >
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
-              {profilePhotoUrl ? (
-                <CheckCircle2 className="w-6 h-6 text-emerald-600" />
-              ) : (
-                <User className="w-6 h-6" />
-              )}
-            </div>
-            <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 cursor-pointer">
-              {uploadingPhoto ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Upload className="w-3.5 h-3.5 text-slate-500" />
-              )}
-              <span>{profilePhotoUrl ? 'Change Photo' : 'Upload Photo'}</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) handlePhotoUpload(f);
-                }}
-              />
-            </label>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Full Name *</label>
-              <input
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Phone *</label>
-              <input
-                type="text"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">City *</label>
-              <input
-                type="text"
-                required
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Country *</label>
-              <input
-                type="text"
-                required
-                value={country}
-                onChange={(e) => setCountry(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">LinkedIn URL *</label>
-              <input
-                type="url"
-                required
-                value={linkedinUrl}
-                onChange={(e) => setLinkedinUrl(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Organization Name *</label>
-              <input
-                type="text"
-                required
-                value={organizationName}
-                onChange={(e) => setOrganizationName(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Designation *</label>
-              <input
-                type="text"
-                required
-                value={designation}
-                onChange={(e) => setDesignation(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Website</label>
-              <input
-                type="url"
-                value={website}
-                onChange={(e) => setWebsite(e.target.value)}
-                className="w-full h-9 px-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Bio *</label>
-            <textarea
-              rows={3}
-              required
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              className="w-full p-3 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500 resize-none"
-            />
-          </div>
-
-          <div className="flex justify-end pt-2 border-t border-slate-100">
-            <button
-              type="submit"
-              disabled={savingProfile}
-              className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              {savingProfile && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>Update</span>
-            </button>
-          </div>
-        </form>
-      )}
 
       {/* Investment Preferences Section */}
       {tab === 'preferences' && (
@@ -619,16 +383,7 @@ export default function InvestorSettingsPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100 flex-wrap">
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="h-9 px-3.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Logout</span>
-              </button>
-
+            <div className="flex justify-end pt-2 border-t border-slate-100">
               <button
                 type="submit"
                 disabled={savingPassword}
