@@ -123,7 +123,7 @@ export default function InvestorOnboardingPage() {
         if (fetchErr) {
           setError(fetchErr.message);
         } else if (existing) {
-          if (existing.status === 'pending' || existing.status === 'approved') {
+          if (['approved', 'active', 'pending'].includes(existing.status)) {
             router.replace(`/investor/${existing.id}/dashboard`);
             return;
           }
@@ -292,7 +292,7 @@ export default function InvestorOnboardingPage() {
         proof_document_url: form.proof_document_url || null,
         accepted_terms: form.accepted_terms,
         current_step: nextStep,
-        status: finalSubmit ? 'pending' : 'draft',
+        status: finalSubmit ? 'approved' : 'draft',
         submitted_at: finalSubmit ? new Date().toISOString() : null,
         updated_at: new Date().toISOString(),
       };
@@ -739,7 +739,7 @@ export default function InvestorOnboardingPage() {
                   />
                   <span className="text-slate-600 leading-relaxed">
                     I confirm that the provided investor information is accurate and agree to the
-                    platform terms for admin verification.
+                    platform terms.
                   </span>
                 </label>
               </div>
