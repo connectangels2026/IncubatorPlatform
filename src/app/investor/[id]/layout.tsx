@@ -294,7 +294,7 @@ export default function InvestorLayout({ children }: { children: React.ReactNode
 
   const navItems = [
     { label: 'Overview', href: `/investor/${investorId}/dashboard`, icon: LayoutDashboard },
-    { label: 'Introduced Startups', href: `/investor/${investorId}/discover`, icon: Compass },
+    { label: 'Deal Invites', href: `/investor/${investorId}/discover`, icon: Compass },
     { label: 'My Portfolio', href: `/investor/${investorId}/portfolio`, icon: Briefcase },
     { label: 'Deal Management', href: `/investor/${investorId}/deals`, icon: Handshake },
     { label: 'Settings', href: `/investor/${investorId}/settings`, icon: Settings },

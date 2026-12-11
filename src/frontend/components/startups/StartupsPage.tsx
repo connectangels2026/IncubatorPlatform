@@ -2460,6 +2460,7 @@ export const StartupsPage: React.FC = () => {
         onClose={() => setIsInvestorModalOpen(false)}
         onAllocate={handleConfirmAllocateInvestor}
         startupName={targetStartupForAction?.name || "Startup"}
+        startupId={targetStartupForAction?.id}
       />
 
       <AddCoIncubatorModal

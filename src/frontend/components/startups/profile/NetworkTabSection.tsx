@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { supabase } from '@/backend/lib/supabase';
 import {
   Users,
   Briefcase,
@@ -64,7 +65,74 @@ export function NetworkTabSection({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const totalCount = mentors.length + investors.length + coIncubators.length;
+  const [dealInvestors, setDealInvestors] = useState<any[]>([]);
+  const [loadingDeals, setLoadingDeals] = useState(false);
+  const [cancellingDealId, setCancellingDealId] = useState<string | null>(null);
+
+  const loadStartupDeals = useCallback(async () => {
+    if (!startup?.id) return;
+    setLoadingDeals(true);
+    try {
+      const { data } = await supabase
+        .from('deals')
+        .select(
+          'id, status, reject_reason, created_at, investor_profiles(id, full_name, organization_name, investor_type, ticket_size_min, ticket_size_max)'
+        )
+        .eq('startup_id', startup.id)
+        .order('created_at', { ascending: false });
+      setDealInvestors(data || []);
+    } finally {
+      setLoadingDeals(false);
+    }
+  }, [startup?.id]);
+
+  useEffect(() => {
+    loadStartupDeals();
+    if (!startup?.id) return;
+    const channel = supabase
+      .channel(`startup-deals-${startup.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'deals', filter: `startup_id=eq.${startup.id}` },
+        () => {
+          loadStartupDeals();
+        }
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [startup?.id, loadStartupDeals]);
+
+  const handleCancelDeal = async (dealId: string) => {
+    setCancellingDealId(dealId);
+    try {
+      const { error } = await supabase
+        .from('deals')
+        .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+        .eq('id', dealId);
+      if (!error) {
+        setDealInvestors((prev) =>
+          prev.map((d) => (d.id === dealId ? { ...d, status: 'cancelled' } : d))
+        );
+      }
+    } finally {
+      setCancellingDealId(null);
+    }
+  };
+
+  const DEAL_STATUS_META: Record<string, { label: string; cls: string }> = {
+    invited: { label: 'Pending', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+    viewing: { label: 'Viewing', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+    in_talks: { label: 'In Talks', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+    term_sheet: { label: 'Term Sheet', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
+    closed: { label: 'Closed', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    rejected: { label: 'Rejected', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+    expired: { label: 'Expired', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
+    cancelled: { label: 'Cancelled', cls: 'bg-slate-100 text-slate-500 border-slate-200' },
+  };
+
+  const totalCount = mentors.length + dealInvestors.length + coIncubators.length;
 
   return (
     <div className="space-y-6">
@@ -103,7 +171,7 @@ export function NetworkTabSection({
                 : 'hover:text-slate-900'
             }`}
           >
-            Investors ({investors.length})
+            Investors ({dealInvestors.length})
           </button>
           <button
             type="button"
@@ -266,68 +334,94 @@ export function NetworkTabSection({
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-medium text-slate-900 flex items-center gap-1.5">
               <Briefcase className="w-3.5 h-3.5 text-indigo-600" />
-              Connected investors ({investors.length})
+              Connected investors ({dealInvestors.length})
             </h4>
-            {investors.length > 0 && filter === 'all' && (
+            {dealInvestors.length > 0 && filter === 'all' && (
               <button
                 type="button"
-                onClick={() => onAllocateInvestorClick(startup)}
-                className="text-xs text-indigo-600 hover:text-indigo-700 font-medium"
+                onClick={() => onAllocateInvestorClick?.(startup)}
+                className="text-xs text-indigo-600 hover:text-indigo-700 font-medium cursor-pointer"
               >
                 + Add investor
               </button>
             )}
           </div>
 
-          {investors.length === 0 ? (
+          {loadingDeals && dealInvestors.length === 0 ? (
+            <div className="py-4 px-4 bg-slate-50/60 rounded-xl border border-slate-200/80 text-xs text-slate-400">
+              Loading connected investors...
+            </div>
+          ) : dealInvestors.length === 0 ? (
             <div className="py-4 px-4 bg-slate-50/60 rounded-xl border border-slate-200/80 flex items-center justify-between text-xs text-slate-500">
               <span>No investors connected yet.</span>
               <button
                 type="button"
-                onClick={() => onAllocateInvestorClick(startup)}
-                className="text-indigo-600 font-medium hover:underline inline-flex items-center gap-1"
+                onClick={() => onAllocateInvestorClick?.(startup)}
+                className="text-indigo-600 font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3 h-3" />
-                Allocate investor
+                Introduce investor
               </button>
             </div>
           ) : (
             <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden bg-white">
-              {investors.map((inv) => (
-                <div key={inv.id} className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center text-xs">
-                      {inv.name.slice(0, 2).toUpperCase()}
+              {dealInvestors.map((deal) => {
+                const inv = deal.investor_profiles || {};
+                const invName = inv.full_name || inv.organization_name || 'Investor';
+                const ticketLabel =
+                  inv.ticket_size_min || inv.ticket_size_max
+                    ? `$${Number(inv.ticket_size_min || 0).toLocaleString()}–$${Number(
+                        inv.ticket_size_max || 0
+                      ).toLocaleString()}`
+                    : '';
+                const meta = DEAL_STATUS_META[deal.status] || {
+                  label: deal.status,
+                  cls: 'bg-slate-100 text-slate-600 border-slate-200',
+                };
+                const canCancel = deal.status === 'invited' || deal.status === 'viewing';
+
+                return (
+                  <div
+                    key={deal.id}
+                    className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center text-xs shrink-0">
+                        {invName.slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-900 truncate">{invName}</p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {inv.organization_name || inv.investor_type || 'Investor'}
+                          {ticketLabel ? ` • ${ticketLabel}` : ''}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-xs font-semibold text-slate-900">{inv.name}</p>
-                      <p className="text-[11px] text-slate-500">
-                        {inv.company} {inv.ticketSize ? `• ${inv.ticketSize}` : ''}
-                      </p>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        title={
+                          deal.status === 'rejected' && deal.reject_reason
+                            ? `Reason: ${deal.reject_reason}`
+                            : undefined
+                        }
+                        className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${meta.cls}`}
+                      >
+                        {meta.label}
+                      </span>
+                      {canCancel && (
+                        <button
+                          type="button"
+                          disabled={cancellingDealId === deal.id}
+                          onClick={() => handleCancelDeal(deal.id)}
+                          className="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={inv.interestLevel}
-                      onChange={(e) => onUpdateInvestorInterest(startup.id, inv.id, e.target.value as any)}
-                      className="text-[11px] font-medium bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                    >
-                      <option value="Warm Lead">Warm Lead</option>
-                      <option value="Active">Active</option>
-                      <option value="Offer">Offer</option>
-                      <option value="Invested">Invested</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveInvestor(startup.id, inv.id)}
-                      className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                      title="Remove investor"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
