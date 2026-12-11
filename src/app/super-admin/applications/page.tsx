@@ -96,27 +96,39 @@ export default function SuperAdminApplicationsPage() {
   const mapRecord = (r: any): ApplicationRecord => {
     const fd = r.form_data || {};
     const refId = r.id ? r.id.slice(0, 8) : 'APP';
-    const startupName =
-      fd.startup_name ||
-      fd.businessName ||
-      fd.oneSentencePitch?.split(' ').slice(0, 3).join(' ') ||
-      (r.applicant_name ? `${r.applicant_name}'s Startup` : 'Early Stage Startup');
+    const isInvestor = r.application_type === 'investor';
+    const startupName = isInvestor
+      ? fd.organization_name || r.applicant_name || 'Investor'
+      : fd.startup_name ||
+        fd.businessName ||
+        fd.oneSentencePitch?.split(' ').slice(0, 3).join(' ') ||
+        (r.applicant_name ? `${r.applicant_name}'s Startup` : 'Early Stage Startup');
 
-    const founderName = r.applicant_name || fd.fullName || 'Founder';
+    const founderName = r.applicant_name || fd.fullName || (isInvestor ? 'Investor' : 'Founder');
     const email = r.applicant_email || fd.email || 'N/A';
     const phone = r.applicant_phone || fd.phone || '+91 98765 43210';
-    const program =
-      r.application_type === 'pre-incubator'
+    const program = isInvestor
+      ? 'Investor'
+      : r.application_type === 'pre-incubator'
         ? 'Pre-Incubator Program'
         : r.application_type || 'Platform Program';
 
-    const stage = fd.businessStage || 'Idea Phase';
+    const stage = isInvestor
+      ? Array.isArray(fd.stages) && fd.stages.length > 0
+        ? fd.stages.join(', ')
+        : fd.investor_type || 'Investor'
+      : fd.businessStage || 'Idea Phase';
     const users = fd.currentUsers || 0;
     const paying = fd.payingCustomers || 0;
-    const traction = `${users} users • ${paying} paying`;
+    const traction = isInvestor
+      ? fd.ticket_size_min || fd.ticket_size_max
+        ? `$${Number(fd.ticket_size_min || 0).toLocaleString()}–$${Number(fd.ticket_size_max || 0).toLocaleString()}`
+        : fd.city || '—'
+      : `${users} users • ${paying} paying`;
 
     let displayStatus = 'Pending Decision';
-    if (r.status === 'admitted' || r.super_admin_status === 'approved' || r.status === 'accepted') displayStatus = 'Admitted';
+    if (isInvestor && r.status === 'approved') displayStatus = 'Approved';
+    else if (r.status === 'admitted' || r.super_admin_status === 'approved' || r.status === 'accepted') displayStatus = 'Admitted';
     else if (r.status === 'forwarded' || r.super_admin_status === 'forwarded') displayStatus = 'Forwarded';
     else if (r.status === 'rejected' || r.super_admin_status === 'rejected') displayStatus = 'Rejected';
 
@@ -245,8 +257,11 @@ export default function SuperAdminApplicationsPage() {
       const matchesStatus = statusFilter === 'ALL' || app.status === statusFilter;
       const matchesProgram =
         programFilter === 'ALL' ||
+        (programFilter === 'Investor' && app.rawRecord?.application_type === 'investor') ||
         (programFilter === 'Pre-Incubator Program' && app.program.includes('Pre-Incubator')) ||
-        (programFilter === 'Full Incubator Cohort' && !app.program.includes('Pre-Incubator'));
+        (programFilter === 'Full Incubator Cohort' &&
+          !app.program.includes('Pre-Incubator') &&
+          app.rawRecord?.application_type !== 'investor');
 
       return matchesSearch && matchesStatus && matchesProgram;
     });
@@ -625,6 +640,7 @@ export default function SuperAdminApplicationsPage() {
                 <option value="ALL">All Platform Programs</option>
                 <option value="Pre-Incubator Program">Pre-Incubator Program (₹6,500)</option>
                 <option value="Full Incubator Cohort">Incubator Cohort 2026</option>
+                <option value="Investor">Investor</option>
               </select>
             </div>
           </div>
@@ -717,13 +733,24 @@ export default function SuperAdminApplicationsPage() {
 
                         {/* Column 2: Program & Fee Status */}
                         <td className="py-4 px-4">
-                          <div className="space-y-1">
-                            <p className="font-bold text-[#1A2151] text-xs">{app.program}</p>
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                              <CheckCircle className="w-3 h-3 text-emerald-600" />
-                              <span>{app.feeStatus}</span>
-                            </span>
-                          </div>
+                          {app.rawRecord?.application_type === 'investor' ? (
+                            <div className="space-y-1">
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                Investor
+                              </span>
+                              <p className="text-[11px] text-slate-500 font-semibold">
+                                {app.rawRecord?.form_data?.investor_type || 'Verified'}
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="space-y-1">
+                              <p className="font-bold text-[#1A2151] text-xs">{app.program}</p>
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                <CheckCircle className="w-3 h-3 text-emerald-600" />
+                                <span>{app.feeStatus}</span>
+                              </span>
+                            </div>
+                          )}
                         </td>
 
                         {/* Column 3: Stage & Traction */}
@@ -811,47 +838,51 @@ export default function SuperAdminApplicationsPage() {
                                   <Eye className="w-3.5 h-3.5" />
                                 </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() => openAssignModal(app)}
-                                  disabled={actionLocked}
-                                  title={lockReason || 'Assign to Incubator'}
-                                  aria-label={lockReason || 'Assign to Incubator'}
-                                  className={`w-8 h-8 rounded-lg transition-all border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
-                                    actionLocked
-                                      ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
-                                      : 'bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-600 border-blue-200 cursor-pointer'
-                                  }`}
-                                >
-                                  <Building2 className="w-3.5 h-3.5" />
-                                </button>
+                                {app.rawRecord?.application_type !== 'investor' && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => openAssignModal(app)}
+                                      disabled={actionLocked}
+                                      title={lockReason || 'Assign to Incubator'}
+                                      aria-label={lockReason || 'Assign to Incubator'}
+                                      className={`w-8 h-8 rounded-lg transition-all border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                                        actionLocked
+                                          ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
+                                          : 'bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-600 border-blue-200 cursor-pointer'
+                                      }`}
+                                    >
+                                      <Building2 className="w-3.5 h-3.5" />
+                                    </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() => openRejectPopup(app)}
-                                  disabled={actionLocked}
-                                  title={lockReason || 'Reject Application'}
-                                  aria-label={lockReason || 'Reject Application'}
-                                  className={`w-8 h-8 rounded-lg transition-all border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
-                                    actionLocked
-                                      ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
-                                      : 'bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 border-rose-200 cursor-pointer'
-                                  }`}
-                                >
-                                  <XCircle className="w-3.5 h-3.5" />
-                                </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openRejectPopup(app)}
+                                      disabled={actionLocked}
+                                      title={lockReason || 'Reject Application'}
+                                      aria-label={lockReason || 'Reject Application'}
+                                      className={`w-8 h-8 rounded-lg transition-all border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                                        actionLocked
+                                          ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
+                                          : 'bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 border-rose-200 cursor-pointer'
+                                      }`}
+                                    >
+                                      <XCircle className="w-3.5 h-3.5" />
+                                    </button>
 
-                                {app.status === 'Rejected' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleReaccept(app)}
-                                    disabled={isProcessing}
-                                    title="Re-accept Application"
-                                    aria-label="Re-accept Application"
-                                    className="w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 transition-all border border-emerald-200 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-                                  >
-                                    <RotateCcw className="w-3.5 h-3.5" />
-                                  </button>
+                                    {app.status === 'Rejected' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleReaccept(app)}
+                                        disabled={isProcessing}
+                                        title="Re-accept Application"
+                                        aria-label="Re-accept Application"
+                                        className="w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 transition-all border border-emerald-200 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                                      >
+                                        <RotateCcw className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </>
                                 )}
                               </div>
                             );
@@ -925,6 +956,72 @@ export default function SuperAdminApplicationsPage() {
             </div>
 
             {/* Dossier Tabs */}
+            {activeApp.rawRecord?.application_type === 'investor' ? (
+              <div className="flex-1 overflow-y-auto p-6 bg-slate-50/50 space-y-4 text-xs">
+                {(() => {
+                  const fd = activeApp.rawRecord?.form_data || {};
+                  return (
+                    <>
+                      <div className="bg-white rounded-2xl border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <span className="text-[11px] text-slate-400 uppercase font-semibold">Name</span>
+                          <p className="font-bold text-slate-900 mt-0.5">{activeApp.founderName}</p>
+                        </div>
+                        <div>
+                          <span className="text-[11px] text-slate-400 uppercase font-semibold">Email</span>
+                          <p className="font-semibold text-slate-900 mt-0.5">{activeApp.email}</p>
+                        </div>
+                        <div>
+                          <span className="text-[11px] text-slate-400 uppercase font-semibold">Organization</span>
+                          <p className="font-semibold text-slate-900 mt-0.5">{fd.organization_name || '—'}</p>
+                        </div>
+                        <div>
+                          <span className="text-[11px] text-slate-400 uppercase font-semibold">Designation &amp; Type</span>
+                          <p className="font-semibold text-slate-900 mt-0.5">
+                            {fd.designation || '—'} ({fd.investor_type || 'Investor'})
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-[11px] text-slate-400 uppercase font-semibold">Location</span>
+                          <p className="font-semibold text-slate-900 mt-0.5">
+                            {[fd.city, fd.country].filter(Boolean).join(', ') || '—'}
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-[11px] text-slate-400 uppercase font-semibold">Ticket Range</span>
+                          <p className="font-semibold text-slate-900 mt-0.5 tabular-nums">
+                            {fd.ticket_size_min || fd.ticket_size_max
+                              ? `$${Number(fd.ticket_size_min || 0).toLocaleString()} – $${Number(fd.ticket_size_max || 0).toLocaleString()}`
+                              : '—'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                        <div>
+                          <span className="text-[11px] text-slate-400 uppercase font-semibold">Sectors</span>
+                          <div className="flex flex-wrap gap-1.5 mt-1">
+                            {Array.isArray(fd.sectors) && fd.sectors.length > 0 ? (
+                              fd.sectors.map((s: string) => (
+                                <span key={s} className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold">
+                                  {s}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </div>
+                        </div>
+                        <div>
+                          <span className="text-[11px] text-slate-400 uppercase font-semibold">Bio</span>
+                          <p className="text-slate-700 mt-1 leading-relaxed">{fd.bio || '—'}</p>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            ) : (
+              <>
             <div className="bg-slate-100 border-b border-slate-200 px-6 py-2 flex items-center gap-2 shrink-0 overflow-x-auto text-xs font-bold">
               {[
                 { id: 1, label: 'Tab 1: Founder & Contact' },
@@ -1090,6 +1187,8 @@ export default function SuperAdminApplicationsPage() {
                 )}
               </div>
             </div>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -237,6 +237,35 @@ export default function InvestorLayout({ children }: { children: React.ReactNode
 
       if (error) throw error;
 
+      // Sync linked applications row
+      const { data: appRow } = await supabase
+        .from('applications')
+        .select('id, form_data')
+        .eq('investor_id', investor.id)
+        .maybeSingle();
+      if (appRow?.id) {
+        await supabase
+          .from('applications')
+          .update({
+            applicant_name: updates.full_name,
+            applicant_phone: updates.phone,
+            form_data: {
+              ...(appRow.form_data || {}),
+              investor_id: investor.id,
+              investor_type: updates.investor_type,
+              organization_name: updates.organization_name,
+              designation: updates.designation,
+              city: updates.city,
+              country: updates.country,
+              linkedin_url: updates.linkedin_url,
+              website: updates.website,
+              bio: updates.bio,
+            },
+            updated_at: updates.updated_at,
+          })
+          .eq('id', appRow.id);
+      }
+
       setInvestor((prev) => (prev ? { ...prev, ...updates } : prev));
       resolvePhotoUrl(updates.profile_photo_url);
       setEditDrawerOpen(false);

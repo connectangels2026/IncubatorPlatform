@@ -306,6 +306,48 @@ export default function InvestorOnboardingPage() {
       if (upsertErr) throw upsertErr;
 
       if (finalSubmit && savedRow?.id) {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        const appPayload = {
+          organization_id: null,
+          startup_id: null,
+          investor_id: savedRow.id,
+          application_type: 'investor',
+          applicant_name: payload.full_name,
+          applicant_email: session?.user?.email || '',
+          applicant_phone: payload.phone,
+          form_data: {
+            investor_id: savedRow.id,
+            investor_type: payload.investor_type,
+            organization_name: payload.organization_name,
+            designation: payload.designation,
+            city: payload.city,
+            country: payload.country,
+            linkedin_url: payload.linkedin_url,
+            website: payload.website,
+            sectors: payload.sectors,
+            stages: payload.stages,
+            ticket_size_min: payload.ticket_size_min,
+            ticket_size_max: payload.ticket_size_max,
+            bio: payload.bio,
+          },
+          status: 'approved',
+          submitted_at: payload.submitted_at,
+          created_by: userId,
+          updated_at: payload.updated_at,
+        };
+        const { data: existingApp } = await supabase
+          .from('applications')
+          .select('id')
+          .eq('investor_id', savedRow.id)
+          .maybeSingle();
+        if (existingApp?.id) {
+          await supabase.from('applications').update(appPayload).eq('id', existingApp.id);
+        } else {
+          await supabase.from('applications').insert(appPayload);
+        }
+
         router.replace(`/investor/${savedRow.id}/dashboard`);
       } else {
         setStep(nextStep);

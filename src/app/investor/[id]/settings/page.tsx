@@ -142,6 +142,29 @@ export default function InvestorSettingsPage() {
         .eq('id', id);
 
       if (error) throw error;
+
+      const { data: appRow } = await supabase
+        .from('applications')
+        .select('id, form_data')
+        .eq('investor_id', id)
+        .maybeSingle();
+      if (appRow?.id) {
+        await supabase
+          .from('applications')
+          .update({
+            form_data: {
+              ...(appRow.form_data || {}),
+              sectors,
+              stages,
+              ticket_size_min: min,
+              ticket_size_max: max,
+              preferred_geography: preferredGeo.trim(),
+              investment_type: investmentType,
+            },
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', appRow.id);
+      }
       showToast('Investment preferences updated');
     } catch (err: any) {
       showToast(err?.message || 'Failed to update preferences', 'error');

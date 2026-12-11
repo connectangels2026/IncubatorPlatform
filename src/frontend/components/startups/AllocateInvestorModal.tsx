@@ -26,6 +26,7 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
   const [investorList, setInvestorList] = useState<InvestorOption[]>([]);
   const [selectedInvestor, setSelectedInvestor] = useState("");
   const [loadingInvestors, setLoadingInvestors] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [interestLevel, setInterestLevel] = useState<AllocatedInvestor["interestLevel"]>("Warm Lead");
   const [ticketSize, setTicketSize] = useState("$250K - $500K");
   const [notes, setNotes] = useState("");
@@ -36,21 +37,32 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
     let active = true;
     const fetchInvestors = async () => {
       setLoadingInvestors(true);
+      setFetchError(null);
       try {
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from("investor_profiles")
-          .select("id, full_name, organization_name, investor_type, sectors, ticket_size_min, ticket_size_max")
+          .select("id, full_name, organization_name, investor_type, sectors")
           .order("created_at", { ascending: false });
 
         if (!active) return;
+        if (error) {
+          console.error("[AllocateInvestorModal] Failed to load investor_profiles:", error);
+          setFetchError(error.message || "Failed to load investors");
+          setInvestorList([]);
+          setSelectedInvestor("");
+          return;
+        }
         const mapped: InvestorOption[] = (data || []).map((inv: any) => ({
           id: inv.id,
           name: inv.full_name || inv.organization_name || "Investor",
-          company: inv.organization_name || inv.investor_type || "Investor",
+          company: inv.organization_name || inv.investor_type || "Independent",
           focus: Array.isArray(inv.sectors) && inv.sectors.length > 0 ? inv.sectors : ["General"],
         }));
         setInvestorList(mapped);
         setSelectedInvestor(mapped[0]?.id || "");
+      } catch (err: any) {
+        console.error("[AllocateInvestorModal] Unexpected error:", err);
+        if (active) setFetchError(err?.message || "Failed to load investors");
       } finally {
         if (active) setLoadingInvestors(false);
       }
@@ -97,6 +109,11 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {fetchError && (
+            <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {fetchError}
+            </div>
+          )}
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1.5">Select Investor Firm / Partner</label>
             <select
@@ -112,7 +129,7 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
               ) : (
                 investorList.map((inv) => (
                   <option key={inv.id} value={inv.id}>
-                    {inv.name} ({inv.company}) - {inv.focus.join(", ")}
+                    {inv.name} · {inv.company}
                   </option>
                 ))
               )}

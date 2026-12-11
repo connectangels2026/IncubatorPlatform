@@ -53,7 +53,7 @@ SELECT
   NULL,
   ip.id,
   'investor',
-  COALESCE(NULLIF(trim(ip.full_name), ''), u.full_name, u.email, 'Investor'),
+  COALESCE(NULLIF(trim(ip.full_name), ''), u.raw_user_meta_data->>'full_name', u.email, 'Investor'),
   COALESCE(u.email, ''),
   ip.phone,
   jsonb_build_object(
