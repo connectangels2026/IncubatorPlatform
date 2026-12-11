@@ -14,6 +14,8 @@ import {
   ExternalLink,
   Award,
   FileCheck,
+  Upload,
+  Loader2,
 } from 'lucide-react';
 import { StartupItem, AllocatedMentor, AllocatedInvestor, CoIncubatorItem } from '../types';
 
@@ -68,6 +70,13 @@ export function NetworkTabSection({
   const [dealInvestors, setDealInvestors] = useState<any[]>([]);
   const [loadingDeals, setLoadingDeals] = useState(false);
   const [cancellingDealId, setCancellingDealId] = useState<string | null>(null);
+  const [uploadingDealId, setUploadingDealId] = useState<string | null>(null);
+  const [dealToast, setDealToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const showDealToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setDealToast({ message, type });
+    setTimeout(() => setDealToast(null), 3500);
+  };
 
   const loadStartupDeals = useCallback(async () => {
     if (!startup?.id) return;
@@ -76,7 +85,7 @@ export function NetworkTabSection({
       const { data } = await supabase
         .from('deals')
         .select(
-          'id, status, reject_reason, created_at, investor_profiles(id, full_name, organization_name, investor_type, ticket_size_min, ticket_size_max)'
+          'id, status, reject_reason, term_sheet_url, agreement_url, created_at, investor_profiles(id, full_name, organization_name, investor_type, ticket_size_min, ticket_size_max)'
         )
         .eq('startup_id', startup.id)
         .order('created_at', { ascending: false });
@@ -111,14 +120,63 @@ export function NetworkTabSection({
         .from('deals')
         .update({ status: 'cancelled', updated_at: new Date().toISOString() })
         .eq('id', dealId);
-      if (!error) {
-        setDealInvestors((prev) =>
-          prev.map((d) => (d.id === dealId ? { ...d, status: 'cancelled' } : d))
-        );
-      }
+      if (error) throw error;
+      setDealInvestors((prev) =>
+        prev.map((d) => (d.id === dealId ? { ...d, status: 'cancelled' } : d))
+      );
+      showDealToast('Introduction cancelled');
+    } catch (err: any) {
+      showDealToast(err?.message || 'Failed to cancel introduction', 'error');
     } finally {
       setCancellingDealId(null);
     }
+  };
+
+  const handleUploadTermSheet = async (dealId: string, file: File) => {
+    const isPdf =
+      file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
+      showDealToast('PDF files only', 'error');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showDealToast('File must be 10 MB or less', 'error');
+      return;
+    }
+    setUploadingDealId(dealId);
+    try {
+      const path = `${dealId}/term-sheet.pdf`;
+      const { error: upErr } = await supabase.storage
+        .from('deal-docs')
+        .upload(path, file, { upsert: true, contentType: 'application/pdf' });
+      if (upErr) throw upErr;
+
+      const { error: dbErr } = await supabase
+        .from('deals')
+        .update({ term_sheet_url: path, updated_at: new Date().toISOString() })
+        .eq('id', dealId);
+      if (dbErr) throw dbErr;
+
+      setDealInvestors((prev) =>
+        prev.map((d) => (d.id === dealId ? { ...d, term_sheet_url: path } : d))
+      );
+      showDealToast('Term sheet uploaded');
+    } catch (err: any) {
+      showDealToast(err?.message || 'Failed to upload term sheet', 'error');
+    } finally {
+      setUploadingDealId(null);
+    }
+  };
+
+  const handleViewDealDoc = async (path: string) => {
+    const { data, error } = await supabase.storage
+      .from('deal-docs')
+      .createSignedUrl(path, 3600);
+    if (error || !data?.signedUrl) {
+      showDealToast(error?.message || 'Unable to open document', 'error');
+      return;
+    }
+    window.open(data.signedUrl, '_blank', 'noreferrer');
   };
 
   const DEAL_STATUS_META: Record<string, { label: string; cls: string }> = {
@@ -397,7 +455,7 @@ export function NetworkTabSection({
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
                       <span
                         title={
                           deal.status === 'rejected' && deal.reject_reason
@@ -408,6 +466,47 @@ export function NetworkTabSection({
                       >
                         {meta.label}
                       </span>
+                      {(deal.status === 'in_talks' || deal.status === 'term_sheet') && (
+                        <label className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer">
+                          {uploadingDealId === deal.id ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Upload className="w-3 h-3 text-slate-500" />
+                          )}
+                          <span>{deal.term_sheet_url ? 'Replace term sheet' : 'Upload term sheet'}</span>
+                          <input
+                            type="file"
+                            accept=".pdf,application/pdf"
+                            className="hidden"
+                            disabled={uploadingDealId === deal.id}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) handleUploadTermSheet(deal.id, f);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      )}
+                      {deal.term_sheet_url && (
+                        <button
+                          type="button"
+                          onClick={() => handleViewDealDoc(deal.term_sheet_url)}
+                          className="px-2 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>View term sheet</span>
+                        </button>
+                      )}
+                      {deal.agreement_url && (
+                        <button
+                          type="button"
+                          onClick={() => handleViewDealDoc(deal.agreement_url)}
+                          className="px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>View agreement</span>
+                        </button>
+                      )}
                       {canCancel && (
                         <button
                           type="button"
@@ -605,6 +704,15 @@ export function NetworkTabSection({
               })}
             </div>
           )}
+        </div>
+      )}
+      {dealToast && (
+        <div
+          className={`fixed bottom-5 right-5 z-[130] px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold text-white ${
+            dealToast.type === 'success' ? 'bg-slate-900' : 'bg-rose-600'
+          }`}
+        >
+          {dealToast.message}
         </div>
       )}
     </div>

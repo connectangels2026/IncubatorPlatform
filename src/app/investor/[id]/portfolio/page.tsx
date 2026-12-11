@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import { ExternalLink, Loader2 } from 'lucide-react';
 import { supabase } from '@/backend/lib/supabase';
 
 export default function InvestorPortfolioPage() {
@@ -17,7 +17,7 @@ export default function InvestorPortfolioPage() {
       try {
         const { data } = await supabase
           .from('deals')
-          .select('id, invested_amount, accepted_at, updated_at, status, startups(id, name, sector, stage)')
+          .select('id, invested_amount, agreement_url, accepted_at, updated_at, status, startups(id, name, sector, stage)')
           .eq('investor_id', id)
           .eq('status', 'closed')
           .order('updated_at', { ascending: false });
@@ -59,6 +59,7 @@ export default function InvestorPortfolioPage() {
                 <th className="py-3 px-4">Invested Amount</th>
                 <th className="py-3 px-4">Closed Date</th>
                 <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Agreement</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -80,6 +81,27 @@ export default function InvestorPortfolioPage() {
                     <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px]">
                       Closed
                     </span>
+                  </td>
+                  <td className="py-3.5 px-4 text-right">
+                    {r.agreement_url ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const { data } = await supabase.storage
+                            .from('deal-docs')
+                            .createSignedUrl(r.agreement_url, 3600);
+                          if (data?.signedUrl) {
+                            window.open(data.signedUrl, '_blank', 'noreferrer');
+                          }
+                        }}
+                        className="h-8 px-2.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        <span>View agreement</span>
+                      </button>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
                   </td>
                 </tr>
               ))}

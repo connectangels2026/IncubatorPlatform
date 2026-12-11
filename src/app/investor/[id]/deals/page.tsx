@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { CheckCircle2, ExternalLink, FileText, Loader2, Upload } from 'lucide-react';
 import { supabase } from '@/backend/lib/supabase';
 
 const STAGE_BADGES: Record<string, string> = {
@@ -23,6 +23,8 @@ export default function InvestorDealsPage() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [closeModalDeal, setCloseModalDeal] = useState<any>(null);
   const [investedAmount, setInvestedAmount] = useState('');
+  const [agreementFile, setAgreementFile] = useState<File | null>(null);
+  const [closingDeal, setClosingDeal] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -37,7 +39,7 @@ export default function InvestorDealsPage() {
       try {
         const { data, error } = await supabase
           .from('deals')
-          .select('id, status, invested_amount, updated_at, startups(id, name, sector, stage)')
+          .select('id, status, invested_amount, term_sheet_url, agreement_url, updated_at, startups(id, name, sector, stage)')
           .eq('investor_id', id)
           .order('updated_at', { ascending: false });
         if (!active) return;
@@ -89,6 +91,17 @@ export default function InvestorDealsPage() {
     }
   };
 
+  const handleViewDoc = async (path: string) => {
+    const { data, error } = await supabase.storage
+      .from('deal-docs')
+      .createSignedUrl(path, 3600);
+    if (error || !data?.signedUrl) {
+      showToast(error?.message || 'Could not open document', 'error');
+      return;
+    }
+    window.open(data.signedUrl, '_blank', 'noreferrer');
+  };
+
   const handleCloseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const amt = Number(investedAmount);
@@ -96,9 +109,65 @@ export default function InvestorDealsPage() {
       showToast('Enter a valid invested amount', 'error');
       return;
     }
-    await moveStage(closeModalDeal.id, 'closed', amt);
-    setCloseModalDeal(null);
-    setInvestedAmount('');
+    if (!agreementFile) {
+      showToast('Please upload the signed investment agreement PDF', 'error');
+      return;
+    }
+    const isPdf =
+      agreementFile.type === 'application/pdf' ||
+      agreementFile.name.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
+      showToast('PDF files only', 'error');
+      return;
+    }
+    if (agreementFile.size > 10 * 1024 * 1024) {
+      showToast('Agreement PDF must be 10 MB or less', 'error');
+      return;
+    }
+
+    setClosingDeal(true);
+    try {
+      const path = `${closeModalDeal.id}/agreement.pdf`;
+      const { error: upErr } = await supabase.storage
+        .from('deal-docs')
+        .upload(path, agreementFile, { upsert: true, contentType: 'application/pdf' });
+      if (upErr) throw upErr;
+
+      const nowIso = new Date().toISOString();
+      const { error: dbErr } = await supabase
+        .from('deals')
+        .update({
+          status: 'closed',
+          invested_amount: amt,
+          agreement_url: path,
+          updated_at: nowIso,
+        })
+        .eq('id', closeModalDeal.id)
+        .eq('investor_id', id);
+      if (dbErr) throw dbErr;
+
+      setDeals((prev) =>
+        prev.map((d) =>
+          d.id === closeModalDeal.id
+            ? {
+                ...d,
+                status: 'closed',
+                invested_amount: amt,
+                agreement_url: path,
+                updated_at: nowIso,
+              }
+            : d
+        )
+      );
+      showToast('Deal closed & agreement uploaded');
+      setCloseModalDeal(null);
+      setInvestedAmount('');
+      setAgreementFile(null);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to close deal', 'error');
+    } finally {
+      setClosingDeal(false);
+    }
   };
 
   return (
@@ -154,29 +223,52 @@ export default function InvestorDealsPage() {
                       : '—'}
                   </td>
                   <td className="py-3.5 px-4 text-right">
-                    {d.status === 'in_talks' && (
-                      <button
-                        type="button"
-                        disabled={updatingId === d.id}
-                        onClick={() => moveStage(d.id, 'term_sheet')}
-                        className="h-8 px-3 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-semibold disabled:opacity-50 cursor-pointer"
-                      >
-                        Move to Term Sheet
-                      </button>
-                    )}
-                    {d.status === 'term_sheet' && (
-                      <button
-                        type="button"
-                        disabled={updatingId === d.id}
-                        onClick={() => {
-                          setInvestedAmount('');
-                          setCloseModalDeal(d);
-                        }}
-                        className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50 cursor-pointer"
-                      >
-                        Close Deal
-                      </button>
-                    )}
+                    <div className="inline-flex items-center justify-end gap-2">
+                      {d.term_sheet_url && (
+                        <button
+                          type="button"
+                          onClick={() => handleViewDoc(d.term_sheet_url)}
+                          className="h-8 px-2.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>View term sheet</span>
+                        </button>
+                      )}
+                      {d.agreement_url && (
+                        <button
+                          type="button"
+                          onClick={() => handleViewDoc(d.agreement_url)}
+                          className="h-8 px-2.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>View agreement</span>
+                        </button>
+                      )}
+                      {d.status === 'in_talks' && (
+                        <button
+                          type="button"
+                          disabled={updatingId === d.id}
+                          onClick={() => moveStage(d.id, 'term_sheet')}
+                          className="h-8 px-3 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-semibold disabled:opacity-50 cursor-pointer"
+                        >
+                          Move to Term Sheet
+                        </button>
+                      )}
+                      {d.status === 'term_sheet' && (
+                        <button
+                          type="button"
+                          disabled={updatingId === d.id}
+                          onClick={() => {
+                            setInvestedAmount('');
+                            setAgreementFile(null);
+                            setCloseModalDeal(d);
+                          }}
+                          className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50 cursor-pointer"
+                        >
+                          Close Deal
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -212,6 +304,26 @@ export default function InvestorDealsPage() {
                 className="w-full h-9 px-3 rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500"
               />
             </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Investment Agreement (PDF, max 10 MB) *
+              </label>
+              <label className="flex items-center justify-between p-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 cursor-pointer">
+                <div className="flex items-center gap-2 truncate text-slate-700">
+                  <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span className="truncate">
+                    {agreementFile ? agreementFile.name : 'Choose agreement.pdf'}
+                  </span>
+                </div>
+                <Upload className="w-4 h-4 text-slate-400 shrink-0" />
+                <input
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  className="hidden"
+                  onChange={(e) => setAgreementFile(e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
@@ -222,10 +334,11 @@ export default function InvestorDealsPage() {
               </button>
               <button
                 type="submit"
-                disabled={Boolean(updatingId)}
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50 cursor-pointer"
+                disabled={closingDeal}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
-                Confirm Close
+                {closingDeal && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Confirm Close</span>
               </button>
             </div>
           </form>
