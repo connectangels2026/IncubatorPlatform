@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { X, DollarSign, TrendingUp, Briefcase } from "lucide-react";
 import { AllocatedInvestor } from "./types";
-import { apiClient } from "@/services/apiClient";
+import { supabase } from "@/backend/lib/supabase";
 
 interface AllocateInvestorModalProps {
   isOpen: boolean;
@@ -10,13 +10,12 @@ interface AllocateInvestorModalProps {
   startupName: string;
 }
 
-const FALLBACK_INVESTORS = [
-  { name: "Sequoia Surge", company: "Sequoia Capital", focus: ["Fintech", "SaaS", "AI"] },
-  { name: "Nexus Venture Partners", company: "Nexus VP", focus: ["B2B SaaS", "Enterprise", "DeepTech"] },
-  { name: "Blume Ventures", company: "Blume", focus: ["Consumer Tech", "EdTech", "CleanTech"] },
-  { name: "Kalaari Capital", company: "Kalaari", focus: ["Web3", "HealthTech", "Logistics"] },
-  { name: "Elevation Capital", company: "Elevation", focus: ["Fintech", "Consumer", "D2C"] },
-];
+interface InvestorOption {
+  id: string;
+  name: string;
+  company: string;
+  focus: string[];
+}
 
 export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
   isOpen,
@@ -24,8 +23,9 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
   onAllocate,
   startupName,
 }) => {
-  const [investorList, setInvestorList] = useState(FALLBACK_INVESTORS);
-  const [selectedInvestor, setSelectedInvestor] = useState(FALLBACK_INVESTORS[0].name);
+  const [investorList, setInvestorList] = useState<InvestorOption[]>([]);
+  const [selectedInvestor, setSelectedInvestor] = useState("");
+  const [loadingInvestors, setLoadingInvestors] = useState(false);
   const [interestLevel, setInterestLevel] = useState<AllocatedInvestor["interestLevel"]>("Warm Lead");
   const [ticketSize, setTicketSize] = useState("$250K - $500K");
   const [notes, setNotes] = useState("");
@@ -33,32 +33,41 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    const fetchCollaborators = async () => {
+    let active = true;
+    const fetchInvestors = async () => {
+      setLoadingInvestors(true);
       try {
-        const res = await apiClient.get("/collaborators");
-        const list = res.data?.data || res.data;
-        if (Array.isArray(list) && list.length > 0) {
-          const mapped = list.map((c: any) => ({
-            name: c.name || c.firmName || c.title,
-            company: c.company || c.firmName || "Investment Partner",
-            focus: Array.isArray(c.focus) ? c.focus : (c.focus_areas || ["Venture Capital"]),
-          }));
-          setInvestorList(mapped);
-          setSelectedInvestor(mapped[0].name);
-        }
-      } catch (err) {
-        // graceful fallback to curated venture funds
+        const { data } = await supabase
+          .from("investor_profiles")
+          .select("id, full_name, organization_name, investor_type, sectors, ticket_size_min, ticket_size_max")
+          .order("created_at", { ascending: false });
+
+        if (!active) return;
+        const mapped: InvestorOption[] = (data || []).map((inv: any) => ({
+          id: inv.id,
+          name: inv.full_name || inv.organization_name || "Investor",
+          company: inv.organization_name || inv.investor_type || "Investor",
+          focus: Array.isArray(inv.sectors) && inv.sectors.length > 0 ? inv.sectors : ["General"],
+        }));
+        setInvestorList(mapped);
+        setSelectedInvestor(mapped[0]?.id || "");
+      } finally {
+        if (active) setLoadingInvestors(false);
       }
     };
-    fetchCollaborators();
+    fetchInvestors();
+    return () => {
+      active = false;
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const investor = investorList.find((i) => i.id === selectedInvestor);
+    if (!investor) return;
     setSubmitting(true);
-    const investor = investorList.find((i) => i.name === selectedInvestor) || investorList[0];
     setTimeout(() => {
       onAllocate({
         name: investor.name,
@@ -92,14 +101,21 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
             <label className="block text-xs font-medium text-slate-700 mb-1.5">Select Investor Firm / Partner</label>
             <select
               value={selectedInvestor}
+              disabled={loadingInvestors || investorList.length === 0}
               onChange={(e) => setSelectedInvestor(e.target.value)}
-              className="w-full text-sm rounded-lg border-slate-200 border px-3 py-2 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full text-sm rounded-lg border-slate-200 border px-3 py-2 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:bg-slate-50 disabled:text-slate-400"
             >
-              {investorList.map((inv) => (
-                <option key={inv.name} value={inv.name}>
-                  {inv.name} ({inv.company}) - {inv.focus.join(", ")}
-                </option>
-              ))}
+              {loadingInvestors ? (
+                <option value="">Loading investors...</option>
+              ) : investorList.length === 0 ? (
+                <option value="">No investors found in directory</option>
+              ) : (
+                investorList.map((inv) => (
+                  <option key={inv.id} value={inv.id}>
+                    {inv.name} ({inv.company}) - {inv.focus.join(", ")}
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
@@ -158,7 +174,7 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || loadingInvestors || !selectedInvestor}
               className="px-4 py-2 text-xs font-medium text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {submitting ? "Allocating..." : "Confirm Allocation"}
