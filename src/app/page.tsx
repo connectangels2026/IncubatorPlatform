@@ -23,6 +23,11 @@ export default function Home() {
 
   const { user, logout, organization } = useAuth();
 
+  const [investorProfileId, setInvestorProfileId] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') return localStorage.getItem('investor_profile_id');
+    return null;
+  });
+
   // Read cached role only after mount so SSR HTML matches initial client render (prevents hydration mismatch)
   const cachedRole = mounted ? localStorage.getItem('user_role') : null;
   // The only trustworthy signal for "is this user logged in" is the AuthContext
@@ -35,10 +40,33 @@ export default function Home() {
   const isSuperAdmin = (user as any)?.is_super_admin === true || userRole === 'super-admin' || userRole === 'super_admin' || emailLower === 'shadmannc0516@gmail.com';
   const isStartup = !isSuperAdmin && (userRole === 'startup' || userRole === 'founder');
   const isIncubator = !isSuperAdmin && !isStartup && (userRole === 'admin' || userRole === 'incubator_admin' || userRole === 'incubator');
+  const isInvestor = !isSuperAdmin && !isStartup && userRole === 'investor';
+
+  useEffect(() => {
+    if (!isLoggedIn || !isInvestor || !user?.id) return;
+    let active = true;
+    import('@/backend/lib/supabase').then(({ supabase }) => {
+      supabase
+        .from('investor_profiles')
+        .select('id')
+        .eq('user_id', user.id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (active && data?.id) {
+            setInvestorProfileId(data.id);
+            localStorage.setItem('investor_profile_id', data.id);
+          }
+        });
+    });
+    return () => {
+      active = false;
+    };
+  }, [isLoggedIn, isInvestor, user?.id]);
 
   const getDashboardUrl = () => {
     if (isSuperAdmin) return '/super-admin/dashboard';
     if (userRole === 'mentor') return '/mentor/dashboard';
+    if (isInvestor) return investorProfileId ? `/investor/${investorProfileId}/discover` : '/investor/onboarding';
     if (isStartup) return '/startup/dashboard';
     const orgId = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
     return orgId ? `/incubator?org=${orgId}` : '/incubator';
@@ -58,11 +86,13 @@ export default function Home() {
 
             {/* Center Nav */}
             <nav className="hidden md:flex items-center gap-8">
-              {['Platform', 'Features', 'Mentors', 'Investors', 'About'].map((item) => (
-                <a key={item} href={`#${item.toLowerCase()}`} className="text-sm font-medium text-slate-600 hover:text-[#1A2151] transition-colors">
-                  {item}
-                </a>
-              ))}
+              {['Platform', 'Features', 'Mentors', 'Investors', 'About']
+                .filter((item) => !(item === 'Investors' && isLoggedIn && (isIncubator || isInvestor)))
+                .map((item) => (
+                  <a key={item} href={`#${item.toLowerCase()}`} className="text-sm font-medium text-slate-600 hover:text-[#1A2151] transition-colors">
+                    {item}
+                  </a>
+                ))}
             </nav>
 
             {/* Right Actions */}

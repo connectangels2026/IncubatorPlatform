@@ -283,6 +283,12 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
         notes: message.trim() || undefined,
       });
 
+      const { data: { session } } = await supabase.auth.getSession();
+      fetch(`/api/v1/investor/deals?investor_id=${activeInvestor.id}`, {
+        method: "DELETE",
+        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+      }).catch(() => {});
+
       showToast("Introduction sent to investor");
       setTimeout(() => onClose(), 400);
     } catch (err: any) {

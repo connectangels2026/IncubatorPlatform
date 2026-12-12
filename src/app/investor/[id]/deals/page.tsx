@@ -171,6 +171,11 @@ export default function InvestorDealsPage() {
             : d
         )
       );
+      const { data: { session } } = await supabase.auth.getSession();
+      fetch(`/api/v1/investor/deals?investor_id=${id}`, {
+        method: 'DELETE',
+        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+      }).catch(() => {});
       showToast('Deal submitted for incubator confirmation');
       setCloseModalDeal(null);
       setAmount('');

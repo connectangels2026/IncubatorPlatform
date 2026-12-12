@@ -17,6 +17,17 @@ export default function InvestorPortfolioPage() {
     async function load() {
       if (!id) return;
       try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const cacheRes = await fetch(`/api/v1/investor/deals?investor_id=${id}&scope=portfolio`, {
+          headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+        }).catch(() => null);
+        if (cacheRes?.ok) {
+          const json = await cacheRes.json();
+          if (active && json?.success && Array.isArray(json.data)) {
+            setRows(json.data);
+            return;
+          }
+        }
         const { data } = await supabase
           .from('deals')
           .select(

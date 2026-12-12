@@ -46,6 +46,63 @@ export async function middleware(req: NextRequest) {
       return NextResponse.redirect(loginUrl);
     }
 
+    // Role-based route guard: prevent one role from opening another role's dashboard routes
+    let tokenRole = '';
+    try {
+      const accessCookie =
+        req.cookies.get('sb-access-token')?.value ||
+        req.cookies.get('access_token')?.value;
+      let rawJwt = accessCookie || '';
+      if (!rawJwt) {
+        const sbCookie = allCookies.find(
+          (c) => c.name.startsWith('sb-') && c.name.endsWith('-auth-token')
+        );
+        if (sbCookie) {
+          const parsed = JSON.parse(decodeURIComponent(sbCookie.value));
+          rawJwt = parsed?.access_token || (Array.isArray(parsed) ? parsed[0] : '') || '';
+        }
+      }
+      const parts = rawJwt.split('.');
+      if (parts.length === 3) {
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const payload = JSON.parse(atob(b64));
+        tokenRole = String(payload?.user_metadata?.role || '').toLowerCase();
+      }
+    } catch {
+      // ignore decode error
+    }
+
+    if (tokenRole) {
+      const isSA = tokenRole === 'super-admin' || tokenRole === 'super_admin';
+      const isInc = ['admin', 'incubator_admin', 'incubator', 'pending_incubator'].includes(tokenRole);
+      const isInv = tokenRole === 'investor';
+      const isStartup = tokenRole === 'startup' || tokenRole === 'founder';
+      const isMentor = tokenRole === 'mentor';
+
+      const ownHome = isSA
+        ? '/super-admin/dashboard'
+        : isInc
+          ? '/incubator'
+          : isInv
+            ? '/investor/onboarding'
+            : isMentor
+              ? '/mentor/dashboard'
+              : isStartup
+                ? '/startup/dashboard'
+                : '/';
+
+      const forbidden =
+        (isSuperAdminPage && !isSA) ||
+        (pathname.startsWith('/incubator') && !isInc && !isSA) ||
+        (pathname.startsWith('/investor') && !isInv && !isSA) ||
+        (pathname.startsWith('/startup/dashboard') && !isStartup && !isInc && !isSA) ||
+        (pathname.startsWith('/mentor') && !isMentor && !isSA);
+
+      if (forbidden) {
+        return NextResponse.redirect(new URL(ownHome, req.url));
+      }
+    }
+
     return res;
   }
 

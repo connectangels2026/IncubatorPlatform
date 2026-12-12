@@ -64,32 +64,55 @@ export default function DealInvitesPage() {
     setTimeout(() => setToast(null), 3500);
   };
 
+  const invalidateCache = async (investorId: string) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    await fetch(`/api/v1/investor/deals?investor_id=${investorId}`, {
+      method: 'DELETE',
+      headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+    }).catch(() => {});
+  };
+
   const loadDeals = useCallback(async () => {
     if (!id) return;
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('deals')
-        .select('*, startups(*), organizations(name, auth_user_id)')
-        .eq('investor_id', id)
-        .in('status', [
-          'invited',
-          'viewing',
-          'accepted',
-          'in_talks',
-          'term_sheet',
-          'closed',
-          'rejected',
-          'expired',
-        ])
-        .order('created_at', { ascending: false });
+      let rows: DealRow[] = [];
+      const { data: { session } } = await supabase.auth.getSession();
+      const cacheRes = await fetch(`/api/v1/investor/deals?investor_id=${id}&scope=invites`, {
+        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+      }).catch(() => null);
 
-      if (error) {
-        showToast(error.message, 'error');
-        return;
+      if (cacheRes?.ok) {
+        const json = await cacheRes.json();
+        if (json?.success && Array.isArray(json.data)) {
+          rows = json.data as DealRow[];
+        }
       }
 
-      const rows = (data || []) as DealRow[];
+      if (rows.length === 0 && !cacheRes?.ok) {
+        const { data, error } = await supabase
+          .from('deals')
+          .select('*, startups(*), organizations(name, auth_user_id)')
+          .eq('investor_id', id)
+          .in('status', [
+            'invited',
+            'viewing',
+            'accepted',
+            'in_talks',
+            'term_sheet',
+            'closed',
+            'rejected',
+            'expired',
+          ])
+          .order('created_at', { ascending: false });
+
+        if (error) {
+          showToast(error.message, 'error');
+          return;
+        }
+        rows = (data || []) as DealRow[];
+      }
+
       const now = Date.now();
       const expiredIds = rows
         .filter(
@@ -204,6 +227,7 @@ export default function DealInvitesPage() {
       if (dbErr) throw dbErr;
 
       await notifyIncubator(acceptModalDeal, 'accepted');
+      await invalidateCache(String(id));
       showToast('Deal accepted & signed document uploaded');
       setAcceptModalDeal(null);
       setSignedFile(null);
@@ -232,6 +256,7 @@ export default function DealInvitesPage() {
       if (error) throw error;
 
       await notifyIncubator(rejectModalDeal, 'rejected');
+      await invalidateCache(String(id));
       showToast('Deal invite rejected');
       setRejectModalDeal(null);
       setRejectReason('');
