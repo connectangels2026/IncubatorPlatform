@@ -52,6 +52,8 @@ export default function DealInvitesPage() {
   const [loading, setLoading] = useState(true);
   const [deals, setDeals] = useState<DealRow[]>([]);
   const [viewStartupDeal, setViewStartupDeal] = useState<DealRow | null>(null);
+  const [sharedStartup, setSharedStartup] = useState<any>(null);
+  const [loadingShared, setLoadingShared] = useState(false);
   const [acceptModalDeal, setAcceptModalDeal] = useState<DealRow | null>(null);
   const [signedFile, setSignedFile] = useState<File | null>(null);
   const [rejectModalDeal, setRejectModalDeal] = useState<DealRow | null>(null);
@@ -159,15 +161,39 @@ export default function DealInvitesPage() {
 
   const handleViewStartup = async (deal: DealRow) => {
     setViewStartupDeal(deal);
-    if (deal.status === 'invited' && !deal.viewed_at) {
-      const nowIso = new Date().toISOString();
-      await supabase
-        .from('deals')
-        .update({ viewed_at: nowIso, updated_at: nowIso })
-        .eq('id', deal.id);
-      setDeals((prev) =>
-        prev.map((d) => (d.id === deal.id ? { ...d, viewed_at: nowIso } : d))
+    setSharedStartup(null);
+    setLoadingShared(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch(
+        `/api/v1/investor/deals?investor_id=${id}&startup_id=${deal.startup_id}`,
+        {
+          headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+        }
       );
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        showToast(json?.error || 'You do not have access to this startup', 'error');
+        setViewStartupDeal(null);
+        return;
+      }
+      setSharedStartup(json.data);
+
+      if (deal.status === 'invited' && !deal.viewed_at) {
+        const nowIso = new Date().toISOString();
+        await supabase
+          .from('deals')
+          .update({ viewed_at: nowIso, updated_at: nowIso })
+          .eq('id', deal.id);
+        setDeals((prev) =>
+          prev.map((d) => (d.id === deal.id ? { ...d, viewed_at: nowIso } : d))
+        );
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to load startup', 'error');
+      setViewStartupDeal(null);
+    } finally {
+      setLoadingShared(false);
     }
   };
 
@@ -410,12 +436,22 @@ export default function DealInvitesPage() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto">
-              <StartupDashboard
-                startupId={viewStartupDeal.startup_id}
-                initialStartup={viewStartupDeal.startups}
-                readOnly={true}
-                allowedSections={viewStartupDeal.shared_sections}
-              />
+              {loadingShared || !sharedStartup ? (
+                <div className="h-full flex items-center justify-center py-20 text-slate-400">
+                  <Loader2 className="w-6 h-6 animate-spin" />
+                </div>
+              ) : (
+                <StartupDashboard
+                  startupId={viewStartupDeal.startup_id}
+                  initialStartup={sharedStartup}
+                  readOnly={true}
+                  allowedSections={viewStartupDeal.shared_sections}
+                  onClose={() => {
+                    setViewStartupDeal(null);
+                    setSharedStartup(null);
+                  }}
+                />
+              )}
             </div>
           </div>
         </div>

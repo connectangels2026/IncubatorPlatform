@@ -53,6 +53,7 @@ interface StartupDashboardProps {
   initialStartup?: any;
   readOnly?: boolean;
   onEditAsIncubator?: () => void;
+  onClose?: () => void;
   backUrl?: string;
   allowedSections?: string[];
 }
@@ -62,6 +63,7 @@ export default function StartupDashboard({
   initialStartup,
   readOnly = false,
   onEditAsIncubator,
+  onClose,
   backUrl = '/incubator/startups',
   allowedSections,
 }: StartupDashboardProps = {}) {
@@ -125,12 +127,12 @@ export default function StartupDashboard({
     refresh,
   } = useStartup(startupId || 'me', {
     initialData: initialStartup,
-    enabled: Boolean(initialStartup || (!authLoading && user)),
+    enabled: !allowedSections && Boolean(initialStartup || (!authLoading && user)),
   });
 
   useEffect(() => {
     const sid = rawStartup?.id;
-    if (!sid) return;
+    if (!sid || allowedSections) return;
     let active = true;
     async function loadAlignedDeals() {
       const { data } = await supabase
@@ -447,13 +449,24 @@ export default function StartupDashboard({
             </span>
           </div>
           <div className="flex items-center gap-3">
-            <Link
-              href={backUrl}
-              className="text-amber-800 hover:text-amber-950 font-medium hover:underline inline-flex items-center gap-1"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to profile</span>
-            </Link>
+            {onClose ? (
+              <button
+                type="button"
+                onClick={onClose}
+                className="text-amber-800 hover:text-amber-950 font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Close</span>
+              </button>
+            ) : (
+              <Link
+                href={backUrl}
+                className="text-amber-800 hover:text-amber-950 font-medium hover:underline inline-flex items-center gap-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to profile</span>
+              </Link>
+            )}
             {onEditAsIncubator && (
               <button
                 type="button"
