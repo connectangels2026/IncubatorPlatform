@@ -54,6 +54,7 @@ interface StartupDashboardProps {
   readOnly?: boolean;
   onEditAsIncubator?: () => void;
   backUrl?: string;
+  allowedSections?: string[];
 }
 
 export default function StartupDashboard({
@@ -62,6 +63,7 @@ export default function StartupDashboard({
   readOnly = false,
   onEditAsIncubator,
   backUrl = '/incubator/startups',
+  allowedSections,
 }: StartupDashboardProps = {}) {
   const router = useRouter();
   const { user, isLoading: authLoading, logout } = useAuth();
@@ -654,6 +656,8 @@ export default function StartupDashboard({
       {/* Tabs Directly Below, Left-Aligned & Sticky */}
       <nav className="sticky top-0 z-20 bg-white border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-6 flex items-center gap-6 h-11 overflow-x-auto scrollbar-none">
+          {(!allowedSections ||
+            allowedSections.some((s) => ['overview', 'team', 'funding'].includes(s.toLowerCase()))) && (
           <button
             type="button"
             onClick={() => setActiveTab('overview')}
@@ -675,7 +679,10 @@ export default function StartupDashboard({
               </span>
             )}
           </button>
+          )}
 
+          {(!allowedSections ||
+            allowedSections.some((s) => ['business', 'documents'].includes(s.toLowerCase()))) && (
           <button
             type="button"
             onClick={() => setActiveTab('pitch')}
@@ -687,7 +694,10 @@ export default function StartupDashboard({
             <FileText className="w-4 h-4" />
             <span>Pitch &amp; Prototype</span>
           </button>
+          )}
 
+          {!allowedSections && (
+          <>
           <button
             type="button"
             onClick={() => setActiveTab('tech')}
@@ -780,6 +790,8 @@ export default function StartupDashboard({
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             )}
           </button>
+          </>
+          )}
         </div>
       </nav>
 

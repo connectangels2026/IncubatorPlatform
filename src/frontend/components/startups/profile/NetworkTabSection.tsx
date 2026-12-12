@@ -85,7 +85,7 @@ export function NetworkTabSection({
       const { data } = await supabase
         .from('deals')
         .select(
-          'id, status, reject_reason, term_sheet_url, agreement_url, created_at, investor_profiles(id, full_name, organization_name, investor_type, ticket_size_min, ticket_size_max)'
+          'id, status, reject_reason, mou_url, investor_doc_url, term_sheet_url, agreement_url, created_at, investor_profiles(id, full_name, organization_name, investor_type, ticket_size_min, ticket_size_max)'
         )
         .eq('startup_id', startup.id)
         .order('created_at', { ascending: false });
@@ -182,6 +182,7 @@ export function NetworkTabSection({
   const DEAL_STATUS_META: Record<string, { label: string; cls: string }> = {
     invited: { label: 'Pending', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
     viewing: { label: 'Viewing', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+    accepted: { label: 'Accepted', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
     in_talks: { label: 'In Talks', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
     term_sheet: { label: 'Term Sheet', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
     closed: { label: 'Closed', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -486,6 +487,26 @@ export function NetworkTabSection({
                             }}
                           />
                         </label>
+                      )}
+                      {deal.mou_url && (
+                        <button
+                          type="button"
+                          onClick={() => handleViewDealDoc(deal.mou_url)}
+                          className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>View MOU</span>
+                        </button>
+                      )}
+                      {deal.investor_doc_url && (
+                        <button
+                          type="button"
+                          onClick={() => handleViewDealDoc(deal.investor_doc_url)}
+                          className="px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>Investor Signed Doc</span>
+                        </button>
                       )}
                       {deal.term_sheet_url && (
                         <button

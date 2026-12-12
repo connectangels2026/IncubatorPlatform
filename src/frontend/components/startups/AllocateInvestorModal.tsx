@@ -45,8 +45,7 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   const [sharedSections, setSharedSections] = useState<string[]>(["Overview", "Team"]);
-  const [ndaRequired, setNdaRequired] = useState(false);
-  const [ndaFile, setNdaFile] = useState<File | null>(null);
+  const [mouFile, setMouFile] = useState<File | null>(null);
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{ type: "success" | "error"; message: string } | null>(null);
@@ -61,8 +60,7 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
     let active = true;
     setInvestorSearch("");
     setSharedSections(["Overview", "Team"]);
-    setNdaRequired(false);
-    setNdaFile(null);
+    setMouFile(null);
     setMessage("");
 
     const fetchInvestors = async () => {
@@ -176,6 +174,20 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
       showToast("Select at least one section to share", "error");
       return;
     }
+    if (!mouFile) {
+      showToast("Please upload an MOU PDF", "error");
+      return;
+    }
+    const isPdf =
+      mouFile.type === "application/pdf" || mouFile.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf) {
+      showToast("MOU must be a PDF file", "error");
+      return;
+    }
+    if (mouFile.size > 10 * 1024 * 1024) {
+      showToast("MOU PDF must be 10 MB or less", "error");
+      return;
+    }
     if (!incubatorId) {
       showToast("Incubator organization ID not found", "error");
       return;
@@ -222,8 +234,8 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
           incubator_id: incubatorId,
           message: message.trim() || null,
           shared_sections: sharedSections,
-          nda_required: ndaRequired,
-          nda_doc_url: null,
+          nda_required: true,
+          mou_url: null,
           status: "invited",
           created_at: nowIso,
           updated_at: nowIso,
@@ -239,19 +251,19 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
         throw insertErr;
       }
 
-      if (ndaRequired && ndaFile && created?.id) {
-        const path = `${created.id}/nda.pdf`;
+      if (created?.id) {
+        const path = `${created.id}/mou.pdf`;
         const { error: upErr } = await supabase.storage
           .from("deal-docs")
-          .upload(path, ndaFile, { upsert: true });
+          .upload(path, mouFile, { upsert: true, contentType: "application/pdf" });
         if (upErr) {
-          showToast(`Deal created, but NDA upload failed: ${upErr.message}`, "error");
-        } else {
-          await supabase
-            .from("deals")
-            .update({ nda_doc_url: path, updated_at: new Date().toISOString() })
-            .eq("id", created.id);
+          throw new Error(`MOU upload failed: ${upErr.message}`);
         }
+        const { error: updErr } = await supabase
+          .from("deals")
+          .update({ mou_url: path, updated_at: new Date().toISOString() })
+          .eq("id", created.id);
+        if (updErr) throw updErr;
       }
 
       const ticketLabel =
@@ -395,34 +407,24 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
             </div>
           </div>
 
-          {/* NDA/MOU required */}
+          {/* Required MOU PDF Upload */}
           <div className="rounded-lg border border-slate-200 p-3 space-y-2 bg-slate-50/50">
-            <label className="flex items-center justify-between cursor-pointer">
-              <span className="font-medium text-slate-700 inline-flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-teal-600" />
-                NDA / MOU required
+            <label className="font-medium text-slate-700 inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-teal-600" />
+              <span>MOU Document (PDF, max 10 MB) *</span>
+            </label>
+            <label className="flex items-center justify-between p-2.5 rounded-lg border border-dashed border-slate-300 bg-white hover:bg-slate-50 cursor-pointer">
+              <span className="truncate text-slate-600">
+                {mouFile ? mouFile.name : "Upload MOU PDF *"}
               </span>
+              <Upload className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <input
-                type="checkbox"
-                checked={ndaRequired}
-                onChange={(e) => setNdaRequired(e.target.checked)}
-                className="rounded border-slate-300 text-teal-600"
+                type="file"
+                accept=".pdf,application/pdf"
+                className="hidden"
+                onChange={(e) => setMouFile(e.target.files?.[0] || null)}
               />
             </label>
-            {ndaRequired && (
-              <label className="flex items-center justify-between p-2 rounded-lg border border-dashed border-slate-300 bg-white cursor-pointer">
-                <span className="truncate text-slate-600">
-                  {ndaFile ? ndaFile.name : "Optional: Upload NDA PDF"}
-                </span>
-                <Upload className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <input
-                  type="file"
-                  accept=".pdf,application/pdf"
-                  className="hidden"
-                  onChange={(e) => setNdaFile(e.target.files?.[0] || null)}
-                />
-              </label>
-            )}
           </div>
 
           {/* Message to investor */}
@@ -453,7 +455,8 @@ export const AllocateInvestorModal: React.FC<AllocateInvestorModalProps> = ({
                 submitting ||
                 loadingInvestors ||
                 !selectedInvestor ||
-                sharedSections.length === 0
+                sharedSections.length === 0 ||
+                !mouFile
               }
               className="px-4 py-2 text-xs font-medium text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
             >

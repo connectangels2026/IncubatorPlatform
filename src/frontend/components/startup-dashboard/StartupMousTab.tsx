@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, FileText, Loader2 } from 'lucide-react';
 import { apiClient } from '@/services/apiClient';
+import { supabase } from '@/backend/lib/supabase';
 
 interface StartupMouItem {
   id: string;
@@ -47,10 +48,44 @@ export const StartupMousTab: React.FC<{ startupId?: string }> = ({ startupId }) 
     (async () => {
       setLoading(true);
       try {
-        const res = await apiClient.get('/startup/mous', {
-          params: startupId ? { startup_id: startupId } : undefined,
-        });
-        if (active) setMous(Array.isArray(res.data?.data) ? res.data.data : []);
+        const [res, dealsRes] = await Promise.all([
+          apiClient.get('/startup/mous', {
+            params: startupId ? { startup_id: startupId } : undefined,
+          }),
+          startupId
+            ? supabase
+                .from('deals')
+                .select('id, status, mou_url, investor_doc_url, updated_at, investor_profiles(full_name, organization_name)')
+                .eq('startup_id', startupId)
+                .not('investor_doc_url', 'is', null)
+            : Promise.resolve({ data: [] as any[] }),
+        ]);
+
+        const baseMous: StartupMouItem[] = Array.isArray(res.data?.data) ? res.data.data : [];
+        const dealMous: StartupMouItem[] = await Promise.all(
+          (dealsRes.data || []).map(async (d: any) => {
+            const path = d.investor_doc_url || d.mou_url;
+            let signedUrl: string | null = null;
+            if (path) {
+              const { data: sData } = await supabase.storage
+                .from('deal-docs')
+                .createSignedUrl(path, 3600);
+              signedUrl = sData?.signedUrl || null;
+            }
+            const inv = d.investor_profiles || {};
+            return {
+              id: `deal-mou-${d.id}`,
+              type: 'Investor MOU',
+              title: `Investor MOU — ${inv.full_name || 'Investor'}`,
+              partner_name: inv.organization_name || 'Investor',
+              start_date: d.updated_at,
+              end_date: null,
+              status: 'active',
+              signed_file_url: signedUrl,
+            };
+          })
+        );
+        if (active) setMous([...dealMous, ...baseMous]);
       } catch {
         if (active) setMous([]);
       } finally {

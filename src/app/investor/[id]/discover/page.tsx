@@ -6,14 +6,14 @@ import {
   CheckCircle2,
   Clock,
   Download,
-  ExternalLink,
+  Eye,
   FileText,
   Loader2,
-  ShieldCheck,
   Upload,
   X,
 } from 'lucide-react';
 import { supabase } from '@/backend/lib/supabase';
+import StartupDashboard from '@/frontend/components/startup-dashboard/StartupDashboard';
 
 interface DealRow {
   id: string;
@@ -23,15 +23,15 @@ interface DealRow {
   status: string;
   message: string | null;
   shared_sections: string[];
-  nda_required: boolean;
+  mou_url: string | null;
   nda_doc_url: string | null;
-  signed_doc_url: string | null;
+  investor_doc_url: string | null;
   reject_reason: string | null;
   viewed_at: string | null;
   accepted_at: string | null;
   created_at: string;
   startups: Record<string, any> | null;
-  organizations?: { name?: string | null } | null;
+  organizations?: { name?: string | null; auth_user_id?: string | null } | null;
 }
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -39,6 +39,7 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const STATUS_BADGES: Record<string, { label: string; cls: string }> = {
   invited: { label: 'Invited', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
   viewing: { label: 'Invited', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+  accepted: { label: 'Accepted', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   in_talks: { label: 'In Talks', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
   term_sheet: { label: 'Term Sheet', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
   closed: { label: 'Closed', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -50,11 +51,12 @@ export default function DealInvitesPage() {
   const { id } = useParams<{ id: string }>();
   const [loading, setLoading] = useState(true);
   const [deals, setDeals] = useState<DealRow[]>([]);
-  const [activeDeal, setActiveDeal] = useState<DealRow | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [uploadingSigned, setUploadingSigned] = useState(false);
+  const [viewStartupDeal, setViewStartupDeal] = useState<DealRow | null>(null);
+  const [acceptModalDeal, setAcceptModalDeal] = useState<DealRow | null>(null);
+  const [signedFile, setSignedFile] = useState<File | null>(null);
   const [rejectModalDeal, setRejectModalDeal] = useState<DealRow | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -68,9 +70,18 @@ export default function DealInvitesPage() {
     try {
       const { data, error } = await supabase
         .from('deals')
-        .select('*, startups(*), organizations(name)')
+        .select('*, startups(*), organizations(name, auth_user_id)')
         .eq('investor_id', id)
-        .in('status', ['invited', 'viewing', 'in_talks', 'term_sheet', 'closed', 'rejected', 'expired'])
+        .in('status', [
+          'invited',
+          'viewing',
+          'accepted',
+          'in_talks',
+          'term_sheet',
+          'closed',
+          'rejected',
+          'expired',
+        ])
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -106,91 +117,96 @@ export default function DealInvitesPage() {
     loadDeals();
   }, [loadDeals]);
 
-  const openDrawer = async (deal: DealRow) => {
-    setActiveDeal(deal);
+  const notifyIncubator = async (deal: DealRow, action: 'accepted' | 'rejected') => {
+    const recipientUserId = deal.organizations?.auth_user_id;
+    if (!recipientUserId) return;
+    const startupTitle = deal.startups?.name || deal.startups?.startup_name || 'Startup';
+    await supabase
+      .from('notifications')
+      .insert({
+        user_id: recipientUserId,
+        organization_id: deal.incubator_id,
+        title: `Deal Invite ${action === 'accepted' ? 'Accepted' : 'Rejected'}`,
+        message: `Investor ${action} the introduction for ${startupTitle}.`,
+        type: 'deal_update',
+        is_read: false,
+      })
+      .then(() => {}, () => {});
+  };
+
+  const handleViewStartup = async (deal: DealRow) => {
+    setViewStartupDeal(deal);
     if (deal.status === 'invited' && !deal.viewed_at) {
       const nowIso = new Date().toISOString();
-      const { error } = await supabase
+      await supabase
         .from('deals')
         .update({ viewed_at: nowIso, updated_at: nowIso })
         .eq('id', deal.id);
-      if (!error) {
-        const updated = { ...deal, viewed_at: nowIso };
-        setActiveDeal(updated);
-        setDeals((prev) => prev.map((d) => (d.id === deal.id ? updated : d)));
-      }
+      setDeals((prev) =>
+        prev.map((d) => (d.id === deal.id ? { ...d, viewed_at: nowIso } : d))
+      );
     }
   };
 
-  const handleDownloadNda = async (deal: DealRow) => {
-    if (!deal.nda_doc_url) return;
+  const handleViewMou = async (deal: DealRow) => {
+    const path = deal.mou_url || deal.nda_doc_url;
+    if (!path) {
+      showToast('No MOU uploaded for this deal', 'error');
+      return;
+    }
     const { data, error } = await supabase.storage
       .from('deal-docs')
-      .createSignedUrl(deal.nda_doc_url, 3600);
+      .createSignedUrl(path, 3600);
     if (error || !data?.signedUrl) {
-      showToast(error?.message || 'Could not download NDA', 'error');
+      showToast(error?.message || 'Could not open MOU', 'error');
       return;
     }
     window.open(data.signedUrl, '_blank', 'noreferrer');
   };
 
-  const handleUploadSignedNda = async (deal: DealRow, file: File) => {
+  const handleAcceptSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!acceptModalDeal) return;
+    if (!signedFile) {
+      showToast('Please upload the signed document PDF', 'error');
+      return;
+    }
     const isPdf =
-      file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      signedFile.type === 'application/pdf' || signedFile.name.toLowerCase().endsWith('.pdf');
     if (!isPdf) {
       showToast('PDF files only', 'error');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
+    if (signedFile.size > 10 * 1024 * 1024) {
       showToast('File must be 10 MB or less', 'error');
       return;
     }
-    setUploadingSigned(true);
+
+    setBusy(true);
     try {
-      const path = `${deal.id}/signed.pdf`;
+      const path = `${acceptModalDeal.id}/signed.pdf`;
       const { error: upErr } = await supabase.storage
         .from('deal-docs')
-        .upload(path, file, { upsert: true, contentType: 'application/pdf' });
+        .upload(path, signedFile, { upsert: true, contentType: 'application/pdf' });
       if (upErr) throw upErr;
 
       const nowIso = new Date().toISOString();
       const { error: dbErr } = await supabase
         .from('deals')
-        .update({ signed_doc_url: path, updated_at: nowIso })
-        .eq('id', deal.id);
-      if (dbErr) throw dbErr;
-
-      const updated = { ...deal, signed_doc_url: path };
-      setDeals((prev) => prev.map((d) => (d.id === deal.id ? updated : d)));
-      setActiveDeal(updated);
-      showToast('Signed NDA saved — startup profile unlocked');
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to upload signed NDA', 'error');
-    } finally {
-      setUploadingSigned(false);
-    }
-  };
-
-  const handleAcceptDeal = async (deal: DealRow) => {
-    if (deal.nda_required && !deal.signed_doc_url) {
-      showToast('Please upload the signed NDA PDF first', 'error');
-      return;
-    }
-    setBusy(true);
-    try {
-      const nowIso = new Date().toISOString();
-      const { error } = await supabase
-        .from('deals')
         .update({
-          status: 'in_talks',
+          investor_doc_url: path,
+          signed_doc_url: path,
+          status: 'accepted',
           accepted_at: nowIso,
           updated_at: nowIso,
         })
-        .eq('id', deal.id);
-      if (error) throw error;
+        .eq('id', acceptModalDeal.id);
+      if (dbErr) throw dbErr;
 
-      showToast('Invite accepted — moved to In Talks');
-      setActiveDeal(null);
+      await notifyIncubator(acceptModalDeal, 'accepted');
+      showToast('Deal accepted & signed document uploaded');
+      setAcceptModalDeal(null);
+      setSignedFile(null);
       await loadDeals();
     } catch (err: any) {
       showToast(err?.message || 'Failed to accept deal', 'error');
@@ -201,7 +217,7 @@ export default function DealInvitesPage() {
 
   const handleRejectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rejectModalDeal || !rejectReason.trim()) return;
+    if (!rejectModalDeal) return;
     setBusy(true);
     try {
       const nowIso = new Date().toISOString();
@@ -209,16 +225,16 @@ export default function DealInvitesPage() {
         .from('deals')
         .update({
           status: 'rejected',
-          reject_reason: rejectReason.trim(),
+          reject_reason: rejectReason.trim() || null,
           updated_at: nowIso,
         })
         .eq('id', rejectModalDeal.id);
       if (error) throw error;
 
-      showToast('Invite rejected');
+      await notifyIncubator(rejectModalDeal, 'rejected');
+      showToast('Deal invite rejected');
       setRejectModalDeal(null);
       setRejectReason('');
-      setActiveDeal(null);
       await loadDeals();
     } catch (err: any) {
       showToast(err?.message || 'Failed to reject invite', 'error');
@@ -227,15 +243,12 @@ export default function DealInvitesPage() {
     }
   };
 
-  const hasSection = (deal: DealRow, name: string) =>
-    (deal.shared_sections || []).some((s) => s.toLowerCase() === name.toLowerCase());
-
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-bold text-slate-900 tracking-tight">Deal Invites</h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-          Review startup introductions from incubators and accept or reject invites.
+          Review startup introductions, inspect shared dashboards, view MOUs, and accept or reject invites.
         </p>
       </div>
 
@@ -256,11 +269,12 @@ export default function DealInvitesPage() {
               cls: 'bg-slate-100 text-slate-600 border-slate-200',
             };
             const isInvited = deal.status === 'invited';
+            const hasMou = Boolean(deal.mou_url || deal.nda_doc_url);
+
             return (
               <div
                 key={deal.id}
-                onClick={() => openDrawer(deal)}
-                className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs hover:border-blue-300 transition cursor-pointer flex flex-col justify-between gap-4 text-xs"
+                className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs flex flex-col justify-between gap-4 text-xs"
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
@@ -276,29 +290,45 @@ export default function DealInvitesPage() {
                   <p className="text-[11px] font-semibold text-slate-500">
                     {st.sector || 'General'} {st.stage ? `• ${st.stage}` : ''}
                   </p>
+                  <p className="text-[11px] text-slate-400 tabular-nums">
+                    Invited {new Date(deal.created_at).toLocaleDateString()}
+                  </p>
                   {deal.message && (
                     <p className="text-slate-600 line-clamp-2">{deal.message}</p>
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 text-[11px]">
-                  <span className="text-slate-400 tabular-nums">
-                    {new Date(deal.created_at).toLocaleDateString()}
-                  </span>
-                  {isInvited ? (
-                    <div
-                      className="flex items-center gap-1.5"
-                      onClick={(e) => e.stopPropagation()}
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => handleViewStartup(deal)}
+                    className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5 text-slate-500" />
+                    <span>View Startup</span>
+                  </button>
+
+                  {hasMou && (
+                    <button
+                      type="button"
+                      onClick={() => handleViewMou(deal)}
+                      className="h-8 px-2.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
                     >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>View MOU</span>
+                    </button>
+                  )}
+
+                  {isInvited && (
+                    <>
                       <button
                         type="button"
-                        disabled={busy || (deal.nda_required && !deal.signed_doc_url)}
-                        onClick={() =>
-                          deal.nda_required && !deal.signed_doc_url
-                            ? openDrawer(deal)
-                            : handleAcceptDeal(deal)
-                        }
-                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer disabled:opacity-60"
+                        disabled={busy}
+                        onClick={() => {
+                          setSignedFile(null);
+                          setAcceptModalDeal(deal);
+                        }}
+                        className="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer disabled:opacity-50"
                       >
                         Accept
                       </button>
@@ -309,18 +339,18 @@ export default function DealInvitesPage() {
                           setRejectReason('');
                           setRejectModalDeal(deal);
                         }}
-                        className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold cursor-pointer"
+                        className="h-8 px-2.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold cursor-pointer disabled:opacity-50"
                       >
                         Reject
                       </button>
-                    </div>
-                  ) : deal.status === 'expired' ? (
-                    <span className="text-slate-400 inline-flex items-center gap-1">
+                    </>
+                  )}
+
+                  {deal.status === 'expired' && (
+                    <span className="text-slate-400 inline-flex items-center gap-1 ml-auto">
                       <Clock className="w-3 h-3" />
                       Expired
                     </span>
-                  ) : (
-                    <span className="font-semibold text-blue-600">View Details →</span>
                   )}
                 </div>
               </div>
@@ -329,278 +359,100 @@ export default function DealInvitesPage() {
         </div>
       )}
 
-      {/* Deal Drawer */}
-      {activeDeal && (
+      {/* Read-Only Startup Dashboard Modal */}
+      {viewStartupDeal && (
         <div
-          onClick={() => setActiveDeal(null)}
-          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end"
+          onClick={() => setViewStartupDeal(null)}
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-6"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full sm:max-w-[540px] h-full shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden"
           >
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-base font-bold text-slate-900 truncate">
-                    {activeDeal.startups?.name || activeDeal.startups?.startup_name || 'Startup'}
-                  </h3>
-                  <span
-                    className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${
-                      (STATUS_BADGES[activeDeal.status] || {
-                        label: activeDeal.status,
-                        cls: 'bg-slate-100 text-slate-600 border-slate-200',
-                      }).cls
-                    }`}
-                  >
-                    {(STATUS_BADGES[activeDeal.status] || { label: activeDeal.status }).label}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500">
-                  {activeDeal.startups?.sector || 'General'}
-                  {activeDeal.startups?.stage ? ` • ${activeDeal.startups.stage}` : ''}
-                  {activeDeal.organizations?.name ? ` • ${activeDeal.organizations.name}` : ''}
-                  {` • Invited ${new Date(activeDeal.created_at).toLocaleDateString()}`}
-                </p>
-              </div>
+            <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
+              <span className="text-xs font-bold text-slate-700">
+                {viewStartupDeal.startups?.name ||
+                  viewStartupDeal.startups?.startup_name ||
+                  'Startup'}{' '}
+                — Shared Sections ({(viewStartupDeal.shared_sections || []).join(', ') || 'Overview'})
+              </span>
               <button
                 type="button"
-                onClick={() => setActiveDeal(null)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer shrink-0"
+                onClick={() => setViewStartupDeal(null)}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            {/* Scrollable Body */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
-              {activeDeal.message && (
-                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-4 space-y-1">
-                  <p className="text-[11px] font-semibold uppercase text-slate-400">
-                    Incubator Message
-                  </p>
-                  <p className="text-slate-700 leading-relaxed">{activeDeal.message}</p>
-                </div>
-              )}
-
-              {activeDeal.nda_required && !activeDeal.signed_doc_url ? (
-                <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 space-y-3">
-                  <div className="flex items-center gap-2 text-amber-800 font-semibold">
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>NDA / MOU Required Before Viewing Profile</span>
-                  </div>
-                  <p className="text-amber-800/90">
-                    Download the NDA/MOU and upload your signed PDF to unlock the shared startup
-                    profile sections.
-                  </p>
-
-                  {activeDeal.nda_doc_url && (
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadNda(activeDeal)}
-                      className="h-8 px-3 rounded-lg border border-amber-300 bg-white text-amber-800 font-semibold inline-flex items-center gap-1.5 hover:bg-amber-50 cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Download NDA Document</span>
-                    </button>
-                  )}
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1.5">
-                      Upload Signed PDF (max 10 MB) *
-                    </label>
-                    <label className="flex items-center justify-between p-3 rounded-xl border border-dashed border-slate-300 bg-white hover:bg-slate-50 cursor-pointer">
-                      <div className="flex items-center gap-2 truncate text-slate-700">
-                        <FileText className="w-4 h-4 text-blue-600 shrink-0" />
-                        <span className="truncate">Choose signed.pdf</span>
-                      </div>
-                      {uploadingSigned ? (
-                        <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-                      ) : (
-                        <Upload className="w-4 h-4 text-slate-400" />
-                      )}
-                      <input
-                        type="file"
-                        accept=".pdf,application/pdf"
-                        className="hidden"
-                        disabled={uploadingSigned}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) handleUploadSignedNda(activeDeal, f);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {hasSection(activeDeal, 'Overview') && (
-                    <div className="rounded-xl border border-slate-200 p-4 space-y-2">
-                      <h4 className="text-[11px] font-semibold uppercase text-slate-400">
-                        Overview
-                      </h4>
-                      <p className="text-slate-700">
-                        {activeDeal.startups?.description ||
-                          activeDeal.startups?.tagline ||
-                          'No overview provided.'}
-                      </p>
-                      <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
-                        <div>
-                          <span className="text-slate-400">Sector: </span>
-                          <span className="font-semibold text-slate-800">
-                            {activeDeal.startups?.sector || '—'}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400">Stage: </span>
-                          <span className="font-semibold text-slate-800">
-                            {activeDeal.startups?.stage || '—'}
-                          </span>
-                        </div>
-                      </div>
-                      {activeDeal.startups?.website && (
-                        <a
-                          href={activeDeal.startups.website}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-blue-600 font-semibold hover:underline"
-                        >
-                          <span>Website</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                    </div>
-                  )}
-
-                  {hasSection(activeDeal, 'Team') && (
-                    <div className="rounded-xl border border-slate-200 p-4 space-y-1.5">
-                      <h4 className="text-[11px] font-semibold uppercase text-slate-400">Team</h4>
-                      <p className="text-slate-700">
-                        Founder:{' '}
-                        <span className="font-semibold text-slate-900">
-                          {activeDeal.startups?.founder_name || '—'}
-                        </span>
-                      </p>
-                      <p className="text-slate-700">
-                        Team Size:{' '}
-                        <span className="font-semibold text-slate-900">
-                          {activeDeal.startups?.team_size ?? '—'}
-                        </span>
-                      </p>
-                    </div>
-                  )}
-
-                  {hasSection(activeDeal, 'Funding') && (
-                    <div className="rounded-xl border border-slate-200 p-4 space-y-1.5">
-                      <h4 className="text-[11px] font-semibold uppercase text-slate-400">
-                        Funding
-                      </h4>
-                      <p className="text-slate-700">
-                        Stage / Raise:{' '}
-                        <span className="font-semibold text-slate-900">
-                          {activeDeal.startups?.funding_stage || activeDeal.startups?.stage || '—'}
-                        </span>
-                      </p>
-                      <p className="text-slate-700">
-                        Raised / Target:{' '}
-                        <span className="font-semibold text-slate-900">
-                          {activeDeal.startups?.funding_raised || activeDeal.startups?.funding_amount
-                            ? `$${Number(
-                                activeDeal.startups?.funding_raised ||
-                                  activeDeal.startups?.funding_amount
-                              ).toLocaleString()}`
-                            : '—'}
-                        </span>
-                      </p>
-                    </div>
-                  )}
-
-                  {hasSection(activeDeal, 'Business') && (
-                    <div className="rounded-xl border border-slate-200 p-4 space-y-1.5">
-                      <h4 className="text-[11px] font-semibold uppercase text-slate-400">
-                        Business
-                      </h4>
-                      <p className="text-slate-700">
-                        {activeDeal.startups?.business_model ||
-                          activeDeal.startups?.problem_statement ||
-                          activeDeal.startups?.solution_description ||
-                          activeDeal.startups?.solution ||
-                          'No business details provided.'}
-                      </p>
-                    </div>
-                  )}
-
-                  {hasSection(activeDeal, 'Documents') && (
-                    <div className="rounded-xl border border-slate-200 p-4 space-y-2">
-                      <h4 className="text-[11px] font-semibold uppercase text-slate-400">
-                        Documents
-                      </h4>
-                      <div className="flex flex-wrap gap-2">
-                        {activeDeal.startups?.pitch_deck_url && (
-                          <a
-                            href={activeDeal.startups.pitch_deck_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="px-3 py-1.5 rounded-lg border border-slate-200 text-blue-600 font-semibold hover:bg-slate-50 inline-flex items-center gap-1"
-                          >
-                            <span>Pitch Deck</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
-                        {activeDeal.startups?.business_plan_url && (
-                          <a
-                            href={activeDeal.startups.business_plan_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="px-3 py-1.5 rounded-lg border border-slate-200 text-blue-600 font-semibold hover:bg-slate-50 inline-flex items-center gap-1"
-                          >
-                            <span>Business Plan</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
-                        {!activeDeal.startups?.pitch_deck_url &&
-                          !activeDeal.startups?.business_plan_url && (
-                            <span className="text-slate-400">No documents attached.</span>
-                          )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+            <div className="flex-1 overflow-y-auto">
+              <StartupDashboard
+                startupId={viewStartupDeal.startup_id}
+                initialStartup={viewStartupDeal.startups}
+                readOnly={true}
+                allowedSections={viewStartupDeal.shared_sections}
+              />
             </div>
-
-            {/* Sticky Footer */}
-            {activeDeal.status === 'invited' && (
-              <div className="sticky bottom-0 px-6 py-4 border-t border-slate-200 bg-white flex items-center gap-2.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={busy || (activeDeal.nda_required && !activeDeal.signed_doc_url)}
-                  onClick={() => handleAcceptDeal(activeDeal)}
-                  className="flex-1 h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Accept</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setRejectReason('');
-                    setRejectModalDeal(activeDeal);
-                  }}
-                  className="h-10 px-4 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold disabled:opacity-50 cursor-pointer"
-                >
-                  Reject
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}
 
-      {/* Reject Reason Modal */}
+      {/* Accept Modal (Required Signed Document Upload) */}
+      {acceptModalDeal && (
+        <div
+          onClick={() => setAcceptModalDeal(null)}
+          className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleAcceptSubmit}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-xs"
+          >
+            <h3 className="text-sm font-bold text-slate-900">
+              Accept Invite —{' '}
+              {acceptModalDeal.startups?.name ||
+                acceptModalDeal.startups?.startup_name ||
+                'Startup'}
+            </h3>
+            <p className="text-slate-600">
+              Upload your signed MOU document (PDF, max 10 MB) to accept this introduction.
+            </p>
+            <label className="flex items-center justify-between p-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 cursor-pointer">
+              <div className="flex items-center gap-2 truncate text-slate-700">
+                <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="truncate">
+                  {signedFile ? signedFile.name : 'Upload signed PDF *'}
+                </span>
+              </div>
+              <Upload className="w-4 h-4 text-slate-400 shrink-0" />
+              <input
+                type="file"
+                accept=".pdf,application/pdf"
+                className="hidden"
+                onChange={(e) => setSignedFile(e.target.files?.[0] || null)}
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAcceptModalDeal(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy || !signedFile}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Upload &amp; Accept</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Reject Modal (Optional Reason) */}
       {rejectModalDeal && (
         <div
           onClick={() => setRejectModalDeal(null)}
@@ -613,13 +465,14 @@ export default function DealInvitesPage() {
           >
             <h3 className="text-sm font-bold text-slate-900">Reject Deal Invite</h3>
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Reason *</label>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Reason (optional)
+              </label>
               <textarea
-                required
                 rows={3}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="Share a brief reason..."
+                placeholder="Share a brief reason (optional)..."
                 className="w-full p-3 rounded-xl border border-slate-200 focus:outline-none focus:border-rose-500 resize-none"
               />
             </div>
@@ -633,7 +486,7 @@ export default function DealInvitesPage() {
               </button>
               <button
                 type="submit"
-                disabled={busy || !rejectReason.trim()}
+                disabled={busy}
                 className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
                 {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
