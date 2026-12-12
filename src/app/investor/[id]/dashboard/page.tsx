@@ -32,13 +32,13 @@ export default function InvestorDashboardPage() {
         if (!active) return;
 
         const rows = deals || [];
-        const closedDeals = rows.filter((d) => d.status === 'closed');
+        const closedDeals = rows.filter((d) => d.status === 'closed_confirmed');
         const totalInvested = closedDeals.reduce(
           (sum, d) => sum + Number(d.invested_amount || 0),
           0
         );
         const activeDeals = rows.filter((d) =>
-          ['invited', 'viewing', 'in_talks', 'term_sheet'].includes(d.status)
+          ['invited', 'viewing', 'accepted', 'in_talks', 'term_sheet', 'closed'].includes(d.status)
         ).length;
         const startupsViewed = rows.filter((d) => Boolean(d.viewed_at)).length;
 

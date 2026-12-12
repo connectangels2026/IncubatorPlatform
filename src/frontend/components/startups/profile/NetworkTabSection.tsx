@@ -185,7 +185,9 @@ export function NetworkTabSection({
     accepted: { label: 'Accepted', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
     in_talks: { label: 'In Talks', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
     term_sheet: { label: 'Term Sheet', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
-    closed: { label: 'Closed', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    closed: { label: 'Pending Confirm', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+    closed_confirmed: { label: 'Closed', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    dropped: { label: 'Dropped', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
     rejected: { label: 'Rejected', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
     expired: { label: 'Expired', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
     cancelled: { label: 'Cancelled', cls: 'bg-slate-100 text-slate-500 border-slate-200' },
@@ -526,6 +528,35 @@ export function NetworkTabSection({
                         >
                           <ExternalLink className="w-3 h-3" />
                           <span>View agreement</span>
+                        </button>
+                      )}
+                      {deal.status === 'closed' && (
+                        <button
+                          type="button"
+                          disabled={cancellingDealId === deal.id}
+                          onClick={async () => {
+                            setCancellingDealId(deal.id);
+                            try {
+                              const { error } = await supabase
+                                .from('deals')
+                                .update({ status: 'closed_confirmed', updated_at: new Date().toISOString() })
+                                .eq('id', deal.id);
+                              if (error) throw error;
+                              setDealInvestors((prev) =>
+                                prev.map((d) =>
+                                  d.id === deal.id ? { ...d, status: 'closed_confirmed' } : d
+                                )
+                              );
+                              showDealToast('Deal close confirmed');
+                            } catch (err: any) {
+                              showDealToast(err?.message || 'Failed to confirm close', 'error');
+                            } finally {
+                              setCancellingDealId(null);
+                            }
+                          }}
+                          className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                        >
+                          Confirm Close
                         </button>
                       )}
                       {canCancel && (
