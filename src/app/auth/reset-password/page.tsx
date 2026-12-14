@@ -16,29 +16,53 @@ export default function ResetPasswordPage() {
   const [ready, setReady] = useState(false);
   const router = useRouter();
 
-  // Consume the recovery token from the reset link so Supabase establishes
-  // a temporary session. updateUser() (used below) requires an active session.
+  // Consume recovery/invite tokens from query (?token_hash=... / ?code=...) or hash (#access_token=...)
+  // so Supabase establishes an authenticated session before updateUser({ password }).
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const token_hash = params.get('token_hash');
+    const code = params.get('code');
     const type = params.get('type') || 'recovery';
 
-    if (!token_hash) {
-      setReady(true);
-      return;
-    }
+    const hashStr = window.location.hash ? window.location.hash.replace(/^#/, '') : '';
+    const hashParams = new URLSearchParams(hashStr);
+    const hashAccessToken = hashParams.get('access_token');
+    const hashRefreshToken = hashParams.get('refresh_token');
 
     let cancelled = false;
     (async () => {
-      const { error: verifyError } = await supabase.auth.verifyOtp({
-        token_hash,
-        type: type as 'recovery' | 'email' | 'signup',
-      });
-      if (cancelled) return;
-      if (verifyError) {
-        setError(verifyError.message || 'Invalid or expired reset link.');
+      try {
+        if (token_hash) {
+          const { error: verifyError } = await supabase.auth.verifyOtp({
+            token_hash,
+            type: type as 'recovery' | 'email' | 'signup' | 'invite',
+          });
+          if (!cancelled && verifyError) {
+            setError(verifyError.message || 'Invalid or expired reset link.');
+          }
+        } else if (code) {
+          const { error: codeErr } = await supabase.auth.exchangeCodeForSession(code);
+          if (!cancelled && codeErr) {
+            setError(codeErr.message || 'Invalid or expired reset link.');
+          }
+        } else if (hashAccessToken && hashRefreshToken) {
+          const { error: sessErr } = await supabase.auth.setSession({
+            access_token: hashAccessToken,
+            refresh_token: hashRefreshToken,
+          });
+          if (!cancelled && sessErr) {
+            setError(sessErr.message || 'Invalid or expired reset link.');
+          }
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setError(err?.message || 'Failed to verify link.');
+        }
+      } finally {
+        if (!cancelled) {
+          setReady(true);
+        }
       }
-      setReady(true);
     })();
 
     return () => {
@@ -65,11 +89,31 @@ export default function ResetPasswordPage() {
       let lastErrMsg = '';
 
       try {
-        const { error: updateErr } = await supabase.auth.updateUser({
+        const { data: updateData, error: updateErr } = await supabase.auth.updateUser({
           password,
         });
         if (!updateErr) {
           updated = true;
+          // Mark founder registration timestamp in public.users so Incubator Invite button switches to Registered
+          const { data: sessData } = await supabase.auth.getSession();
+          const userEmail = updateData?.user?.email || sessData?.session?.user?.email;
+          if (userEmail || sessData?.session?.access_token) {
+            await fetch('/api/v1/auth/reset-password', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(sessData?.session?.access_token
+                  ? { Authorization: `Bearer ${sessData.session.access_token}` }
+                  : {}),
+              },
+              body: JSON.stringify({
+                password,
+                email: userEmail,
+                access_token: sessData?.session?.access_token,
+                mark_only: true,
+              }),
+            }).catch(() => {});
+          }
         } else {
           lastErrMsg = updateErr.message;
         }

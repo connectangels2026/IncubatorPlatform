@@ -372,6 +372,11 @@ export async function POST(req: Request) {
       // Update local memory session synchronously & record Redis/audit trail asynchronously without blocking login
       storeActiveToken(data.user.id, data.session.access_token, data.session.refresh_token, ip, userAgent).catch(() => {});
       logAuthEvent('login', data.user.id).catch(() => {});
+      supabaseAdmin
+        .from('users')
+        .update({ last_login_at: new Date().toISOString() })
+        .eq('id', userData.id)
+        .then();
 
       // Set httpOnly refresh cookie
       response.cookies.set('refresh_token', data.session.refresh_token, {
