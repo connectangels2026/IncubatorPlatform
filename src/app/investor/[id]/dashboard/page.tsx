@@ -2,17 +2,17 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { Briefcase, DollarSign, Eye, Handshake, Loader2 } from 'lucide-react';
+import { Briefcase, Clock, Eye, Handshake, Loader2 } from 'lucide-react';
 import { supabase } from '@/backend/lib/supabase';
 
 export default function InvestorDashboardPage() {
   const { id } = useParams<{ id: string }>();
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
-    totalInvested: 0,
+    pendingInvites: 0,
     activeDeals: 0,
-    portfolioCount: 0,
     startupsViewed: 0,
+    closedDeals: 0,
   });
   const [recentActivity, setRecentActivity] = useState<
     { id: string; title: string; subtitle: string; date: string; badge: string }[]
@@ -21,45 +21,53 @@ export default function InvestorDashboardPage() {
   useEffect(() => {
     let active = true;
     async function load() {
-      if (!id) return;
+      if (!id) {
+        if (active) setLoading(false);
+        return;
+      }
       try {
         const { data: deals } = await supabase
           .from('deals')
-          .select('id, status, invested_amount, viewed_at, updated_at, startups(name)')
+          .select('id, status, amount, invested_amount, viewed_at, updated_at, startups(name, startup_name)')
           .eq('investor_id', id)
           .order('updated_at', { ascending: false });
 
         if (!active) return;
 
         const rows = deals || [];
-        const closedDeals = rows.filter((d) => d.status === 'closed_confirmed');
-        const totalInvested = closedDeals.reduce(
-          (sum, d) => sum + Number(d.invested_amount || 0),
-          0
-        );
+        const pendingInvites = rows.filter((d) => d.status === 'invited').length;
         const activeDeals = rows.filter((d) =>
-          ['invited', 'viewing', 'accepted', 'in_talks', 'term_sheet', 'closed'].includes(d.status)
+          ['accepted', 'in_talks', 'term_sheet', 'closed'].includes(d.status)
         ).length;
         const startupsViewed = rows.filter((d) => Boolean(d.viewed_at)).length;
+        const closedDeals = rows.filter((d) => d.status === 'closed_confirmed').length;
 
         setStats({
-          totalInvested,
+          pendingInvites,
           activeDeals,
-          portfolioCount: closedDeals.length,
           startupsViewed,
+          closedDeals,
         });
 
+        const activityRows = rows.filter((d) =>
+          ['invited', 'accepted', 'rejected', 'closed', 'closed_confirmed'].includes(d.status)
+        );
+
         setRecentActivity(
-          rows.slice(0, 6).map((d: any) => ({
-            id: d.id,
-            title: d.startups?.name || 'Startup',
-            subtitle:
-              d.status === 'closed' && d.invested_amount
-                ? `Closed • Invested $${Number(d.invested_amount).toLocaleString()}`
-                : `Stage: ${String(d.status).replace('_', ' ')}`,
-            date: new Date(d.updated_at).toLocaleDateString(),
-            badge: String(d.status).replace('_', ' '),
-          }))
+          activityRows.slice(0, 5).map((d: any) => {
+            const amt = d.amount ?? d.invested_amount;
+            const label = d.status === 'closed_confirmed' ? 'closed' : String(d.status).replace('_', ' ');
+            return {
+              id: d.id,
+              title: d.startups?.name || d.startups?.startup_name || 'Startup',
+              subtitle:
+                (d.status === 'closed' || d.status === 'closed_confirmed') && amt
+                  ? `Closed • Invested $${Number(amt).toLocaleString()}`
+                  : `Event: ${label}`,
+              date: new Date(d.updated_at).toLocaleDateString(),
+              badge: label,
+            };
+          })
         );
       } finally {
         if (active) setLoading(false);
@@ -81,9 +89,9 @@ export default function InvestorDashboardPage() {
 
   const cards = [
     {
-      label: 'Total Invested',
-      value: `$${stats.totalInvested.toLocaleString()}`,
-      icon: DollarSign,
+      label: 'Pending Invites',
+      value: stats.pendingInvites,
+      icon: Clock,
       tone: 'bg-blue-50 text-blue-600',
     },
     {
@@ -93,16 +101,16 @@ export default function InvestorDashboardPage() {
       tone: 'bg-indigo-50 text-indigo-600',
     },
     {
-      label: 'Portfolio Count',
-      value: stats.portfolioCount,
-      icon: Briefcase,
-      tone: 'bg-emerald-50 text-emerald-600',
-    },
-    {
       label: 'Startups Viewed',
       value: stats.startupsViewed,
       icon: Eye,
       tone: 'bg-cyan-50 text-cyan-600',
+    },
+    {
+      label: 'Closed Deals',
+      value: stats.closedDeals,
+      icon: Briefcase,
+      tone: 'bg-emerald-50 text-emerald-600',
     },
   ];
 

@@ -50,6 +50,7 @@ export default function InvestorDealsPage() {
             'id, status, amount, invested_amount, equity_percent, closed_at, term_sheet_url, agreement_url, updated_at, startups(id, name, startup_name, sector, stage)'
           )
           .eq('investor_id', id)
+          .in('status', ['accepted', 'in_talks', 'term_sheet', 'closed', 'closed_confirmed', 'dropped'])
           .order('updated_at', { ascending: false });
         if (!active) return;
         if (error) showToast(error.message, 'error');
@@ -224,9 +225,7 @@ export default function InvestorDealsPage() {
                   cls: 'bg-slate-100 text-slate-600 border-slate-200',
                 };
                 const amtVal = d.amount ?? d.invested_amount;
-                const canTermSheet = d.status === 'accepted' || d.status === 'in_talks';
-                const canClose = d.status === 'term_sheet';
-                const canDrop = ['accepted', 'in_talks', 'term_sheet'].includes(d.status);
+                const canChangeStatus = ['accepted', 'in_talks', 'term_sheet'].includes(d.status);
 
                 return (
                   <tr key={d.id} className="hover:bg-slate-50/70">
@@ -269,41 +268,30 @@ export default function InvestorDealsPage() {
                             <span>View agreement</span>
                           </button>
                         )}
-                        {canTermSheet && (
-                          <button
-                            type="button"
+                        {canChangeStatus && (
+                          <select
+                            aria-label="Deal status"
                             disabled={updatingId === d.id}
-                            onClick={() => moveStage(d.id, 'term_sheet')}
-                            className="h-8 px-3 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-semibold disabled:opacity-50 cursor-pointer"
-                          >
-                            Term Sheet
-                          </button>
-                        )}
-                        {canClose && (
-                          <button
-                            type="button"
-                            disabled={updatingId === d.id}
-                            onClick={() => {
-                              setAmount('');
-                              setEquityPercent('');
-                              setClosedAt(new Date().toISOString().slice(0, 10));
-                              setAgreementFile(null);
-                              setCloseModalDeal(d);
+                            value={d.status === 'accepted' ? 'in_talks' : d.status}
+                            onChange={(e) => {
+                              const next = e.target.value;
+                              if (next === 'closed') {
+                                setAmount('');
+                                setEquityPercent('');
+                                setClosedAt(new Date().toISOString().slice(0, 10));
+                                setAgreementFile(null);
+                                setCloseModalDeal(d);
+                              } else if (next !== d.status) {
+                                moveStage(d.id, next);
+                              }
                             }}
-                            className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50 cursor-pointer"
+                            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold focus:outline-none focus:border-blue-500 disabled:opacity-50 cursor-pointer"
                           >
-                            Close Deal
-                          </button>
-                        )}
-                        {canDrop && (
-                          <button
-                            type="button"
-                            disabled={updatingId === d.id}
-                            onClick={() => moveStage(d.id, 'dropped')}
-                            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 font-semibold disabled:opacity-50 cursor-pointer"
-                          >
-                            Drop
-                          </button>
+                            <option value="in_talks">In talks</option>
+                            <option value="term_sheet">Term sheet</option>
+                            <option value="closed">Closed</option>
+                            <option value="dropped">Dropped</option>
+                          </select>
                         )}
                       </div>
                     </td>

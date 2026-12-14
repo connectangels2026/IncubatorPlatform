@@ -15,20 +15,29 @@ export default function InvestorPortfolioPage() {
   useEffect(() => {
     let active = true;
     async function load() {
-      if (!id) return;
+      if (!id) {
+        if (active) setLoading(false);
+        return;
+      }
       try {
         const { data: { session } } = await supabase.auth.getSession();
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
         const cacheRes = await fetch(`/api/v1/investor/deals?investor_id=${id}&scope=portfolio`, {
           headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
-        }).catch(() => null);
+          signal: controller.signal,
+        })
+          .catch(() => null)
+          .finally(() => clearTimeout(timer));
+
         if (cacheRes?.ok) {
-          const json = await cacheRes.json();
+          const json = await cacheRes.json().catch(() => null);
           if (active && json?.success && Array.isArray(json.data)) {
             setRows(json.data);
             return;
           }
         }
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from('deals')
           .select(
             'id, startup_id, amount, invested_amount, equity_percent, closed_at, agreement_url, shared_sections, updated_at, status, startups(*)'
@@ -36,7 +45,9 @@ export default function InvestorPortfolioPage() {
           .eq('investor_id', id)
           .eq('status', 'closed_confirmed')
           .order('closed_at', { ascending: false, nullsFirst: false });
-        if (active) setRows(data || []);
+        if (active) setRows(error || !data ? [] : data);
+      } catch {
+        if (active) setRows([]);
       } finally {
         if (active) setLoading(false);
       }
@@ -203,6 +214,7 @@ export default function InvestorPortfolioPage() {
                 initialStartup={viewDeal.startups}
                 readOnly={true}
                 allowedSections={viewDeal.shared_sections}
+                onClose={() => setViewDeal(null)}
               />
             </div>
           </div>
