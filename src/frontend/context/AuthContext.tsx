@@ -51,6 +51,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           Authorization: `Bearer ${authToken}`,
         },
       });
+      if (res.status === 403) {
+        const errData = await res.json().catch(() => ({}));
+        if (errData?.code === 'ORG_BLOCKED') {
+          await supabase.auth.signOut().catch(() => {});
+          setSession(null);
+          setUser(null);
+          setOrganization(null);
+          if (typeof window !== 'undefined') {
+            localStorage.removeItem('access_token');
+            localStorage.removeItem('user_role');
+            localStorage.removeItem('org_id');
+            window.location.href = `/login?error=${encodeURIComponent(
+              errData.error || 'Your organization has been blocked. Please contact support.'
+            )}`;
+          }
+          return;
+        }
+      }
       if (res.ok) {
         const data = await res.json();
         if (data.user) {

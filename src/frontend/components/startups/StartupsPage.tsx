@@ -38,6 +38,7 @@ import { StartupDetailModal } from "./StartupDetailModal";
 import { AllocateMentorModal } from "./AllocateMentorModal";
 import { AllocateInvestorModal } from "./AllocateInvestorModal";
 import { AddCoIncubatorModal } from "./AddCoIncubatorModal";
+import { exportArba360Pdf } from "@/frontend/components/shared/ExportPdfButton";
 import { SignMOUModal } from "./SignMOUModal";
 import { Modal } from "@/frontend/components/ui/Modal";
 import {
@@ -1351,11 +1352,6 @@ export const StartupsPage: React.FC = () => {
     if (isExportingReport) return;
     setIsExportingReport(true);
     try {
-      const [{ jsPDF }, autoTableModule] = await Promise.all([
-        import("jspdf"),
-        import("jspdf-autotable"),
-      ]);
-      const autoTable = autoTableModule.default;
 
       const orgId = organization?.id || userOrgId || (typeof window !== "undefined" ? localStorage.getItem("org_id") : null);
       const statusParam =
@@ -1515,64 +1511,11 @@ export const StartupsPage: React.FC = () => {
             totalCoIncubations
           );
 
-      const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
-      const pageWidth = doc.internal.pageSize.getWidth();
-      const pageHeight = doc.internal.pageSize.getHeight();
-      const margin = 40;
-
-      // Watermark helper: "ARBA360" at 45°, centered, size 90, #cbd5e1, opacity 0.15
-      const drawWatermark = () => {
-        doc.saveGraphicsState();
-        if (typeof (doc as any).GState === "function") {
-          doc.setGState(new (doc as any).GState({ opacity: 0.15 }));
-        }
-        doc.setTextColor(203, 213, 225); // #cbd5e1
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(90);
-        doc.text("ARBA360", pageWidth / 2, pageHeight / 2 + 28, {
-          align: "center",
-          angle: 45,
-        });
-        doc.restoreGraphicsState();
-      };
-
-      // Draw watermark above white page background, below header/cards/table on page 1
-      drawWatermark();
-
-      // Clean White Header (no blue band, no white pill/tinted box behind logo)
       const incubatorName =
         organization?.name ||
         (typeof window !== "undefined" ? localStorage.getItem("org_name") : null) ||
         "Incubator Portfolio";
 
-      const headerTopY = margin;
-      // Native Arba360 logo: Blue "A" chevron icon (#1D6FE8) + bold serif "Arba360" (#0B1B33, size 22)
-      doc.saveGraphicsState();
-      doc.setDrawColor(29, 111, 232); // #1D6FE8
-      doc.setLineWidth(3.6);
-      doc.setLineCap("round");
-      doc.setLineJoin("round");
-      doc.lines(
-        [
-          [9, -18],
-          [9, 18],
-        ],
-        margin + 2,
-        headerTopY + 21
-      );
-      doc.restoreGraphicsState();
-
-      doc.setTextColor(11, 27, 51); // #0B1B33
-      doc.setFont("times", "bold");
-      doc.setFontSize(22);
-      doc.text("Arba360", margin + 26, headerTopY + 21);
-
-      doc.setTextColor(100, 116, 139);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9.5);
-      doc.text(incubatorName, margin, headerTopY + 37);
-
-      // Right side of header: Report Title + Generated Date + Active Filters
       const quarterLabel = selectedQuarter !== "ALL" ? selectedQuarter : "All Quarters";
       const yearLabel = selectedYear !== "ALL" ? selectedYear : "All Years";
       const reportTitle =
@@ -1582,44 +1525,11 @@ export const StartupsPage: React.FC = () => {
             ? `${quarterLabel} ${yearLabel} Report`
             : "Portfolio Startups Report";
 
-      doc.setTextColor(15, 23, 42);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(16);
-      doc.text(reportTitle, pageWidth - margin, headerTopY + 15, { align: "right" });
-
-      const generatedDateStr = new Date().toLocaleDateString("en-US", {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      });
-      doc.setTextColor(100, 116, 139);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.text(`Generated: ${generatedDateStr}`, pageWidth - margin, headerTopY + 29, { align: "right" });
-
       const activeFilters: string[] = [];
       if (sectionFilter !== "all") activeFilters.push(`Status: ${sectionFilter}`);
       if (selectedIndustry !== "ALL") activeFilters.push(`Industry: ${selectedIndustry}`);
       if (selectedStage !== "ALL") activeFilters.push(`Stage: ${selectedStage}`);
       if (selectedDashboard !== "all") activeFilters.push(`Dashboard: ${selectedDashboard}`);
-      if (activeFilters.length > 0) {
-        doc.setFontSize(8.5);
-        doc.setTextColor(37, 99, 235);
-        doc.text(activeFilters.join("  •  "), pageWidth - margin, headerTopY + 42, { align: "right" });
-      }
-
-      // Thin blue line under header
-      const dividerY = headerTopY + 52;
-      doc.setDrawColor(37, 99, 235); // #2563EB
-      doc.setLineWidth(1.5);
-      doc.line(margin, dividerY, pageWidth - margin, dividerY);
-
-      // Rounded Summary Cards (6 equal-width cards in one row, small blue accent on the LEFT)
-      const cardsY = dividerY + 16;
-      const cardGap = 10;
-      const usableWidth = pageWidth - margin * 2;
-      const cardWidth = (usableWidth - cardGap * 5) / 6;
-      const cardHeight = 52;
 
       const summaryCards = [
         { label: "Total Startups", value: String(reportTotal) },
@@ -1630,144 +1540,50 @@ export const StartupsPage: React.FC = () => {
         { label: "MOUs", value: String(reportMOUs) },
       ];
 
-      summaryCards.forEach((card, i) => {
-        const x = margin + i * (cardWidth + cardGap);
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(226, 232, 240);
-        doc.setLineWidth(0.75);
-        doc.roundedRect(x, cardsY, cardWidth, cardHeight, 6, 6, "FD");
+      const formatRegDate = (raw?: string | null) => {
+        if (!raw) return "—";
+        const d = new Date(raw);
+        if (Number.isNaN(d.getTime())) return "—";
+        return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+      };
 
-        // Small blue accent on the LEFT
-        doc.setFillColor(37, 99, 235);
-        doc.roundedRect(x + 2, cardsY + 9, 3, cardHeight - 18, 1.5, 1.5, "F");
-
-        doc.setTextColor(100, 116, 139);
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(8);
-        doc.text(card.label, x + 12, cardsY + 19);
-
-        doc.setTextColor(15, 23, 42);
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(14);
-        doc.text(card.value, x + 12, cardsY + 39);
+      const tableRows = reportItems.map((s) => {
+        const surveyFunding = Number(latestSurveyByStartup[s.id]?.funding_raised) || 0;
+        const rowFunding =
+          surveyFunding > 0
+            ? surveyFunding >= 1_000_000
+              ? `$${(surveyFunding / 1_000_000).toFixed(1)}M`
+              : surveyFunding >= 1_000
+                ? `$${Math.round(surveyFunding / 1_000)}K`
+                : `$${surveyFunding.toLocaleString()}`
+            : s.funding || s.fundingRaised || "$0";
+        return [
+          s.name || s.startup_name || "—",
+          s.industry || s.sector || "—",
+          s.stage || "—",
+          s.status ? s.status.charAt(0).toUpperCase() + s.status.slice(1).toLowerCase() : "—",
+          s.cohort || "—",
+          rowFunding,
+          formatRegDate(s.incubation_start_date),
+          s.has_tshirt ? "Yes" : "No",
+          s.has_waistcoat ? "Yes" : "No",
+        ];
       });
 
-      // Startups Table or Empty State
-      const tableStartY = cardsY + cardHeight + 18;
-      if (reportItems.length === 0) {
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(226, 232, 240);
-        doc.setLineWidth(0.75);
-        doc.roundedRect(margin, tableStartY, usableWidth, 72, 8, 8, "FD");
-        doc.setTextColor(100, 116, 139);
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(11);
-        doc.text("No startups for this period", pageWidth / 2, tableStartY + 40, { align: "center" });
-      } else {
-        const formatRegDate = (raw?: string | null) => {
-          if (!raw) return "—";
-          const d = new Date(raw);
-          if (Number.isNaN(d.getTime())) return "—";
-          return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
-        };
-
-        const tableRows = reportItems.map((s) => {
-          const surveyFunding = Number(latestSurveyByStartup[s.id]?.funding_raised) || 0;
-          const rowFunding =
-            surveyFunding > 0
-              ? surveyFunding >= 1_000_000
-                ? `$${(surveyFunding / 1_000_000).toFixed(1)}M`
-                : surveyFunding >= 1_000
-                  ? `$${Math.round(surveyFunding / 1_000)}K`
-                  : `$${surveyFunding.toLocaleString()}`
-              : s.funding || s.fundingRaised || "$0";
-          return [
-            s.name || s.startup_name || "—",
-            s.industry || s.sector || "—",
-            s.stage || "—",
-            s.status ? s.status.charAt(0).toUpperCase() + s.status.slice(1).toLowerCase() : "—",
-            s.cohort || "—",
-            rowFunding,
-            formatRegDate(s.incubation_start_date),
-            s.has_tshirt ? "Yes" : "No",
-            s.has_waistcoat ? "Yes" : "No",
-          ];
-        });
-
-        autoTable(doc, {
-          startY: tableStartY,
-          margin: { left: margin, right: margin, bottom: 48 },
-          head: [["Startup Name", "Industry", "Stage", "Status", "Cohort", "Funding", "Registered Date", "T-shirt", "Waistcoat"]],
-          body: tableRows,
-          showHead: "everyPage",
-          theme: "grid",
-          styles: {
-            font: "helvetica",
-            fontSize: 8.5,
-            cellPadding: { top: 8, right: 10, bottom: 8, left: 10 },
-            textColor: [30, 41, 59],
-            lineColor: [226, 232, 240],
-            lineWidth: 0.5,
-          },
-          headStyles: {
-            fillColor: [30, 58, 138], // Slim dark-blue header (#1e3a8a)
-            textColor: [255, 255, 255],
-            fontStyle: "bold",
-            fontSize: 8.5,
-            cellPadding: { top: 7, right: 10, bottom: 7, left: 10 },
-          },
-          alternateRowStyles: {
-            fillColor: [248, 250, 252],
-          },
-          columnStyles: {
-            5: { halign: "right" }, // Right-align Funding
-          },
-          didParseCell: (data) => {
-            // Right-align Funding header as well
-            if (data.section === "head" && data.column.index === 5) {
-              data.cell.styles.halign = "right";
-            }
-            // Status as colored pill text (Active green, Pending amber, Inactive gray)
-            if (data.section === "body" && data.column.index === 3) {
-              const val = String(data.cell.raw || "").toLowerCase();
-              data.cell.styles.fontStyle = "bold";
-              if (val === "active") {
-                data.cell.styles.textColor = [22, 163, 74]; // green
-              } else if (val === "pending") {
-                data.cell.styles.textColor = [217, 119, 6]; // amber
-              } else if (val === "graduated" || val === "exited") {
-                data.cell.styles.textColor = [29, 78, 216]; // blue
-              } else {
-                data.cell.styles.textColor = [100, 116, 139]; // gray
-              }
-            }
-          },
-          willDrawPage: (data) => {
-            // Draw watermark behind table on subsequent pages before cells render
-            if (data.pageNumber > 1) {
-              drawWatermark();
-            }
-          },
-        });
-      }
-
-      // Footer with thin line above on every page: "Arba360 • incubator name" left, "Page X of Y" right
-      const totalPages = doc.getNumberOfPages();
-      for (let i = 1; i <= totalPages; i++) {
-        doc.setPage(i);
-        doc.setDrawColor(226, 232, 240);
-        doc.setLineWidth(0.75);
-        doc.line(margin, pageHeight - 34, pageWidth - margin, pageHeight - 34);
-
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(8.5);
-        doc.setTextColor(100, 116, 139);
-        doc.text(`Arba360  •  ${incubatorName}`, margin, pageHeight - 19);
-        doc.text(`Page ${i} of ${totalPages}`, pageWidth - margin, pageHeight - 19, { align: "right" });
-      }
-
       const fileSlug = `${selectedQuarter !== "ALL" ? selectedQuarter : "All"}-${selectedYear !== "ALL" ? selectedYear : "All"}`;
-      doc.save(`Arba360-Startups-Report-${fileSlug}.pdf`);
+
+      await exportArba360Pdf({
+        title: reportTitle,
+        subtitle: incubatorName,
+        filtersSummary: activeFilters.length > 0 ? activeFilters.join("  •  ") : undefined,
+        summaryCards,
+        columns: ["Startup Name", "Industry", "Stage", "Status", "Cohort", "Funding", "Registered Date", "T-shirt", "Waistcoat"],
+        rows: tableRows,
+        fileName: `Arba360-Startups-Report-${fileSlug}.pdf`,
+        emptyMessage: "No startups for this period",
+        rightAlignColumns: [5],
+        statusColumns: [3],
+      });
       showToast("Report exported successfully!");
     } catch (err: any) {
       console.error("Failed to generate PDF report:", err);

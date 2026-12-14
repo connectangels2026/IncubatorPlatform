@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Sidebar from '@/frontend/components/super-admin/Sidebar';
+import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
+import { Mail, FileText, Download, MoreHorizontal, Check } from 'lucide-react';
 
 interface Invoice {
   id: string;
@@ -113,65 +115,34 @@ export default function SuperAdminInvoicesPage() {
   });
 
   return (
-    <div className="flex min-h-screen bg-[#f8fafc] text-slate-800 font-sans antialiased">
+    <div className="flex min-h-screen bg-slate-50 text-slate-800 font-sans antialiased">
       <Sidebar />
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 p-8 overflow-y-auto">
-        {/* Top Header */}
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              Invoices &amp; Billing
-            </h1>
-          </div>
+      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+        <SuperAdminTopHeader
+          title="Invoices & Billing"
+          subtitle="Track platform invoices, payment statuses, and automated billing."
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search invoice #, organization..."
+        />
 
-          <div className="flex items-center gap-4">
-            {/* Live Indicator */}
-            <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-full border border-slate-200 text-xs font-semibold text-slate-600 shadow-sm">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span>Production Cluster</span>
-              <span className="text-slate-400">•</span>
-              <span className="text-emerald-600">Live</span>
-            </div>
-
-            {/* Search Input */}
-            <div className="relative">
-              <svg
-                className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                />
-              </svg>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search invoice #, organization..."
-                className="pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 w-64 md:w-80 shadow-sm transition"
-              />
-            </div>
-
-            {/* Generate Invoice Button */}
-            <button
-              onClick={() => setIsGenerateOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-sky-500 to-blue-600 text-white font-medium text-sm rounded-lg hover:from-sky-600 hover:to-blue-700 shadow-sm shadow-blue-500/20 active:scale-95 transition"
-            >
-              <span className="text-base font-bold leading-none">+</span>
-              <span>Generate Invoice</span>
-            </button>
-          </div>
-        </header>
+      <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Generate Invoice Bar */}
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            onClick={() => setIsGenerateOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-sky-500 to-blue-600 text-white font-medium text-xs rounded-xl hover:from-sky-600 hover:to-blue-700 shadow-xs active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
+          >
+            <span className="text-base font-bold leading-none">+</span>
+            <span>Generate Invoice</span>
+          </button>
+        </div>
 
         {/* 3 KPI Summary Cards */}
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-6 my-6">
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Card 1: Total Revenue */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm relative overflow-hidden flex flex-col justify-between">
             <div>
@@ -179,10 +150,10 @@ export default function SuperAdminInvoicesPage() {
                 Total Revenue (This Month)
               </span>
               <div className="flex items-baseline gap-2 mt-2">
-                <span className="text-3xl font-extrabold text-slate-900 tracking-tight">
+                <span className="text-3xl font-extrabold text-slate-900 tracking-tight tabular-nums">
                   ₹2,49,990
                 </span>
-                <span className="text-sm font-semibold text-slate-500">($2,998)</span>
+                <span className="text-xs font-medium text-slate-400">$2,998</span>
               </div>
             </div>
 
@@ -227,8 +198,11 @@ export default function SuperAdminInvoicesPage() {
               <span className="text-xs text-slate-500">
                 Outstanding Amount Due
               </span>
-              <div className="text-3xl font-extrabold text-slate-900 tracking-tight mt-2">
-                ₹1,20,500
+              <div className="flex items-baseline gap-2 mt-2">
+                <span className="text-3xl font-extrabold text-slate-900 tracking-tight tabular-nums">
+                  ₹1,20,500
+                </span>
+                <span className="text-xs font-medium text-slate-400">$1,450</span>
               </div>
             </div>
 
@@ -340,36 +314,37 @@ export default function SuperAdminInvoicesPage() {
           <div className="flex items-center gap-3">
             {selectedIds.length > 0 && (
               <button
+                type="button"
                 onClick={() => {
                   setInvoices(invoices.map((i) => (selectedIds.includes(i.id) ? { ...i, status: 'Paid' } : i)));
                   showToast(`${selectedIds.length} invoices marked as Paid.`);
                 }}
-                className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700 rounded-lg shadow-sm hover:bg-emerald-100 transition"
+                className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-700 rounded-xl shadow-2xs hover:bg-emerald-100 transition cursor-pointer"
               >
-                <span>✓</span>
+                <Check className="w-3.5 h-3.5" />
                 <span>Mark Paid ({selectedIds.length})</span>
               </button>
             )}
 
             <button
+              type="button"
               onClick={() => showToast(`Payment reminders sent to ${selectedIds.length} organizations.`)}
-              className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-xs font-semibold text-slate-700 rounded-lg shadow-sm hover:bg-slate-50 transition"
+              className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-xs font-semibold text-slate-700 rounded-xl shadow-2xs hover:bg-slate-50 transition cursor-pointer"
             >
-              <span>✉️</span>
+              <Mail className="w-3.5 h-3.5 text-slate-500" />
               <span>Send Payment Reminder</span>
-              <span className="bg-blue-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                {selectedIds.length} selected
+              <span className="bg-blue-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums">
+                {selectedIds.length}
               </span>
             </button>
 
             <button
+              type="button"
               onClick={() => showToast('Invoices exported as CSV file.')}
-              className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-xs font-semibold text-slate-700 rounded-lg shadow-sm hover:bg-slate-50 transition"
+              className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 text-xs font-semibold text-slate-700 rounded-xl shadow-2xs hover:bg-slate-50 transition cursor-pointer"
             >
-              <svg className="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-              <span>Export to CSV</span>
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <span>Export CSV</span>
             </button>
           </div>
         </section>
@@ -383,10 +358,10 @@ export default function SuperAdminInvoicesPage() {
             </span>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[60vh]">
             <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50/70 border-b border-slate-200 text-xs font-medium text-slate-500">
+              <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs">
+                <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
                   <th className="py-3 px-4 w-10">
                     <input
                       type="checkbox"
@@ -397,11 +372,11 @@ export default function SuperAdminInvoicesPage() {
                   </th>
                   <th className="py-3 px-4">Invoice Number</th>
                   <th className="py-3 px-4">Organization Name</th>
-                  <th className="py-3 px-4">Amount</th>
+                  <th className="py-3 px-4 text-right">Amount</th>
                   <th className="py-3 px-4">Invoice Date</th>
                   <th className="py-3 px-4">Due Date</th>
                   <th className="py-3 px-4">Payment Status</th>
-                  <th className="py-3 px-4 text-center">Actions</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -411,8 +386,8 @@ export default function SuperAdminInvoicesPage() {
                     <tr
                       key={inv.id}
                       onClick={() => setSelectedInvoice(inv)}
-                      className={`hover:bg-slate-50/80 cursor-pointer transition ${
-                        isChecked ? 'bg-sky-50/40' : ''
+                      className={`hover:bg-slate-50/90 cursor-pointer transition ${
+                        isChecked ? 'bg-sky-50/70' : ''
                       }`}
                     >
                       <td
@@ -430,7 +405,7 @@ export default function SuperAdminInvoicesPage() {
                         />
                       </td>
 
-                      <td className="py-3.5 px-4 font-semibold text-slate-800">
+                      <td className="py-3.5 px-4 font-semibold text-slate-800 tabular-nums">
                         {inv.invoiceNumber}
                       </td>
 
@@ -438,10 +413,10 @@ export default function SuperAdminInvoicesPage() {
                         {inv.orgName}
                       </td>
 
-                      <td className="py-3.5 px-4 font-semibold text-slate-900">
+                      <td className="py-3.5 px-4 text-right font-semibold text-slate-900 tabular-nums">
                         {inv.amountInr}{' '}
-                        <span className="text-xs text-slate-400 font-normal">
-                          ({inv.amountUsd})
+                        <span className="text-[11px] text-slate-400 font-normal">
+                          {inv.amountUsd}
                         </span>
                       </td>
 
@@ -472,34 +447,38 @@ export default function SuperAdminInvoicesPage() {
                       </td>
 
                       <td
-                        className="py-3.5 px-4 text-center"
+                        className="py-3.5 px-4 text-right"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <div className="flex items-center justify-center gap-2">
+                        <div className="flex items-center justify-end gap-1.5">
                           <button
+                            type="button"
                             title="View PDF"
+                            aria-label="View PDF"
                             onClick={() => showToast(`Generating PDF for ${inv.invoiceNumber}...`)}
-                            className="p-1.5 text-slate-400 hover:text-slate-700 rounded transition"
+                            className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition flex items-center justify-center cursor-pointer"
                           >
-                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                            </svg>
+                            <FileText className="w-3.5 h-3.5" />
                           </button>
 
                           {inv.actionLabel && (
                             <button
+                              type="button"
                               onClick={() => showToast(`${inv.actionLabel} initiated for ${inv.invoiceNumber}`)}
-                              className="px-2.5 py-1 text-xs font-semibold rounded border border-slate-200 text-slate-700 hover:bg-slate-50 transition"
+                              className="px-2.5 h-8 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer"
                             >
                               {inv.actionLabel}
                             </button>
                           )}
 
                           <button
+                            type="button"
                             title="More options"
-                            className="p-1 text-slate-400 hover:text-slate-700"
+                            aria-label="More options"
+                            onClick={() => setSelectedInvoice(inv)}
+                            className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition flex items-center justify-center cursor-pointer"
                           >
-                            •••
+                            <MoreHorizontal className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </td>
@@ -689,6 +668,7 @@ export default function SuperAdminInvoicesPage() {
           </div>
         )}
       </main>
+      </div>
     </div>
   );
 }

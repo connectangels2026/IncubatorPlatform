@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Building2, Rocket, ArrowRight, CheckCircle2, GraduationCap } from 'lucide-react';
+import { Building2, Rocket, ArrowRight, CheckCircle2, GraduationCap, TrendingUp } from 'lucide-react';
 import { supabase } from '@/backend/lib/supabase';
 import { useAuth } from '@/frontend/context/AuthContext';
 import Logo from '@/frontend/components/ui/Logo';
@@ -11,7 +11,7 @@ export default function ChooseRolePage() {
   const router = useRouter();
   const { refreshOrg } = useAuth();
   const [user, setUser] = useState<any>(null);
-  const [selectedRole, setSelectedRole] = useState<'startup' | 'incubator_admin' | 'mentor' | null>(null);
+  const [selectedRole, setSelectedRole] = useState<'startup' | 'incubator_admin' | 'mentor' | 'investor' | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -102,6 +102,10 @@ export default function ChooseRolePage() {
             router.replace('/auth/incubator-plans');
             return;
           }
+          if (existingRole === 'investor') {
+            router.replace('/investor/onboarding');
+            return;
+          }
           if (existingRole === 'mentor') {
             try {
               const mRes = await fetch('/api/v1/mentors/apply', {
@@ -143,7 +147,7 @@ export default function ChooseRolePage() {
     };
   }, [router]);
 
-  const handleRoleSelection = async (role: 'startup' | 'incubator_admin' | 'mentor') => {
+  const handleRoleSelection = async (role: 'startup' | 'incubator_admin' | 'mentor' | 'investor') => {
     if (!user?.id) {
       setError('User ID not found');
       return;
@@ -194,6 +198,8 @@ export default function ChooseRolePage() {
           data.redirect_to ||
           (assignedRole === 'startup'
             ? '/startup/application'
+            : assignedRole === 'investor'
+            ? '/investor/onboarding'
             : assignedRole === 'mentor'
             ? '/mentor/application-form'
             : '/auth/incubator-plans');
@@ -238,7 +244,7 @@ export default function ChooseRolePage() {
       </div>
 
       {/* Main Content */}
-      <div className="relative z-10 w-full max-w-4xl mx-auto my-auto">
+      <div className="relative z-10 w-full max-w-6xl mx-auto my-auto">
         {/* Header */}
         <div className="text-center mb-12">
           <h1 className="text-[40px] sm:text-[48px] font-extrabold tracking-tight text-slate-900 leading-tight mb-3">
@@ -257,7 +263,7 @@ export default function ChooseRolePage() {
         )}
 
         {/* Role Selection Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
           {/* Startup Card */}
           <button
             onClick={() => handleRoleSelection('startup')}
@@ -393,6 +399,47 @@ export default function ChooseRolePage() {
                 {selectedRole === 'mentor' ? 'Selected' : 'Select'}
               </span>
               <ArrowRight className={`w-4 h-4 transition-transform ${selectedRole === 'mentor' ? 'translate-x-1 text-emerald-600' : 'text-slate-400 group-hover:translate-x-1'}`} />
+            </div>
+          </button>
+
+          {/* Investor Card */}
+          <button
+            onClick={() => handleRoleSelection('investor')}
+            disabled={isLoading}
+            className={`relative p-8 rounded-2xl border-2 transition-all duration-300 text-left group ${selectedRole === 'investor'
+                ? 'border-indigo-500 bg-indigo-50 shadow-lg shadow-indigo-500/20'
+                : 'border-slate-200 bg-white hover:border-indigo-400 hover:shadow-lg hover:shadow-indigo-500/10'
+              } ${isLoading ? 'opacity-60 cursor-not-allowed' : ''}`}
+          >
+            {selectedRole === 'investor' && (
+              <div className="absolute top-4 right-4 w-6 h-6 rounded-full bg-indigo-600 flex items-center justify-center">
+                <CheckCircle2 className="w-5 h-5 text-white" />
+              </div>
+            )}
+
+            <div className="w-12 h-12 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-4 group-hover:bg-indigo-200 transition">
+              <TrendingUp className="w-6 h-6" />
+            </div>
+
+            <h3 className="text-lg font-bold text-slate-900 mb-2">I&apos;m an Investor</h3>
+            <p className="text-sm text-slate-600 mb-6">
+              Discover vetted startups, evaluate deal flow, and manage your portfolio
+            </p>
+
+            <ul className="space-y-2 mb-6">
+              {['Curated deal flow', 'Startup diligence', 'Portfolio tracking'].map((benefit, idx) => (
+                <li key={idx} className="flex items-center gap-2 text-xs text-slate-600">
+                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
+                  {benefit}
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+              <span className="text-xs font-semibold text-slate-500">
+                {selectedRole === 'investor' ? 'Selected' : 'Select'}
+              </span>
+              <ArrowRight className={`w-4 h-4 transition-transform ${selectedRole === 'investor' ? 'translate-x-1 text-indigo-600' : 'text-slate-400 group-hover:translate-x-1'}`} />
             </div>
           </button>
         </div>
