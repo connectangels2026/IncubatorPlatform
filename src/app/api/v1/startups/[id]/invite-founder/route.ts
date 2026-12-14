@@ -25,7 +25,8 @@ async function sendViaResendFallback(params: {
 }): Promise<{ sent: boolean; error?: string }> {
   const apiKey = (process.env.RESEND_API_KEY || '').trim();
   if (!apiKey) {
-    return { sent: false, error: 'RESEND_API_KEY not configured for fallback' };
+    console.error('[invite-founder] Resend error: RESEND_API_KEY env var is missing');
+    return { sent: false, error: 'Resend API key (RESEND_API_KEY) is not configured on the server' };
   }
 
   const fromEmail = (process.env.RESEND_FROM_EMAIL || 'Arba360 <onboarding@resend.dev>').trim();
@@ -64,12 +65,32 @@ async function sendViaResendFallback(params: {
 
     if (!res.ok) {
       const errData = await res.json().catch(() => null);
-      return { sent: false, error: errData?.message || `Resend HTTP ${res.status}` };
+      const detail = errData?.message || errData?.name || `Resend HTTP ${res.status}`;
+      console.error('[invite-founder] Resend API error:', {
+        status: res.status,
+        from: fromEmail,
+        to: params.to,
+        error: errData || detail,
+      });
+      return { sent: false, error: `Resend error (from ${fromEmail}): ${detail}` };
     }
     return { sent: true };
   } catch (err: any) {
+    console.error('[invite-founder] Resend request failed:', err);
     return { sent: false, error: err?.message || 'Resend request failed' };
   }
+}
+
+async function markStartupInvited(startupId: string): Promise<string> {
+  const invitedAt = new Date().toISOString();
+  const { error } = await supabaseAdmin
+    .from('startups')
+    .update({ invited_at: invitedAt, invite_status: 'invited' })
+    .eq('id', startupId);
+  if (error) {
+    console.warn('[invite-founder] Could not persist invited_at/invite_status:', error.message);
+  }
+  return invitedAt;
 }
 
 async function ensurePublicUserRecord(params: {
@@ -133,12 +154,20 @@ export async function POST(
     // 3. Fetch the startup to get founder email
     const { data: startup, error: startupErr } = await supabaseAdmin
       .from('startups')
-      .select('id, name, startup_name, founder_email, founder_name, organization_id')
+      .select('*')
       .eq('id', startupId)
-      .single();
+      .maybeSingle();
 
-    if (startupErr || !startup) {
-      return NextResponse.json({ error: 'Startup not found' }, { status: 404 });
+    if (startupErr) {
+      console.error('[invite-founder] Startup lookup error:', startupErr);
+      return NextResponse.json(
+        { success: false, error: startupErr.message || 'Failed to load startup' },
+        { status: 500 }
+      );
+    }
+
+    if (!startup) {
+      return NextResponse.json({ success: false, error: 'Startup not found' }, { status: 404 });
     }
 
     const headerOrgId = req.headers.get('x-org-id');
@@ -200,19 +229,21 @@ export async function POST(
       });
 
       if (!resetErr) {
+        const invitedAt = await markStartupInvited(startupId);
         return NextResponse.json({
           success: true,
           existing_user: true,
           email: founderEmail,
           emailSent: true,
           email_sent: true,
+          invited_at: invitedAt,
           message: `Set password email sent to ${founderEmail}`,
         });
       }
 
       console.warn('[invite-founder] Supabase resetPasswordForEmail error, generating admin recovery link:', resetErr.message);
 
-      // Fallback: generate admin recovery link (+ optional Resend REST API if configured)
+      // Fallback: generate admin recovery link (+ Resend REST API)
       const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
         type: 'recovery',
         email: founderEmail,
@@ -229,26 +260,27 @@ export async function POST(
         });
 
         if (resendRes.sent) {
+          const invitedAt = await markStartupInvited(startupId);
           return NextResponse.json({
             success: true,
             existing_user: true,
             email: founderEmail,
             emailSent: true,
             email_sent: true,
+            invited_at: invitedAt,
             message: `Set password email sent to ${founderEmail}`,
           });
         }
 
-        return NextResponse.json({
-          success: true,
-          existing_user: true,
-          email: founderEmail,
-          emailSent: false,
-          email_sent: false,
-          link: actionLink,
-          emailError: resetErr.message,
-          message: `Generated password setup link for ${founderEmail}`,
+        const realError = resendRes.error || resetErr.message;
+        console.error('[invite-founder] Email delivery failed (existing user):', {
+          supabaseError: resetErr.message,
+          resendError: resendRes.error,
         });
+        return NextResponse.json(
+          { success: false, error: realError },
+          { status: 500 }
+        );
       }
 
       return NextResponse.json(
@@ -283,12 +315,14 @@ export async function POST(
           redirectTo,
         });
         if (!fallbackResetErr) {
+          const invitedAt = await markStartupInvited(startupId);
           return NextResponse.json({
             success: true,
             existing_user: true,
             email: founderEmail,
             emailSent: true,
             email_sent: true,
+            invited_at: invitedAt,
             message: `Set password email sent to ${founderEmail}`,
           });
         }
@@ -338,24 +372,26 @@ export async function POST(
         });
 
         if (resendRes.sent) {
+          const invitedAt = await markStartupInvited(startupId);
           return NextResponse.json({
             success: true,
             email: founderEmail,
             emailSent: true,
             email_sent: true,
+            invited_at: invitedAt,
             message: `Invitation email sent to ${founderEmail}`,
           });
         }
 
-        return NextResponse.json({
-          success: true,
-          email: founderEmail,
-          emailSent: false,
-          email_sent: false,
-          link: actionLink,
-          emailError: inviteErr.message,
-          message: `Generated invitation link for ${founderEmail}`,
+        const realError = resendRes.error || inviteErr.message;
+        console.error('[invite-founder] Email delivery failed (new user):', {
+          supabaseError: inviteErr.message,
+          resendError: resendRes.error,
         });
+        return NextResponse.json(
+          { success: false, error: realError },
+          { status: 500 }
+        );
       }
 
       console.error('[invite-founder] Supabase inviteUserByEmail error:', inviteErr);
@@ -383,11 +419,14 @@ export async function POST(
       });
     }
 
+    const invitedAt = await markStartupInvited(startupId);
+
     return NextResponse.json({
       success: true,
       email: founderEmail,
       emailSent: true,
       email_sent: true,
+      invited_at: invitedAt,
       message: `Set password invitation sent to ${founderEmail}`,
     });
   } catch (err: any) {
