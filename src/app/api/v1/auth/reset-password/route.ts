@@ -7,13 +7,15 @@ const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
 export async function POST(req: NextRequest) {
   try {
-    const { password, email, access_token } = await req.json();
+    const { password, email, access_token, mark_only } = await req.json();
 
-    if (!password) {
+    if (!password && !mark_only) {
       return NextResponse.json({ error: 'New password is required' }, { status: 400 });
     }
 
-    // 1. If email is provided, update user password directly in Supabase
+    const nowIso = new Date().toISOString();
+
+    // 1. If email is provided, update user password (unless already updated client-side) and mark registered
     if (email) {
       const { data: usersData, error: listError } = await supabaseAdmin.auth.admin.listUsers();
       if (listError) {
@@ -25,13 +27,22 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: `User with email ${email} not found` }, { status: 404 });
       }
 
-      const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(targetUser.id, {
-        password,
-      });
+      if (!mark_only && password) {
+        const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(targetUser.id, {
+          password,
+          email_confirm: true,
+        });
 
-      if (updateError) {
-        return NextResponse.json({ error: updateError.message }, { status: 400 });
+        if (updateError) {
+          return NextResponse.json({ error: updateError.message }, { status: 400 });
+        }
       }
+
+      // Track password setup / registration in public.users so Incubator Invite button switches to Registered
+      await supabaseAdmin
+        .from('users')
+        .update({ last_login_at: nowIso, email_verified: true })
+        .or(`id.eq.${targetUser.id},email.ilike.${email.trim().toLowerCase()}`);
 
       return NextResponse.json({
         success: true,
@@ -49,10 +60,19 @@ export async function POST(req: NextRequest) {
         global: { headers: { Authorization: `Bearer ${token}` } },
       });
 
-      const { error } = await client.auth.updateUser({ password });
+      if (!mark_only && password) {
+        const { error } = await client.auth.updateUser({ password });
+        if (error) {
+          return NextResponse.json({ error: error.message }, { status: error.status || 400 });
+        }
+      }
 
-      if (error) {
-        return NextResponse.json({ error: error.message }, { status: error.status || 400 });
+      const { data: tokenUser } = await client.auth.getUser();
+      if (tokenUser?.user?.id) {
+        await supabaseAdmin
+          .from('users')
+          .update({ last_login_at: nowIso, email_verified: true })
+          .eq('id', tokenUser.user.id);
       }
 
       return NextResponse.json({ success: true, message: 'Password updated successfully' }, { status: 200 });

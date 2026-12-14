@@ -30,7 +30,12 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const urlError = searchParams ? searchParams.get('error') : null;
+  const [error, setError] = useState<string | null>(urlError);
+
+  useEffect(() => {
+    if (urlError) setError(urlError);
+  }, [urlError]);
   const redirectingToRole = useRef(false);
 
   const routeUserAfterAuth = async (userEmail?: string, orgId?: string, roleOverride?: string) => {

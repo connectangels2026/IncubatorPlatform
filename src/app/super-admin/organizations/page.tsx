@@ -1,14 +1,25 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import SuperAdminSidebar from '@/frontend/components/super-admin/Sidebar';
+import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
+import AddOrganizationDrawer, { PricingTierOption } from '@/frontend/components/super-admin/AddOrganizationDrawer';
+import { exportArba360Pdf } from '@/frontend/components/shared/ExportPdfButton';
+import { supabase } from '@/backend/lib/supabase';
 import {
   Search,
-  Bell,
   Plus,
   Download,
+  FileDown,
+  FileSpreadsheet,
   Filter,
-  MoreHorizontal,
+  MoreVertical,
+  Eye,
+  RotateCcw,
+  Lock,
+  ExternalLink,
+  RefreshCw,
   ChevronDown,
   CheckCircle2,
   AlertTriangle,
@@ -28,6 +39,8 @@ import {
   FileText,
   MessageSquare,
   Check,
+  Loader2,
+  Pencil,
 } from 'lucide-react';
 
 interface Organization {
@@ -39,10 +52,12 @@ interface Organization {
   adminEmail: string;
   phone: string;
   address: string;
-  tier: 'Free' | 'Pro' | 'Enterprise';
+  tier: 'Free Tier' | 'Pro' | 'Enterprise';
+  planDisplayName?: string;
   cost: number;
   billingEmail: string;
-  trialDaysLeft?: number;
+  trialDaysLeft?: number | null;
+  trialEndsAt?: string | null;
   usersCount: number;
   startupsCount: number;
   maxStartups: number;
@@ -50,258 +65,589 @@ interface Organization {
   lastPayment: string;
   nextBilling: string;
   status: 'Active' | 'Blocked' | 'Suspended';
+  blockReason?: string | null;
   features: string[];
-  invoices: { id: string; date: string; amount: number; status: string }[];
-  notes: { text: string; author: string; time: string }[];
+  invoices: { id: string; invoice_number?: string; date: string; amount: number; currency?: string; status: string; invoice_url?: string | null }[];
+  notes: { id?: string; text: string; author: string; time?: string; created_at?: string }[];
+  activityLogs?: { id: string; action: string; description?: string; triggered_by?: string; created_at: string }[];
 }
 
-const initialOrgs: Organization[] = [
-  {
-    id: 'org-1',
-    name: 'TechStars Hub',
-    logo: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=100&auto=format&fit=crop&q=80',
-    website: 'https://techstars.io',
-    adminName: 'Admin Admin',
-    adminEmail: 'sarah@techstars.io',
-    phone: '+1 (555) 234-5678',
-    address: '742 Evergreen Terrace, Austin, TX',
-    tier: 'Enterprise',
-    cost: 1299,
-    billingEmail: 'billing@techstars.io',
-    usersCount: 36,
-    startupsCount: 5,
-    maxStartups: 100,
-    paymentStatus: 'Paid',
-    lastPayment: 'Jan 11, 2026',
-    nextBilling: 'Feb 1, 2026',
-    status: 'Active',
-    features: ['1-on-1 Mentorship CRM', 'Custom Subdomain', 'Demo Day Portal', 'Stripe Auto-Billing', 'Export Reports'],
-    invoices: [
-      { id: '#INV-2026-09', date: 'Jan 11, 2026', amount: 1299, status: 'Paid' },
-      { id: '#INV-2025-12', date: 'Dec 11, 2025', amount: 1299, status: 'Paid' },
-      { id: '#INV-2025-11', date: 'Nov 11, 2025', amount: 1299, status: 'Paid' },
-    ],
-    notes: [
-      { text: 'Requested 10 extra startup seats next month.', author: 'Root Admin', time: '2 days ago' },
-    ],
-  },
-  {
-    id: 'org-2',
-    name: 'Nexlify Labs',
-    logo: 'https://images.unsplash.com/photo-1557683316-973673baf926?w=100&auto=format&fit=crop&q=80',
-    website: 'https://nexlify.co',
-    adminName: 'Nexlify Labs',
-    adminEmail: 'david@nexlify.co',
-    phone: '+1 (555) 890-1234',
-    address: '100 Silicon Ave, San Francisco, CA',
-    tier: 'Pro',
-    cost: 499,
-    billingEmail: 'accounts@nexlify.co',
-    usersCount: 24,
-    startupsCount: 6,
-    maxStartups: 50,
-    paymentStatus: 'Overdue',
-    lastPayment: 'Jan 11, 2026',
-    nextBilling: 'Feb 1, 2026',
-    status: 'Active',
-    features: ['Mentorship CRM', 'Demo Day Portal', 'Basic Reports'],
-    invoices: [
-      { id: '#INV-2026-08', date: 'Jan 11, 2026', amount: 499, status: 'Overdue' },
-      { id: '#INV-2025-12', date: 'Dec 11, 2025', amount: 499, status: 'Paid' },
-    ],
-    notes: [
-      { text: 'Sent reminder email regarding invoice #INV-2026-08.', author: 'Root Admin', time: 'Yesterday' },
-    ],
-  },
-  {
-    id: 'org-3',
-    name: 'VentureScale',
-    logo: 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=100&auto=format&fit=crop&q=80',
-    website: 'https://venturescale.com',
-    adminName: 'VentureScale',
-    adminEmail: 'elena@venturescale.com',
-    phone: '+1 (555) 456-7890',
-    address: '50 Wall St, New York, NY',
-    tier: 'Free',
-    cost: 0,
-    billingEmail: 'elena@venturescale.com',
-    trialDaysLeft: 0,
-    usersCount: 18,
-    startupsCount: 0,
-    maxStartups: 10,
-    paymentStatus: 'Suspended',
-    lastPayment: 'Nov 5, 2025',
-    nextBilling: 'Jan 1, 2026',
-    status: 'Suspended',
-    features: ['Basic Analytics', 'Up to 10 Startups'],
-    invoices: [
-      { id: '#INV-2025-10', date: 'Nov 5, 2025', amount: 0, status: 'Paid' },
-    ],
-    notes: [
-      { text: 'Account suspended for policy verification.', author: 'Security Team', time: '1 week ago' },
-    ],
-  },
-  {
-    id: 'org-4',
-    name: 'Growth Accelerate',
-    logo: 'https://images.unsplash.com/photo-1550684848-fac1c5b4e853?w=100&auto=format&fit=crop&q=80',
-    website: 'https://growthaccel.io',
-    adminName: 'Growth Plann',
-    adminEmail: 'team@growthaccel.io',
-    phone: '+1 (555) 345-6789',
-    address: '320 Pine St, Seattle, WA',
-    tier: 'Pro',
-    cost: 499,
-    billingEmail: 'finance@growthaccel.io',
-    trialDaysLeft: 14,
-    usersCount: 23,
-    startupsCount: 5,
-    maxStartups: 50,
-    paymentStatus: 'Paid',
-    lastPayment: 'Nov 3, 2025',
-    nextBilling: 'Feb 1, 2026',
-    status: 'Active',
-    features: ['Mentorship CRM', 'Demo Day Portal', 'Custom Branding'],
-    invoices: [
-      { id: '#INV-2025-11', date: 'Nov 3, 2025', amount: 499, status: 'Paid' },
-    ],
-    notes: [],
-  },
-  {
-    id: 'org-5',
-    name: 'Idea Catalyst',
-    logo: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=100&auto=format&fit=crop&q=80',
-    website: 'https://ideacatalyst.org',
-    adminName: 'Idea Admin',
-    adminEmail: 'director@ideacatalyst.org',
-    phone: '+1 (555) 987-6543',
-    address: '220 Innovation Way, Boston, MA',
-    tier: 'Enterprise',
-    cost: 1299,
-    billingEmail: 'billing@ideacatalyst.org',
-    usersCount: 39,
-    startupsCount: 5,
-    maxStartups: 150,
-    paymentStatus: 'Paid',
-    lastPayment: 'Nov 5, 2025',
-    nextBilling: 'Jan 1, 2026',
-    status: 'Active',
-    features: ['Unlimited Startups', 'Custom Subdomain', 'Dedicated Account Manager'],
-    invoices: [
-      { id: '#INV-2025-11', date: 'Nov 5, 2025', amount: 1299, status: 'Paid' },
-    ],
-    notes: [],
-  },
-];
+const formatRelativeTime = (val?: string | null) => {
+  if (!val) return '';
+  const ms = Date.now() - new Date(val).getTime();
+  if (Number.isNaN(ms)) return val;
+  const mins = Math.floor(ms / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `${days}d ago`;
+  return new Date(val).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
+const extractFeatures = (raw: any): string[] => {
+  if (Array.isArray(raw)) return raw;
+  if (!raw || typeof raw !== 'object') return [];
+  const labels: Record<string, string> = {
+    mentorship: '1-on-1 Mentorship CRM',
+    csv_export: 'CSV Export & Reports',
+    ai_features: 'AI Evaluation & Matching',
+    api_access: 'Dedicated REST API',
+    evaluations: 'Cohort Evaluations',
+    reports: 'Analytics & Reports',
+  };
+  return Object.entries(raw)
+    .filter(([, v]) => Boolean(v))
+    .map(([k]) => labels[k] || k.replace(/_/g, ' '));
+};
+
+const fmtDate = (val?: string | null) => {
+  if (!val) return '—';
+  const d = new Date(val);
+  return Number.isNaN(d.getTime())
+    ? '—'
+    : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+};
 
 export default function OrganizationsPage() {
-  const [orgs, setOrgs] = useState<Organization[]>(initialOrgs);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const drawerRef = useRef<HTMLDivElement>(null);
+
+  const [orgs, setOrgs] = useState<Organization[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(25);
+  const [sortBy, setSortBy] = useState<'recent' | 'name_asc' | 'startups_desc' | 'users_desc'>('recent');
+
   const [selectedOrg, setSelectedOrg] = useState<Organization | null>(null);
+  const [drawerLoading, setDrawerLoading] = useState(false);
+  const [drawerError, setDrawerError] = useState<string | null>(null);
+  const [drawerOrgId, setDrawerOrgId] = useState<string | null>(null);
+  const [openKebabId, setOpenKebabId] = useState<string | null>(null);
+  const [showTierSelector, setShowTierSelector] = useState(false);
+  const [isDrawerEditing, setIsDrawerEditing] = useState(false);
+  const [pendingTier, setPendingTier] = useState<'Free Tier' | 'Pro' | 'Enterprise'>('Pro');
+  const [showActivityPanel, setShowActivityPanel] = useState(false);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    destructive?: boolean;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [blockModal, setBlockModal] = useState<{
+    ids: string[];
+    name: string;
+    isBulk?: boolean;
+  } | null>(null);
+  const [blockReasonInput, setBlockReasonInput] = useState('');
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [isAddOrgOpen, setIsAddOrgOpen] = useState(false);
+  const [pricingTiers, setPricingTiers] = useState<PricingTierOption[]>([]);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    orgId: string;
+    orgName: string;
+    email: string;
+    password: string;
+  } | null>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportingType, setExportingType] = useState<'csv' | 'pdf' | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExportMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [exportMenuOpen]);
+
+  const fetchAllExportOrgs = async (): Promise<{ rows: Organization[]; adminLabel: string }> => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const adminLabel = session?.user?.email || 'Super Admin';
+    if (selectedIds.length > 0) {
+      return { rows: orgs.filter((o) => selectedIds.includes(o.id)), adminLabel };
+    }
+    const headers: Record<string, string> = {};
+    if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+    const params = new URLSearchParams({
+      search: searchQuery,
+      tier: tierFilter,
+      status: statusFilter,
+      payment: paymentFilter,
+      sort: sortBy,
+      export: 'true',
+    });
+    const res = await fetch(`/api/v1/super-admin/organizations?${params.toString()}`, { headers });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Failed to fetch organizations for export');
+    }
+    return { rows: (json.data || []).map(mapViewRow), adminLabel };
+  };
+
+  const handleExportCsv = async () => {
+    setExportMenuOpen(false);
+    if (orgs.length === 0 || exportingType) return;
+    setExportingType('csv');
+    try {
+      const { rows } = await fetchAllExportOrgs();
+      const headers = [
+        'Org name',
+        'Admin name',
+        'Admin email',
+        'Tier',
+        'Users',
+        'Startups',
+        'Payment status',
+        'Last payment',
+        'Next billing',
+        'Status',
+      ];
+      const esc = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csvLines = [
+        headers.map(esc).join(','),
+        ...rows.map((o) =>
+          [
+            o.name,
+            o.adminName,
+            o.adminEmail,
+            o.tier,
+            o.usersCount,
+            o.startupsCount,
+            o.paymentStatus,
+            o.lastPayment,
+            o.nextBilling,
+            o.status,
+          ]
+            .map(esc)
+            .join(',')
+        ),
+      ];
+      const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], {
+        type: 'text/csv;charset=utf-8;',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `arba360-organizations-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${rows.length} organization(s) to CSV`);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to export CSV', 'error');
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    setExportMenuOpen(false);
+    if (orgs.length === 0 || exportingType) return;
+    setExportingType('pdf');
+    try {
+      const { rows, adminLabel } = await fetchAllExportOrgs();
+      const generatedAt = new Date().toLocaleString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const filters: string[] = [];
+      if (tierFilter !== 'All') filters.push(`Tier: ${tierFilter}`);
+      if (statusFilter !== 'All') filters.push(`Status: ${statusFilter}`);
+      if (paymentFilter !== 'All') filters.push(`Payment: ${paymentFilter}`);
+      if (searchQuery.trim()) filters.push(`Search: "${searchQuery.trim()}"`);
+      filters.push(`Sort: ${sortBy}`);
+      if (selectedIds.length > 0) filters.push(`Selected: ${selectedIds.length}`);
+
+      await exportArba360Pdf({
+        title: 'Organizations Report',
+        subtitle: `Generated by ${adminLabel} (${rows.length} total)`,
+        generatedAt,
+        filtersSummary: filters.join('  •  '),
+        columns: [
+          'Org name',
+          'Admin',
+          'Tier',
+          'Users',
+          'Startups',
+          'Payment status',
+          'Last payment',
+          'Next billing',
+          'Status',
+        ],
+        rows: rows.map((o) => [
+          o.name,
+          o.adminName,
+          o.tier,
+          o.usersCount,
+          o.startupsCount,
+          o.paymentStatus,
+          o.lastPayment,
+          o.nextBilling,
+          o.status,
+        ]),
+        fileName: `arba360-organizations-${new Date().toISOString().slice(0, 10)}.pdf`,
+        rightAlignColumns: [3, 4],
+        statusColumns: [5, 8],
+      });
+      showToast('PDF exported successfully!');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to export PDF', 'error');
+    } finally {
+      setExportingType(null);
+    }
+  };
+
   const [searchQuery, setSearchQuery] = useState('');
   const [tierFilter, setTierFilter] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('Active');
+  const [statusFilter, setStatusFilter] = useState('All');
   const [paymentFilter, setPaymentFilter] = useState('All');
   const [newNoteText, setNewNoteText] = useState('');
-  const [blockReason, setBlockReason] = useState('');
   const [showBlockInput, setShowBlockInput] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  // Filtered organizations
-  const filteredOrgs = orgs.filter((org) => {
-    const matchesSearch =
-      org.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      org.adminEmail.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesTier = tierFilter === 'All' || org.tier === tierFilter;
-    const matchesStatus = statusFilter === 'All' || org.status === statusFilter;
-    const matchesPayment = paymentFilter === 'All' || org.paymentStatus === paymentFilter;
-    return matchesSearch && matchesTier && matchesStatus && matchesPayment;
-  });
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3500);
+  };
 
-  const handleAddNote = () => {
-    if (!newNoteText.trim() || !selectedOrg) return;
-    const updated = {
-      ...selectedOrg,
-      notes: [
-        { text: newNoteText, author: 'Root Admin', time: 'Just now' },
-        ...selectedOrg.notes,
-      ],
+  const mapViewRow = (r: any): Organization => {
+    const trialEndsAt = r.trial_ends_at || null;
+    const trialDaysLeft = trialEndsAt
+      ? Math.ceil((new Date(trialEndsAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+      : null;
+    return {
+      id: r.id,
+      name: r.name,
+      logo: r.logo || '',
+      website: r.website || '',
+      adminName: r.admin_name || r.name,
+      adminEmail: r.admin_email || '',
+      phone: r.phone || '',
+      address: r.address || '',
+      tier: ((r.tier === 'Free' ? 'Free Tier' : r.tier) || 'Free Tier') as Organization['tier'],
+      planDisplayName: r.plan_display_name || `${r.tier || 'Free'} Tier`,
+      cost: Number(r.cost || 0),
+      billingEmail: r.billing_email || r.admin_email || '',
+      trialDaysLeft,
+      trialEndsAt,
+      usersCount: Number(r.users_count || 0),
+      startupsCount: Number(r.startups_count || 0),
+      maxStartups: Number(r.max_startups || 20),
+      paymentStatus: (r.payment_status || 'Pending') as Organization['paymentStatus'],
+      lastPayment: fmtDate(r.last_payment_date),
+      nextBilling: fmtDate(r.next_billing_date),
+      status: (r.status || 'Active') as Organization['status'],
+      features: extractFeatures(r.features_enabled),
+      invoices: Array.isArray(r.invoices) ? r.invoices : [],
+      notes: Array.isArray(r.notes) ? r.notes : [],
+      activityLogs: Array.isArray(r.activity_logs) ? r.activity_logs : [],
     };
-    setSelectedOrg(updated);
-    setOrgs(orgs.map((o) => (o.id === updated.id ? updated : o)));
+  };
+
+  const fetchOrganizations = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const headers: Record<string, string> = {};
+      if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+
+      const params = new URLSearchParams({
+        search: searchQuery,
+        tier: tierFilter,
+        status: statusFilter,
+        payment: paymentFilter,
+        sort: sortBy,
+        page: String(page),
+        limit: String(limit),
+      });
+
+      const res = await fetch(`/api/v1/super-admin/organizations?${params.toString()}`, { headers });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to load organizations');
+      }
+
+      const mapped: Organization[] = (json.data || []).map(mapViewRow);
+
+      setOrgs(mapped);
+      setTotalCount(Number(json.total || 0));
+      if (Array.isArray(json.pricing_tiers)) {
+        setPricingTiers(json.pricing_tiers);
+      }
+    } catch (err: any) {
+      setLoadError(err?.message || 'Failed to load organizations');
+      setOrgs([]);
+      setTotalCount(0);
+    } finally {
+      setLoading(false);
+    }
+  }, [searchQuery, tierFilter, statusFilter, paymentFilter, sortBy, page, limit]);
+
+  const fetchOrgDetails = useCallback(async (orgId: string) => {
+    setDrawerLoading(true);
+    setDrawerError(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const headers: Record<string, string> = {};
+      if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+
+      const res = await fetch(`/api/v1/super-admin/organizations/${orgId}`, { headers });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to load organization details');
+      }
+      const detailed = mapViewRow(json.data);
+      setSelectedOrg(detailed);
+      setPendingTier(detailed.tier);
+    } catch (err: any) {
+      setDrawerError(err?.message || 'Failed to load organization details');
+    } finally {
+      setDrawerLoading(false);
+    }
+  }, []);
+
+  const openOrgDrawer = useCallback(
+    (orgId: string, preview?: Organization) => {
+      setDrawerOrgId(orgId);
+      if (preview) {
+        setSelectedOrg(preview);
+        setPendingTier(preview.tier);
+      }
+      setShowTierSelector(false);
+      setIsDrawerEditing(false);
+      setShowActivityPanel(false);
+      const next = new URLSearchParams(searchParams?.toString() || '');
+      next.set('org', orgId);
+      router.replace(`/super-admin/organizations?${next.toString()}`, { scroll: false });
+      fetchOrgDetails(orgId);
+    },
+    [fetchOrgDetails, router, searchParams]
+  );
+
+  const closeOrgDrawer = useCallback(() => {
+    setDrawerOrgId(null);
+    setSelectedOrg(null);
+    setDrawerError(null);
+    setShowTierSelector(false);
+    setIsDrawerEditing(false);
+    setShowActivityPanel(false);
+    const next = new URLSearchParams(searchParams?.toString() || '');
+    next.delete('org');
+    const qs = next.toString();
+    router.replace(qs ? `/super-admin/organizations?${qs}` : '/super-admin/organizations', {
+      scroll: false,
+    });
+  }, [router, searchParams]);
+
+  // Open drawer if ?org=<id> is present on initial load
+  useEffect(() => {
+    const qOrg = searchParams?.get('org');
+    if (qOrg && qOrg !== drawerOrgId) {
+      setDrawerOrgId(qOrg);
+      fetchOrgDetails(qOrg);
+    }
+  }, [searchParams, drawerOrgId, fetchOrgDetails]);
+
+  // Close drawer on Escape & keep focus inside drawer
+  useEffect(() => {
+    if (!drawerOrgId) return;
+    drawerRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (confirmState) setConfirmState(null);
+        else closeOrgDrawer();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerOrgId, confirmState, closeOrgDrawer]);
+
+  const runDrawerAction = async (
+    orgId: string,
+    action: string,
+    payload: Record<string, any> = {}
+  ) => {
+    setActionBusy(action);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+
+      const res = await fetch(`/api/v1/super-admin/organizations/${orgId}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ action, ...payload }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Action failed');
+      }
+      showToast(json.message || 'Updated successfully');
+      await Promise.all([fetchOrganizations(), fetchOrgDetails(orgId)]);
+      return json;
+    } catch (err: any) {
+      showToast(err?.message || 'Action failed', 'error');
+      throw err;
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      fetchOrganizations();
+    }, 200);
+    return () => clearTimeout(t);
+  }, [fetchOrganizations]);
+
+  const filteredOrgs = orgs;
+
+  const currentPageIds = orgs.map((o) => o.id);
+  const allOnPageSelected =
+    currentPageIds.length > 0 && currentPageIds.every((id) => selectedIds.includes(id));
+
+  const toggleSelectAllOrgs = (checked: boolean) => {
+    if (checked) {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...currentPageIds])));
+    } else {
+      setSelectedIds((prev) => prev.filter((id) => !currentPageIds.includes(id)));
+    }
+  };
+  const toggleSelectOrg = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+  const handleSelectAllMatching = async () => {
+    try {
+      const { rows } = await fetchAllExportOrgs();
+      setSelectedIds(rows.map((r) => r.id));
+      showToast(`Selected all ${rows.length} matching organizations`);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to select all organizations', 'error');
+    }
+  };
+
+  const patchOrganization = async (payload: Record<string, any>) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+    const res = await fetch('/api/v1/super-admin/organizations', {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || 'Update failed');
+    }
+  };
+
+  const handleAddNote = async () => {
+    if (!newNoteText.trim() || !selectedOrg) return;
+    const text = newNoteText.trim();
+    const optimisticNote = {
+      id: `temp-${Date.now()}`,
+      text,
+      author: 'You',
+      created_at: new Date().toISOString(),
+    };
+    const prevNotes = selectedOrg.notes;
+    setSelectedOrg({ ...selectedOrg, notes: [optimisticNote, ...prevNotes] });
     setNewNoteText('');
+    try {
+      await runDrawerAction(selectedOrg.id, 'add_note', { note: text });
+    } catch {
+      setSelectedOrg({ ...selectedOrg, notes: prevNotes });
+    }
   };
 
   const handleToggleBlock = () => {
     if (!selectedOrg) return;
-    const newStatus = selectedOrg.status === 'Blocked' ? 'Active' : 'Blocked';
-    const updated = { ...selectedOrg, status: newStatus as Organization['status'] };
-    setSelectedOrg(updated);
-    setOrgs(orgs.map((o) => (o.id === updated.id ? updated : o)));
-    setShowBlockInput(false);
-    setBlockReason('');
+    if (selectedOrg.status === 'Blocked') {
+      setConfirmState({
+        title: `Unblock ${selectedOrg.name}?`,
+        message: 'This will restore dashboard access for this organization.',
+        confirmLabel: 'Unblock Organization',
+        onConfirm: async () => {
+          await runDrawerAction(selectedOrg.id, 'toggle_block');
+          setConfirmState(null);
+        },
+      });
+      return;
+    }
+    setBlockReasonInput('');
+    setBlockModal({ ids: [selectedOrg.id], name: selectedOrg.name });
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex">
       {/* Left Sidebar */}
       <SuperAdminSidebar />
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        {/* Top Navbar / Header Bar */}
-        <header className="h-16 bg-white border-b border-slate-200/90 px-6 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
-          <div className="flex items-center gap-3">
-            <h1 className="text-base font-bold text-slate-900">Organizations Directory</h1>
-          </div>
+      <div className="flex-1 flex flex-col min-w-0">
+        <SuperAdminTopHeader searchPlaceholder="Global search..." />
 
-          <div className="flex items-center gap-3">
-            <div className="relative w-48 sm:w-64">
-              <Search className="absolute left-3 w-4 h-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search"
-                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-full border border-slate-200 focus:outline-none focus:border-cyan-500 transition"
-              />
+        {/* Inner Content Area (24px spacing) */}
+        <main className="px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+          {/* Page Header Row: Title + Subtitle left, Add Organization far right */}
+          <div className="flex items-center justify-between gap-4 w-full">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight truncate">
+                Organizations Directory
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5 truncate">
+                Manage tenant incubators, subscription tiers, and billing health.
+              </p>
             </div>
-
-            <button className="relative p-2 rounded-full border border-slate-200 hover:bg-slate-50 transition text-slate-600">
-              <Bell className="w-4 h-4" />
-              <span className="absolute top-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
-                1
-              </span>
-            </button>
 
             <button
-              onClick={() => alert('New organization modal')}
-              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer"
+              type="button"
+              onClick={() => setIsAddOrgOpen(true)}
+              aria-label="Add Organization"
+              title="Add Organization"
+              className="h-10 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 shrink-0 ml-auto cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
               <Plus className="w-4 h-4" />
-              <span>Add Organization</span>
+              <span className="hidden sm:inline">Add Organization</span>
             </button>
-          </div>
-        </header>
-
-        {/* Inner Content Area */}
-        <main className="p-6 sm:p-8 space-y-5 flex-1">
-          {/* Section Tab Header */}
-          <div className="border-b border-slate-200 flex items-center justify-between">
-            <div className="flex items-center gap-6">
-              <button className="pb-3 text-sm font-bold text-blue-600 border-b-2 border-blue-600 -mb-[1px]">
-                Organizations Management
-              </button>
-            </div>
           </div>
 
           {/* Filters & Search Toolbar */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3 flex-1">
-              <div className="relative flex-1 min-w-[240px]">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 flex-1">
+              <div className="relative flex-1 min-w-[220px]">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setPage(1);
+                  }}
                   placeholder="Search by org name, admin email..."
-                  className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-cyan-500 transition"
+                  className="w-full h-9 pl-10 pr-4 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-cyan-500 focus-visible:ring-2 focus-visible:ring-sky-500/30 transition"
                 />
               </div>
 
@@ -309,11 +655,14 @@ export default function OrganizationsPage() {
               <div className="relative">
                 <select
                   value={tierFilter}
-                  onChange={(e) => setTierFilter(e.target.value)}
-                  className="appearance-none pl-3 pr-8 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none cursor-pointer"
+                  onChange={(e) => {
+                    setTierFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
                 >
-                  <option value="All">Tier: All (Free/Pro/Enterprise)</option>
-                  <option value="Free">Tier: Free</option>
+                  <option value="All">Tier: All</option>
+                  <option value="Free Tier">Tier: Free Tier</option>
                   <option value="Pro">Tier: Pro</option>
                   <option value="Enterprise">Tier: Enterprise</option>
                 </select>
@@ -324,8 +673,11 @@ export default function OrganizationsPage() {
               <div className="relative">
                 <select
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="appearance-none pl-3 pr-8 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none cursor-pointer"
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
                 >
                   <option value="All">Status: All</option>
                   <option value="Active">Status: Active</option>
@@ -339,8 +691,11 @@ export default function OrganizationsPage() {
               <div className="relative">
                 <select
                   value={paymentFilter}
-                  onChange={(e) => setPaymentFilter(e.target.value)}
-                  className="appearance-none pl-3 pr-8 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none cursor-pointer"
+                  onChange={(e) => {
+                    setPaymentFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
                 >
                   <option value="All">Payment: All</option>
                   <option value="Paid">Payment: Paid</option>
@@ -349,34 +704,119 @@ export default function OrganizationsPage() {
                 </select>
                 <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
               </div>
+
+              {(searchQuery.trim() !== '' ||
+                tierFilter !== 'All' ||
+                statusFilter !== 'All' ||
+                paymentFilter !== 'All') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setTierFilter('All');
+                      setStatusFilter('All');
+                      setPaymentFilter('All');
+                      setPage(1);
+                    }}
+                    className="text-xs font-semibold text-blue-600 hover:underline px-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded"
+                  >
+                    Clear filters
+                  </button>
+                )}
             </div>
 
-            <div className="flex items-center gap-3 self-end md:self-auto">
+            <div className="flex items-center gap-2.5 self-end lg:self-auto">
               <div className="relative">
-                <button className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700">
-                  <span>Sort: Recent</span>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                </button>
+                <select
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value as any);
+                    setPage(1);
+                  }}
+                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
+                >
+                  <option value="recent">Sort: Recent</option>
+                  <option value="name_asc">Sort: Name (A–Z)</option>
+                  <option value="startups_desc">Sort: Most Startups</option>
+                  <option value="users_desc">Sort: Most Users</option>
+                </select>
+                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
               </div>
 
-              <button
-                onClick={() => alert('Exporting organizations to CSV...')}
-                className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:border-slate-300 transition"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export CSV</span>
-              </button>
+              {/* Unified Export Dropdown */}
+              <div className="relative" ref={exportMenuRef}>
+                <button
+                  type="button"
+                  disabled={orgs.length === 0 || Boolean(exportingType)}
+                  aria-haspopup="menu"
+                  aria-expanded={exportMenuOpen}
+                  onClick={() => setExportMenuOpen((v) => !v)}
+                  className="h-9 flex items-center gap-1.5 px-3 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                >
+                  {exportingType ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>{exportingType ? 'Exporting...' : 'Export'}</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                </button>
+
+                {exportMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-1.5 w-44 bg-white rounded-xl border border-slate-200 shadow-lg py-1 z-30 text-xs"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleExportCsv}
+                      className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 font-medium flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:bg-slate-50"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Export as CSV</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleExportPdf}
+                      className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 font-medium flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:bg-slate-50"
+                    >
+                      <FileDown className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Export as PDF</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
           {/* Organizations Data Table */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+            {allOnPageSelected && totalCount > orgs.length && selectedIds.length < totalCount && (
+              <div className="px-4 py-2 bg-sky-50 border-b border-sky-100 text-xs text-sky-900 flex items-center justify-center gap-2">
+                <span>All {orgs.length} organizations on this page are selected.</span>
+                <button
+                  type="button"
+                  onClick={handleSelectAllMatching}
+                  className="font-bold text-blue-600 hover:underline cursor-pointer"
+                >
+                  Select all {totalCount}
+                </button>
+              </div>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50/70 border-b border-slate-200/80 text-slate-500 font-medium text-xs">
+                <thead className="sticky top-16 z-10 bg-slate-50/95 backdrop-blur-xs border-b border-slate-200/80 text-slate-500 font-medium text-xs">
                   <tr>
                     <th className="p-4 w-10">
-                      <input type="checkbox" className="rounded border-slate-300" />
+                      <input
+                        type="checkbox"
+                        aria-label="Select current page organizations"
+                        checked={allOnPageSelected}
+                        onChange={(e) => toggleSelectAllOrgs(e.target.checked)}
+                        className="w-4 h-4 rounded border-slate-300 text-sky-600 accent-sky-600 focus:ring-sky-500 cursor-pointer"
+                      />
                     </th>
                     <th className="py-4 px-3">Organization Name</th>
                     <th className="py-4 px-3">Admin Name</th>
@@ -391,394 +831,1139 @@ export default function OrganizationsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                  {filteredOrgs.map((org, index) => {
-                    const isSelected = selectedOrg?.id === org.id;
-
-                    return (
-                      <tr
-                        key={org.id}
-                        onClick={() => setSelectedOrg(org)}
-                        className={`hover:bg-cyan-50/40 transition cursor-pointer group ${
-                          isSelected ? 'bg-cyan-50/60' : index === 0 ? 'bg-cyan-50/20' : ''
-                        }`}
-                      >
-                        <td className="p-4" onClick={(e) => e.stopPropagation()}>
-                          <input type="checkbox" className="rounded border-slate-300" />
-                        </td>
-                        <td className="py-4 px-3">
-                          <span className="font-bold text-slate-900 group-hover:text-blue-600 transition">
-                            {org.name}
-                          </span>
-                        </td>
-                        <td className="py-4 px-3 text-slate-600">{org.adminName}</td>
-                        <td className="py-4 px-3">
-                          <span className="font-semibold text-slate-800">
-                            {org.tier} Tier
-                          </span>
-                        </td>
-                        <td className="py-4 px-3 text-center font-bold text-slate-800">{org.usersCount}</td>
-                        <td className="py-4 px-3 text-center font-bold text-slate-800">{org.startupsCount}</td>
-                        <td className="py-4 px-3">
-                          {org.paymentStatus === 'Paid' && (
-                            <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold text-xs">
-                              <CheckCircle2 className="w-3.5 h-3.5 fill-emerald-500 text-white" />
-                              Paid
-                            </span>
-                          )}
-                          {org.paymentStatus === 'Overdue' && (
-                            <span className="inline-flex items-center gap-1 text-amber-600 font-semibold text-xs">
-                              <AlertTriangle className="w-3.5 h-3.5 fill-amber-500 text-white" />
-                              Overdue
-                            </span>
-                          )}
-                          {org.paymentStatus === 'Suspended' && (
-                            <span className="inline-flex items-center gap-1 text-rose-600 font-semibold text-xs">
-                              <XCircle className="w-3.5 h-3.5 fill-rose-500 text-white" />
-                              Suspended
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-4 px-3 text-slate-600">{org.lastPayment}</td>
-                        <td className="py-4 px-3 text-slate-600">{org.nextBilling}</td>
-                        <td className="py-4 px-3">
-                          {org.status === 'Active' && (
-                            <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold text-xs">
-                              <CheckCircle2 className="w-3.5 h-3.5 fill-emerald-500 text-white" />
-                              Active
-                            </span>
-                          )}
-                          {org.status === 'Suspended' && (
-                            <span className="inline-flex items-center gap-1 text-rose-600 font-semibold text-xs">
-                              <XCircle className="w-3.5 h-3.5 fill-rose-500 text-white" />
-                              Suspended
-                            </span>
-                          )}
-                          {org.status === 'Blocked' && (
-                            <span className="inline-flex items-center gap-1 text-rose-600 font-semibold text-xs">
-                              <XCircle className="w-3.5 h-3.5 fill-rose-500 text-white" />
-                              Blocked
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-4 px-4 text-center" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            onClick={() => setSelectedOrg(org)}
-                            className="p-1 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition"
-                          >
-                            <MoreHorizontal className="w-4 h-4" />
-                          </button>
-                        </td>
+                  {loading ? (
+                    [1, 2, 3, 4].map((n) => (
+                      <tr key={n} className="animate-pulse">
+                        <td className="p-4"><div className="w-4 h-4 bg-slate-200 rounded" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-36" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-28" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-16" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-8 mx-auto" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-8 mx-auto" /></td>
+                        <td className="py-4 px-3"><div className="h-5 bg-slate-200 rounded-full w-16" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-20" /></td>
+                        <td className="py-4 px-3"><div className="h-4 bg-slate-200 rounded w-20" /></td>
+                        <td className="py-4 px-3"><div className="h-5 bg-slate-200 rounded-full w-16" /></td>
+                        <td className="py-4 px-4"><div className="h-4 bg-slate-200 rounded w-6 mx-auto" /></td>
                       </tr>
-                    );
-                  })}
+                    ))
+                  ) : loadError ? (
+                    <tr>
+                      <td colSpan={11} className="py-12 px-6 text-center">
+                        <p className="text-xs font-semibold text-rose-600">{loadError}</p>
+                        <button
+                          type="button"
+                          onClick={fetchOrganizations}
+                          className="mt-3 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+                        >
+                          Retry
+                        </button>
+                      </td>
+                    </tr>
+                  ) : filteredOrgs.length === 0 ? (
+                    <tr>
+                      <td colSpan={11} className="py-14 px-6 text-center">
+                        <Building2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                        <p className="text-sm font-semibold text-slate-700">No organizations found</p>
+                        <p className="text-xs text-slate-400 mt-0.5">Try adjusting your search or filters.</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredOrgs.map((org) => {
+                      const isSelected = selectedOrg?.id === org.id;
+                      const isRowChecked = selectedIds.includes(org.id);
+
+                      return (
+                        <tr
+                          key={org.id}
+                          onClick={() => openOrgDrawer(org.id, org)}
+                          className={`hover:bg-slate-50/90 transition cursor-pointer group ${isRowChecked ? 'bg-sky-50/50' : isSelected ? 'bg-cyan-50/50' : ''
+                            }`}
+                        >
+                          <td className="p-4" onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${org.name}`}
+                              checked={isRowChecked}
+                              onChange={() => toggleSelectOrg(org.id)}
+                              className="w-4 h-4 rounded border-slate-300 text-sky-600 accent-sky-600 focus:ring-sky-500 cursor-pointer"
+                            />
+                          </td>
+                          <td className="py-4 px-3">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[11px] flex items-center justify-center shrink-0">
+                                {org.name
+                                  .split(' ')
+                                  .map((w) => w[0])
+                                  .join('')
+                                  .slice(0, 2)
+                                  .toUpperCase()}
+                              </div>
+                              <span className="font-bold text-slate-900 group-hover:text-blue-600 transition truncate">
+                                {org.name}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-4 px-3 text-slate-600">{org.adminName}</td>
+                          <td className="py-4 px-3">
+                            <span className="font-semibold text-slate-800">
+                              {org.tier}
+                            </span>
+                          </td>
+                          <td className="py-4 px-3 text-center font-bold text-slate-800 tabular-nums">{org.usersCount}</td>
+                          <td className="py-4 px-3 text-center font-bold text-slate-800 tabular-nums">{org.startupsCount}</td>
+                          <td className="py-4 px-3">
+                            {org.paymentStatus === 'Paid' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px]">
+                                <CheckCircle2 className="w-3 h-3" />
+                                Paid
+                              </span>
+                            )}
+                            {org.paymentStatus === 'Overdue' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold text-[11px]">
+                                <AlertTriangle className="w-3 h-3" />
+                                Overdue
+                              </span>
+                            )}
+                            {org.paymentStatus === 'Suspended' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold text-[11px]">
+                                <XCircle className="w-3 h-3" />
+                                Suspended
+                              </span>
+                            )}
+                            {org.paymentStatus === 'Pending' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 font-semibold text-[11px]">
+                                <Clock className="w-3 h-3" />
+                                Pending
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-4 px-3 text-slate-600 tabular-nums">{org.lastPayment}</td>
+                          <td className="py-4 px-3 text-slate-600 tabular-nums">{org.nextBilling}</td>
+                          <td className="py-4 px-3">
+                            {org.status === 'Active' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[11px]">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Active
+                              </span>
+                            )}
+                            {org.status === 'Suspended' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold text-[11px]">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                Suspended
+                              </span>
+                            )}
+                            {org.status === 'Blocked' && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold text-[11px]">
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                Blocked
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-4 px-4 text-right relative" onClick={(e) => e.stopPropagation()}>
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openOrgDrawer(org.id, org)}
+                                title="View organization"
+                                aria-label={`View ${org.name}`}
+                                className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => setOpenKebabId(openKebabId === org.id ? null : org.id)}
+                                title="More actions"
+                                aria-label={`More actions for ${org.name}`}
+                                className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                              >
+                                <MoreVertical className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+
+                            {openKebabId === org.id && (
+                              <div className="absolute right-4 top-12 z-30 w-40 bg-white rounded-xl border border-slate-200 shadow-lg py-1 text-left text-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenKebabId(null);
+                                    openOrgDrawer(org.id, org);
+                                    setShowTierSelector(true);
+                                  }}
+                                  className="w-full px-3 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2 cursor-pointer"
+                                >
+                                  <Sliders className="w-3.5 h-3.5 text-slate-400" />
+                                  <span>Edit Tier</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenKebabId(null);
+                                    if (org.status === 'Blocked') {
+                                      setConfirmState({
+                                        title: `Unblock ${org.name}?`,
+                                        message: 'Restore access for this organization?',
+                                        confirmLabel: 'Unblock',
+                                        onConfirm: async () => {
+                                          await runDrawerAction(org.id, 'toggle_block');
+                                          setConfirmState(null);
+                                        },
+                                      });
+                                    } else {
+                                      setBlockReasonInput('');
+                                      setBlockModal({ ids: [org.id], name: org.name });
+                                    }
+                                  }}
+                                  className={`w-full px-3 py-2 font-medium flex items-center gap-2 cursor-pointer ${
+                                    org.status === 'Blocked'
+                                      ? 'hover:bg-emerald-50 text-emerald-700'
+                                      : 'hover:bg-rose-50 text-rose-600'
+                                  }`}
+                                >
+                                  <Ban className="w-3.5 h-3.5" />
+                                  <span>{org.status === 'Blocked' ? 'Unblock' : 'Block'}</span>
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
 
             {/* Table Footer / Pagination Controls */}
             <div className="p-4 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
-              <span className="text-slate-500">
-                Showing 1-{filteredOrgs.length} of 124 organizations
+              <span className="text-slate-500 tabular-nums">
+                {totalCount === 0
+                  ? 'Showing 0 organizations'
+                  : `Showing ${(page - 1) * limit + 1}-${Math.min(page * limit, totalCount)} of ${totalCount} organizations`}
               </span>
 
               <div className="flex items-center gap-4">
                 <div className="flex items-center gap-2 text-slate-600">
                   <span>Rows</span>
                   <div className="relative">
-                    <select className="appearance-none pl-2 pr-6 py-1 rounded-lg border border-slate-200 bg-white font-semibold text-xs focus:outline-none">
-                      <option>25 per page</option>
-                      <option>50 per page</option>
-                      <option>100 per page</option>
+                    <select
+                      value={limit}
+                      onChange={(e) => {
+                        setLimit(Number(e.target.value));
+                        setPage(1);
+                      }}
+                      className="appearance-none pl-2 pr-6 py-1 rounded-lg border border-slate-200 bg-white font-semibold text-xs focus:outline-none cursor-pointer"
+                    >
+                      <option value={10}>10 per page</option>
+                      <option value={25}>25 per page</option>
+                      <option value={50}>50 per page</option>
+                      <option value={100}>100 per page</option>
                     </select>
                     <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 pointer-events-none" />
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1">
-                  <button className="px-3 py-1 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50">
-                    Previous
-                  </button>
-                  <button className="w-7 h-7 rounded-lg bg-cyan-50 border border-cyan-300 text-blue-600 font-bold text-xs">
-                    1
-                  </button>
-                  <button className="w-7 h-7 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs">
-                    2
-                  </button>
-                  <button className="w-7 h-7 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs">
-                    3
-                  </button>
-                  <button className="px-3 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">
-                    Next
-                  </button>
-                </div>
+                {(() => {
+                  const totalPages = Math.max(1, Math.ceil(totalCount / limit));
+                  return (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={page <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        className="px-3 py-1 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                      >
+                        Previous
+                      </button>
+                      <span className="px-2.5 py-1 rounded-lg bg-cyan-50 border border-cyan-300 text-blue-600 font-bold text-xs tabular-nums">
+                        {page} / {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={page >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        className="px-3 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           </div>
         </main>
       </div>
 
-      {/* Organization Details Right Slide-over Drawer matching image */}
-      {selectedOrg && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end">
-          <div className="bg-white w-full max-w-[760px] h-full shadow-2xl border-l border-slate-200/90 flex flex-col justify-between overflow-y-auto p-7 sm:p-8 space-y-5 animate-in slide-in-from-right duration-200">
-            {/* Top Close Button */}
-            <div className="flex justify-end">
-              <button
-                onClick={() => setSelectedOrg(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {/* Add Organization Drawer */}
+      <AddOrganizationDrawer
+        isOpen={isAddOrgOpen}
+        onClose={() => setIsAddOrgOpen(false)}
+        pricingTiers={pricingTiers}
+        onCreated={({ id, name, credentials }) => {
+          setIsAddOrgOpen(false);
+          setSortBy('recent');
+          setPage(1);
+          showToast(`Organization "${name}" created.`);
+          setCreatedCredentials({
+            orgId: id,
+            orgName: name,
+            email: credentials.email,
+            password: credentials.password,
+          });
+          fetchOrganizations();
+        }}
+      />
 
-            {/* Header: Logo, Name, Status, Website */}
-            <div className="flex items-start gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-[#0f172a] flex items-center justify-center text-cyan-400 p-2 shrink-0 shadow-md">
-                <svg className="w-9 h-9" viewBox="0 0 32 32" fill="none">
-                  <rect x="5" y="5" width="14" height="14" rx="4" stroke="#2563eb" strokeWidth="3" />
-                  <rect x="13" y="13" width="14" height="14" rx="4" stroke="#06b6d4" strokeWidth="3" />
-                </svg>
-              </div>
+      {/* One-time Credentials Success Dialog */}
+      {createdCredentials && (() => {
+        const loginUrl =
+          typeof window !== 'undefined' ? `${window.location.origin}/login` : '/login';
+        const copyAllText = [
+          `Organization: ${createdCredentials.orgName}`,
+          `Login URL: ${loginUrl}`,
+          `Email: ${createdCredentials.email}`,
+          `Password: ${createdCredentials.password}`,
+        ].join('\n');
 
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-                    {selectedOrg.name}
-                  </h2>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
-                    ● Active Tenant • Health 99%
-                  </span>
+        return (
+          <div className="fixed inset-0 z-[75] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 text-xs">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-5 h-5" />
                 </div>
-
-                <a
-                  href={selectedOrg.website}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
-                >
-                  <span>{selectedOrg.website}</span>
-                  <span className="text-[10px]">↗</span>
-                </a>
-              </div>
-            </div>
-
-            {/* 2-Column Info Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs text-slate-700 pt-1">
-              <div className="space-y-1.5">
-                <p>Admin Name: <span className="font-semibold text-slate-900">{selectedOrg.adminName}</span></p>
-                <div className="flex items-center gap-1.5">
-                  <span>Email:</span>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(selectedOrg.adminEmail);
-                      alert('Copied email: ' + selectedOrg.adminEmail);
-                    }}
-                    className="font-semibold text-slate-900 hover:text-cyan-600 flex items-center gap-1 group"
-                    title="Click to copy email"
-                  >
-                    <span>{selectedOrg.adminEmail}</span>
-                    <Copy className="w-3 h-3 text-slate-400 group-hover:text-cyan-600" />
-                  </button>
-                </div>
-                <p>Contact Person: <span className="font-semibold text-slate-900">Alex Vance</span></p>
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5">
-                  <span>Phone:</span>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(selectedOrg.phone);
-                      alert('Copied phone: ' + selectedOrg.phone);
-                    }}
-                    className="font-semibold text-slate-900 hover:text-cyan-600 flex items-center gap-1 group"
-                    title="Click to copy phone"
-                  >
-                    <span>{selectedOrg.phone}</span>
-                    <Copy className="w-3 h-3 text-slate-400 group-hover:text-cyan-600" />
-                  </button>
-                </div>
-                <p>Address: <span className="font-semibold text-slate-900">{selectedOrg.address}</span></p>
-              </div>
-            </div>
-
-            {/* Action Buttons Toolbar (2 Rows) */}
-            <div className="space-y-2 pt-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => alert(`Upgrading ${selectedOrg.name} to Pro`)}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-bold text-xs shadow-xs transition"
-                >
-                  Upgrade to Pro / Change Tier
-                </button>
-
-                <button
-                  onClick={() => alert(`Payment reminder email sent to ${selectedOrg.billingEmail}`)}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition"
-                >
-                  <Mail className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Send Payment Reminder</span>
-                </button>
-
-                <button
-                  onClick={() => alert('View invoices modal')}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition"
-                >
-                  <FileText className="w-3.5 h-3.5 text-slate-400" />
-                  <span>View Invoices</span>
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => alert('View activity log')}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1.5 transition"
-                >
-                  <span>↺</span>
-                  <span>View Activity Log</span>
-                </button>
-
-                <button
-                  onClick={() => alert('Trial extended by 14 days')}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition"
-                >
-                  Extend Trial (+14 Days)
-                </button>
-
-                <button
-                  onClick={handleToggleBlock}
-                  className="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100/70 text-rose-600 font-semibold text-xs flex items-center gap-1.5 transition"
-                >
-                  <Ban className="w-3.5 h-3.5" />
-                  <span>{selectedOrg.status === 'Blocked' ? 'Unblock Organization' : 'Block Organization'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Current Subscription Plan Card */}
-            <div className="rounded-2xl border border-blue-200/90 bg-slate-50/60 p-5 space-y-3.5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900">Current Subscription Plan</h3>
-                <span className="px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-xs font-semibold">
-                  Tier: Incubator Pro Tier
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-4 text-xs">
-                <p>Monthly Cost: <span className="font-bold text-slate-900">${selectedOrg.cost}.00/mo</span></p>
-                <p>Billing Email: <span className="font-bold text-slate-900">{selectedOrg.billingEmail}</span></p>
-                <p>Trial Remaining: <span className="font-bold text-slate-900">12 Days Left</span></p>
-              </div>
-
-              {/* Quota Progress Bar */}
-              <div className="space-y-1">
-                <div className="flex justify-between text-xs font-medium text-slate-700">
-                  <span>Startups Usage: 64 of 100 Startups (64%)</span>
-                </div>
-                <div className="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
-                  <div
-                    style={{ width: '64%' }}
-                    className="h-full bg-gradient-to-r from-blue-600 to-cyan-400 rounded-full"
-                  />
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {createdCredentials.orgName} Created
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Share these with the organization admin. Password must be changed on first login.
+                  </p>
                 </div>
               </div>
 
-              {/* 6 Features Badges */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+              <div className="space-y-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
                 {[
-                  '1-on-1 Mentorship CRM',
-                  'Custom Subdomain',
-                  'Demo Day Investor Portal',
-                  'Automated Stripe Billing',
-                  'Data Export & Analytics',
-                  'Priority Support',
-                ].map((feat) => (
-                  <span
-                    key={feat}
-                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-700 text-[11px] font-medium flex items-center gap-1.5 shadow-2xs"
+                  { label: 'Organization Name', value: createdCredentials.orgName, toastMsg: 'Organization name copied' },
+                  { label: 'Login URL', value: loginUrl, toastMsg: 'Login URL copied' },
+                  { label: 'Email', value: createdCredentials.email, toastMsg: 'Email copied' },
+                  { label: 'Password', value: createdCredentials.password, toastMsg: 'Password copied' },
+                ].map((item, idx) => (
+                  <div
+                    key={item.label}
+                    className={`flex items-center justify-between gap-2 ${
+                      idx > 0 ? 'pt-2 border-t border-slate-200/80' : ''
+                    }`}
                   >
-                    <Check className="w-3 h-3 text-cyan-600 stroke-[3]" />
-                    <span className="truncate">{feat}</span>
-                  </span>
+                    <div className="min-w-0">
+                      <span className="text-[11px] text-slate-400 block">{item.label}</span>
+                      <span className="font-semibold text-slate-900 truncate block tabular-nums">
+                        {item.value}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(item.value);
+                        showToast(item.toastMsg);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" />
+                      <span>Copy</span>
+                    </button>
+                  </div>
                 ))}
               </div>
-            </div>
 
-            {/* Recent Invoices Table (Last 5 Billing Cycles) */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900">Recent Invoices (Last 5 Billing Cycles)</h3>
+              <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(copyAllText);
+                      showToast('All credentials copied');
+                    }}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy all</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      exportArba360Pdf({
+                        title: `${createdCredentials.orgName} Onboarding`,
+                        subtitle: 'Super Admin Provisioning Summary',
+                        columns: ['Organization', 'Login URL', 'Admin Email', 'Temporary Password'],
+                        rows: [
+                          [
+                            createdCredentials.orgName,
+                            loginUrl,
+                            createdCredentials.email,
+                            createdCredentials.password,
+                          ],
+                        ],
+                        fileName: `arba360-${createdCredentials.orgName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-onboarding.pdf`,
+                      })
+                    }
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>PDF</span>
+                  </button>
+                </div>
+
                 <button
-                  onClick={() => alert('View all invoices')}
-                  className="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1"
+                  type="button"
+                  onClick={() => {
+                    const newId = createdCredentials.orgId;
+                    setCreatedCredentials(null);
+                    openOrgDrawer(newId);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer"
                 >
-                  <span>View All Invoices</span>
-                  <span>→</span>
+                  Done &amp; Open
                 </button>
               </div>
+            </div>
+          </div>
+        );
+      })()}
 
-              <div className="border border-slate-200/90 rounded-xl overflow-hidden text-xs">
-                <table className="w-full text-left">
-                  <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                    {[
-                      { id: '#INV-2026-09', date: 'Sep 12, 2026', amount: '$499.00' },
-                      { id: '#INV-2026-08', date: 'Aug 12, 2026', amount: '$499.00' },
-                      { id: '#INV-2026-07', date: 'Jul 12, 2026', amount: '$499.00' },
-                      { id: '#INV-2026-06', date: 'Jun 12, 2026', amount: '$499.00' },
-                      { id: '#INV-2026-05', date: 'May 12, 2026', amount: '$499.00' },
-                    ].map((row) => (
-                      <tr key={row.id} className="hover:bg-slate-50/80 transition">
-                        <td className="py-2.5 px-4 font-bold text-slate-900">{row.id}</td>
-                        <td className="py-2.5 px-4 text-slate-600">{row.date}</td>
-                        <td className="py-2.5 px-4 font-bold text-slate-900">{row.amount}</td>
-                        <td className="py-2.5 px-4">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
-                            Paid
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4 text-right">
-                          <button
-                            onClick={() => alert(`Downloading ${row.id}`)}
-                            className="text-slate-600 hover:text-blue-600 font-semibold inline-flex items-center gap-1"
+      {/* Floating Bottom-Center Bulk Action Bar */}
+      <div
+        aria-hidden={selectedIds.length === 0}
+        className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-40 transition-all duration-200 ${
+          selectedIds.length > 0
+            ? 'translate-y-0 opacity-100'
+            : 'translate-y-6 opacity-0 pointer-events-none'
+        }`}
+      >
+        <div className="bg-slate-900 text-white rounded-xl shadow-2xl border border-slate-800 px-3 py-2 flex items-center gap-2 text-xs whitespace-nowrap">
+          <span className="font-semibold px-2 tabular-nums">
+            {selectedIds.length} selected
+          </span>
+
+          <div className="h-5 w-px bg-slate-700" />
+
+          <button
+            type="button"
+            disabled={Boolean(actionBusy)}
+            onClick={() =>
+              setConfirmState({
+                title: `Unblock ${selectedIds.length} organization${selectedIds.length === 1 ? '' : 's'}?`,
+                message: `Restore Active status and dashboard access for ${selectedIds.length} selected organization${selectedIds.length === 1 ? '' : 's'}?`,
+                confirmLabel: 'Unblock',
+                onConfirm: async () => {
+                  setActionBusy('bulk_unblock');
+                  try {
+                    await patchOrganization({ ids: selectedIds, status: 'Active' });
+                    showToast(`Unblocked ${selectedIds.length} organization(s)`);
+                    setSelectedIds([]);
+                    setConfirmState(null);
+                    fetchOrganizations();
+                  } catch (err: any) {
+                    showToast(err?.message || 'Failed to update', 'error');
+                  } finally {
+                    setActionBusy(null);
+                  }
+                },
+              })
+            }
+            className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+          >
+            {actionBusy === 'bulk_unblock' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Check className="w-3.5 h-3.5" />
+            )}
+            <span>Unblock</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={Boolean(actionBusy)}
+            onClick={() => {
+              setBlockReasonInput('');
+              setBlockModal({
+                ids: selectedIds,
+                name: `${selectedIds.length} organization${selectedIds.length === 1 ? '' : 's'}`,
+                isBulk: true,
+              });
+            }}
+            className="h-9 px-3 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+          >
+            {actionBusy === 'bulk_block' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Ban className="w-3.5 h-3.5" />
+            )}
+            <span>Block</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={Boolean(exportingType)}
+            onClick={handleExportCsv}
+            className="h-9 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+          >
+            {exportingType ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            <span>Export selected</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label="Clear selection"
+            title="Clear selection"
+            onClick={() => setSelectedIds([])}
+            className="h-9 w-9 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white inline-flex items-center justify-center transition cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Toast */}
+      {toast && (
+        <div
+          className={`fixed bottom-5 right-5 z-[70] px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold text-white flex items-center gap-2 ${toast.type === 'success' ? 'bg-slate-900' : 'bg-rose-600'
+            }`}
+        >
+          <span>{toast.message}</span>
+        </div>
+      )}
+
+      {/* Block Reason Modal */}
+      {blockModal && (
+        <div
+          onClick={() => setBlockModal(null)}
+          className="fixed inset-0 z-[65] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const reason = blockReasonInput.trim();
+              if (!reason) return;
+              setActionBusy('block_org');
+              try {
+                if (blockModal.isBulk) {
+                  await patchOrganization({
+                    ids: blockModal.ids,
+                    status: 'Blocked',
+                    reason,
+                  });
+                  showToast(`Blocked ${blockModal.ids.length} organization(s)`);
+                  setSelectedIds([]);
+                  fetchOrganizations();
+                } else {
+                  await runDrawerAction(blockModal.ids[0], 'toggle_block', { reason });
+                }
+                setBlockModal(null);
+                setBlockReasonInput('');
+              } catch (err: any) {
+                showToast(err?.message || 'Failed to block organization', 'error');
+              } finally {
+                setActionBusy(null);
+              }
+            }}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-xs"
+          >
+            <h3 className="text-sm font-bold text-slate-900">Block {blockModal.name}?</h3>
+            <p className="text-slate-600 leading-relaxed">
+              This will immediately sign out and block dashboard access for all users in this organization.
+            </p>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Reason <span className="text-rose-600">*</span>
+              </label>
+              <textarea
+                required
+                rows={3}
+                value={blockReasonInput}
+                onChange={(e) => setBlockReasonInput(e.target.value)}
+                placeholder="Enter reason for blocking..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-rose-500 resize-none"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setBlockModal(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={Boolean(actionBusy) || !blockReasonInput.trim()}
+                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {actionBusy === 'block_org' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Confirm</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Confirmation Dialog */}
+      {confirmState && (
+        <div
+          onClick={() => setConfirmState(null)}
+          className="fixed inset-0 z-[65] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-xs"
+          >
+            <h3 className="text-sm font-bold text-slate-900">{confirmState.title}</h3>
+            <p className="text-slate-600 leading-relaxed">{confirmState.message}</p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmState(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(actionBusy)}
+                onClick={confirmState.onConfirm}
+                className={`px-3.5 py-2 rounded-xl text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${confirmState.destructive
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-blue-600 hover:bg-blue-700'
+                  }`}
+              >
+                {actionBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{confirmState.confirmLabel}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Organization Details Right Slide-over Drawer */}
+      {drawerOrgId && (
+        <div
+          onClick={closeOrgDrawer}
+          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end transition-opacity"
+        >
+          <div
+            ref={drawerRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedOrg ? `${selectedOrg.name} details` : 'Organization details'}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full sm:max-w-[560px] h-full shadow-2xl border-l border-slate-200/90 sm:rounded-l-2xl flex flex-col overflow-hidden animate-in slide-in-from-right duration-200 focus:outline-none"
+          >
+            {/* Sticky Header */}
+            <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-xs border-b border-slate-200/80 px-5 sm:px-6 py-4 space-y-3 shrink-0">
+              <div className="flex items-start justify-between gap-3">
+                {selectedOrg ? (
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    {selectedOrg.logo ? (
+                      <img
+                        src={selectedOrg.logo}
+                        alt={selectedOrg.name}
+                        className="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0 shadow-xs"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-cyan-500 text-white font-extrabold text-base flex items-center justify-center shrink-0 shadow-xs">
+                        {selectedOrg.name
+                          .split(' ')
+                          .map((w) => w[0])
+                          .join('')
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0 space-y-1">
+                      <h2 className="text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                        {selectedOrg.name}
+                      </h2>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                            selectedOrg.status === 'Active'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : selectedOrg.status === 'Suspended'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              selectedOrg.status === 'Active'
+                                ? 'bg-emerald-500'
+                                : selectedOrg.status === 'Suspended'
+                                  ? 'bg-amber-500'
+                                  : 'bg-rose-500'
+                            }`}
+                          />
+                          {selectedOrg.status}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-semibold">
+                          {selectedOrg.planDisplayName || selectedOrg.tier}
+                        </span>
+                        {selectedOrg.website && (
+                          <a
+                            href={selectedOrg.website}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline ml-0.5"
                           >
-                            <span>⤓</span>
-                            <span>[Download PDF]</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                            <Globe className="w-3 h-3" />
+                            <span>Website</span>
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <span className="text-xs font-semibold text-slate-400">Organization Details</span>
+                )}
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {selectedOrg && (
+                    <button
+                      type="button"
+                      onClick={() => setIsDrawerEditing((v) => !v)}
+                      className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                        isDrawerEditing
+                          ? 'bg-slate-900 text-white hover:bg-slate-800'
+                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {isDrawerEditing ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Done</span>
+                        </>
+                      ) : (
+                        <>
+                          <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                          <span>Edit</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Close drawer"
+                    onClick={closeOrgDrawer}
+                    className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
+
+              {selectedOrg?.status === 'Blocked' && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold">Organization Blocked: </span>
+                    <span>{selectedOrg.blockReason || 'Access restricted by Super Admin.'}</span>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Internal Admin Notes Section */}
-            <div className="space-y-2 pt-1">
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-bold text-slate-900">Internal Admin Notes</h3>
-                <span className="text-slate-400 text-xs">🔒 (Confidential)</span>
-              </div>
+            {/* Scrollable Body */}
+            <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-4">
+              {drawerLoading && !selectedOrg ? (
+                <div className="space-y-4 animate-pulse py-2">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="h-20 bg-slate-100 rounded-xl" />
+                    <div className="h-20 bg-slate-100 rounded-xl" />
+                    <div className="h-20 bg-slate-100 rounded-xl" />
+                  </div>
+                  <div className="h-28 bg-slate-100 rounded-xl" />
+                  <div className="h-36 bg-slate-100 rounded-xl" />
+                  <div className="h-32 bg-slate-100 rounded-xl" />
+                </div>
+              ) : drawerError && !selectedOrg ? (
+                <div className="py-16 text-center space-y-3">
+                  <AlertTriangle className="w-8 h-8 text-rose-500 mx-auto" />
+                  <p className="text-sm font-semibold text-slate-800">{drawerError}</p>
+                  <button
+                    type="button"
+                    onClick={() => fetchOrgDetails(drawerOrgId)}
+                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              ) : selectedOrg ? (
+                <>
+                  {/* Edit Mode Controls */}
+                  {isDrawerEditing && (
+                    <div className="rounded-xl border border-blue-200/80 bg-blue-50/40 p-4 space-y-3 text-xs">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-700">
+                        Manage Organization
+                      </p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <select
+                          value={pendingTier}
+                          onChange={(e) => setPendingTier(e.target.value as any)}
+                          className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-800"
+                        >
+                          <option value="Free Tier">Free Tier</option>
+                          <option value="Pro">Pro</option>
+                          <option value="Enterprise">Enterprise</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              title: `Change tier to ${pendingTier}?`,
+                              message: `Update ${selectedOrg.name}'s subscription tier to ${pendingTier}?`,
+                              confirmLabel: 'Confirm Tier Change',
+                              onConfirm: async () => {
+                                await runDrawerAction(selectedOrg.id, 'change_tier', {
+                                  tier: pendingTier,
+                                });
+                                setConfirmState(null);
+                              },
+                            })
+                          }
+                          className="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer"
+                        >
+                          Apply
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              title: 'Extend Trial by 14 Days?',
+                              message: `Extend ${selectedOrg.name}'s trial end date by 14 days?`,
+                              confirmLabel: 'Extend +14 Days',
+                              onConfirm: async () => {
+                                await runDrawerAction(selectedOrg.id, 'extend_trial');
+                                setConfirmState(null);
+                              },
+                            })
+                          }
+                          className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
+                        >
+                          Extend Trial (+14d)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              title: 'Send Payment Reminder?',
+                              message: `Send a reminder for the latest unpaid invoice to ${selectedOrg.billingEmail || selectedOrg.adminEmail || 'this organization'}?`,
+                              confirmLabel: 'Send Reminder',
+                              onConfirm: async () => {
+                                await runDrawerAction(selectedOrg.id, 'send_reminder');
+                                setConfirmState(null);
+                              },
+                            })
+                          }
+                          className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Mail className="w-3.5 h-3.5 text-slate-400" />
+                          <span>Send Reminder</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleToggleBlock}
+                          className={`h-8 px-3 rounded-lg border font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                            selectedOrg.status === 'Blocked'
+                              ? 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
+                              : 'border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600'
+                          }`}
+                        >
+                          <Ban className="w-3.5 h-3.5" />
+                          <span>{selectedOrg.status === 'Blocked' ? 'Unblock' : 'Block'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newNoteText}
-                  onChange={(e) => setNewNoteText(e.target.value)}
-                  placeholder="Add private internal note about this organization..."
-                  className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
-                />
-                <button
-                  onClick={handleAddNote}
-                  className="px-4 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs transition cursor-pointer shrink-0"
-                >
-                  Add Note
-                </button>
-              </div>
+                  {/* 3 Stat Cards */}
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-3.5 shadow-2xs">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Users
+                      </p>
+                      <p className="text-lg font-extrabold text-slate-900 mt-1 tabular-nums">
+                        {selectedOrg.usersCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-3.5 shadow-2xs">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Startups
+                      </p>
+                      <p className="text-lg font-extrabold text-slate-900 mt-1 tabular-nums">
+                        {selectedOrg.startupsCount}
+                        <span className="text-xs font-medium text-slate-400">
+                          /{selectedOrg.maxStartups}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-3.5 shadow-2xs">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Monthly Cost
+                      </p>
+                      <p className="text-lg font-extrabold text-slate-900 mt-1 tabular-nums">
+                        ₹{Math.round(selectedOrg.cost * 83).toLocaleString('en-IN')}
+                      </p>
+                    </div>
+                  </div>
 
-              <p className="text-xs text-slate-700 pt-1">
-                <span className="font-semibold text-slate-900">Note: </span>
-                Spoke with founder Alex on Sep 10: plans to add 15 new startups next quarter.
-                <span className="text-slate-400 ml-1.5">— by Root Admin • 2 days ago</span>
-              </p>
+                  {/* Contact Card */}
+                  <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Contact
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <p className="text-[11px] text-slate-400">Admin</p>
+                        <p className="font-semibold text-slate-900 mt-0.5">
+                          {selectedOrg.adminName || '—'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-slate-400">Email</p>
+                        {selectedOrg.adminEmail ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(selectedOrg.adminEmail);
+                              showToast(`Copied ${selectedOrg.adminEmail}`);
+                            }}
+                            className="font-semibold text-slate-900 hover:text-blue-600 inline-flex items-center gap-1.5 mt-0.5 group cursor-pointer truncate max-w-full"
+                            title="Copy email"
+                          >
+                            <span className="truncate">{selectedOrg.adminEmail}</span>
+                            <Copy className="w-3 h-3 text-slate-400 group-hover:text-blue-600 shrink-0" />
+                          </button>
+                        ) : (
+                          <p className="text-slate-400 mt-0.5">—</p>
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-slate-400">Phone</p>
+                        <p className="font-semibold text-slate-900 mt-0.5 tabular-nums">
+                          {selectedOrg.phone || '—'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-slate-400">Address</p>
+                        <p className="font-semibold text-slate-900 mt-0.5">
+                          {selectedOrg.address || '—'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Subscription Card */}
+                  {(() => {
+                    const pct =
+                      selectedOrg.maxStartups > 0
+                        ? Math.min(100, Math.round((selectedOrg.startupsCount / selectedOrg.maxStartups) * 100))
+                        : 0;
+                    return (
+                      <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3.5">
+                        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          Subscription
+                        </h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                          <div>
+                            <p className="text-[11px] text-slate-400">Plan</p>
+                            <p className="font-semibold text-slate-900 mt-0.5">
+                              {selectedOrg.planDisplayName || `${selectedOrg.tier} Tier`}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-slate-400">Billing Email</p>
+                            <p className="font-semibold text-slate-900 mt-0.5 truncate">
+                              {selectedOrg.billingEmail || '—'}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-slate-400">Trial</p>
+                            <p className="font-semibold text-slate-900 mt-0.5 tabular-nums">
+                              {selectedOrg.trialDaysLeft === null || selectedOrg.trialDaysLeft === undefined
+                                ? 'None'
+                                : selectedOrg.trialDaysLeft > 0
+                                  ? `${selectedOrg.trialDaysLeft} Days Left`
+                                  : 'Expired'}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[11px] text-slate-400">Next Billing</p>
+                            <p className="font-semibold text-slate-900 mt-0.5 tabular-nums">
+                              {selectedOrg.nextBilling || '—'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5 pt-1">
+                          <div className="flex justify-between text-xs font-medium text-slate-600 tabular-nums">
+                            <span>Startups Usage</span>
+                            <span>
+                              {selectedOrg.startupsCount} / {selectedOrg.maxStartups} ({pct}%)
+                            </span>
+                          </div>
+                          <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              style={{ width: `${pct}%` }}
+                              className="h-full bg-gradient-to-r from-blue-600 to-cyan-400 rounded-full transition-all"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Recent Invoices Card */}
+                  <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Recent Invoices
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => router.push(`/super-admin/invoices?org=${selectedOrg.id}`)}
+                        className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                      >
+                        View All →
+                      </button>
+                    </div>
+                    {selectedOrg.invoices.length === 0 ? (
+                      <p className="text-xs text-slate-400 py-3 text-center">
+                        No invoices recorded yet.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-slate-100 text-xs">
+                        {selectedOrg.invoices.map((row) => (
+                          <div key={row.id} className="py-2.5 flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900 tabular-nums truncate">
+                                {row.invoice_number || row.id}
+                              </p>
+                              <p className="text-[11px] text-slate-400 tabular-nums">{row.date}</p>
+                            </div>
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <span className="font-bold text-slate-900 tabular-nums">
+                                ₹{Math.round(Number(row.amount || 0) * 83).toLocaleString('en-IN')}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                  row.status.toLowerCase() === 'paid'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : row.status.toLowerCase() === 'overdue' ||
+                                        row.status.toLowerCase() === 'unpaid'
+                                      ? 'bg-amber-50 text-amber-700'
+                                      : 'bg-rose-50 text-rose-700'
+                                }`}
+                              >
+                                {row.status}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Activity Log Card (always visible, timeline style) */}
+                  <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Activity Log
+                    </h3>
+                    {selectedOrg.activityLogs && selectedOrg.activityLogs.length > 0 ? (
+                      <div className="relative pl-4 border-l border-slate-200 space-y-3 text-xs">
+                        {selectedOrg.activityLogs.map((log) => (
+                          <div key={log.id} className="relative">
+                            <span className="absolute -left-[21px] top-1.5 w-2 h-2 rounded-full bg-blue-500 ring-4 ring-white" />
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-slate-700 font-medium leading-snug">
+                                {log.description || log.action}
+                              </p>
+                              <span className="text-[11px] text-slate-400 shrink-0 tabular-nums">
+                                {formatRelativeTime(log.created_at)}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-400">No activity recorded yet.</p>
+                    )}
+                  </div>
+
+                  {/* Internal Notes Card */}
+                  <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Internal Notes
+                      </h3>
+                      <span className="inline-flex items-center gap-1 text-slate-400 text-[11px]">
+                        <Lock className="w-3 h-3" />
+                        Confidential
+                      </span>
+                    </div>
+
+                    {isDrawerEditing && (
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={newNoteText}
+                          onChange={(e) => setNewNoteText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleAddNote();
+                          }}
+                          placeholder="Add private internal note..."
+                          className="flex-1 h-9 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddNote}
+                          disabled={!newNoteText.trim()}
+                          className="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer shrink-0"
+                        >
+                          Add Note
+                        </button>
+                      </div>
+                    )}
+
+                    {selectedOrg.notes.length === 0 ? (
+                      <p className="text-xs text-slate-400">No internal notes yet.</p>
+                    ) : (
+                      <div className="space-y-2 text-xs">
+                        {selectedOrg.notes.map((n, idx) => (
+                          <div
+                            key={n.id || idx}
+                            className="rounded-lg bg-slate-50/80 border border-slate-100 px-3 py-2 text-slate-700"
+                          >
+                            <p>{n.text}</p>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              {n.author} • {n.time || formatRelativeTime(n.created_at)}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : null}
             </div>
           </div>
         </div>

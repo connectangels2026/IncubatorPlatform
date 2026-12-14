@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { StartupItem } from "./types";
 import { UserCheck, TrendingUp, Handshake, Rocket, Mail, CheckCircle, Check, LayoutDashboard, CalendarDays } from "lucide-react";
-import { apiClient } from "@/frontend/lib/apiClient";
+import { apiClient } from "@/services/apiClient";
 
 interface StartupListProps {
   startups: StartupItem[];
@@ -46,35 +46,46 @@ export const StartupList: React.FC<StartupListProps> = ({
     e.stopPropagation();
     setInvitingId(startup.id);
     try {
-      const res = await apiClient(`/api/v1/startups/${startup.id}/invite-founder`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        if (data.emailSent) {
-          showToast(`✅ Invitation email sent to ${startup.founderEmail || startup.founder_email || "founder"}!`, "success");
+      const orgId = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
+      const res = await apiClient.post(
+        `/startups/${startup.id}/invite-founder`,
+        {},
+        { headers: orgId ? { 'x-org-id': orgId } : undefined }
+      );
+      const data = res.data || {};
+      if (data.success) {
+        if (data.emailSent || data.email_sent) {
+          showToast(
+            data.message ||
+              `✅ Password setup email sent to ${startup.founderEmail || startup.founder_email || "founder"}!`,
+            "success"
+          );
         } else if (data.link) {
           try {
             await navigator.clipboard.writeText(data.link);
             if (data.emailError) {
-              showToast(`⚠️ Email not sent (${data.emailError}). Link copied to clipboard!`, "error");
+              showToast(`⚠️ Email not sent (${data.emailError}). Setup link copied to clipboard!`, "error");
             } else {
-              showToast("✅ Invitation link copied to clipboard! Share it with the founder.", "success");
+              showToast("✅ Setup link copied to clipboard! Share it with the founder.", "success");
             }
           } catch {
-            showToast("✅ Invitation sent! Link: " + data.link, "success");
+            showToast("✅ Invitation ready! Link: " + data.link, "success");
           }
         } else {
-          showToast("✅ Invitation email sent to " + (startup.founderEmail || startup.founder_email || "founder"), "success");
+          showToast(
+            data.message ||
+              "✅ Invitation email sent to " + (startup.founderEmail || startup.founder_email || "founder"),
+            "success"
+          );
         }
         if (onInviteFounder) onInviteFounder(startup);
       } else {
         showToast(data.error || "Failed to send invitation", "error");
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Invite founder error:", err);
-      showToast("Network error. Please try again.", "error");
+      const errMsg = err?.response?.data?.error || err?.message || "Failed to send invitation. Please try again.";
+      showToast(errMsg, "error");
     } finally {
       setInvitingId(null);
     }

@@ -8,13 +8,10 @@ import {
   Ban,
   AlertTriangle,
   UserPlus,
-  Search,
-  Bell,
   Sliders,
   FileText,
   Mail,
   TrendingUp,
-  LayoutDashboard,
   Shield,
   X,
   CheckCircle2,
@@ -23,10 +20,12 @@ import {
 } from 'lucide-react';
 
 import SuperAdminSidebar from '@/frontend/components/super-admin/Sidebar';
+import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
 import { supabase } from '@/backend/lib/supabase';
 
 export default function SuperAdminDashboard() {
   const [activeFilter, setActiveFilter] = useState<'month' | 'quarter' | 'year'>('month');
+  const [searchQuery, setSearchQuery] = useState('');
   const [activeModal, setActiveModal] = useState<'pending' | 'reminders' | 'pricing' | null>(null);
   const [reminderSent, setReminderSent] = useState(false);
   const [dashboardData, setDashboardData] = useState<any>(null);
@@ -60,120 +59,82 @@ export default function SuperAdminDashboard() {
   const areaPath = `${linePath} L 680,210 L 50,210 Z`;
 
   return (
-    <div className="min-h-screen bg-[#f3f5f8] text-slate-800 font-sans select-none antialiased flex">
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans select-none antialiased flex">
       {/* Left Navigation Sidebar */}
       <SuperAdminSidebar />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        {/* Top Navbar */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-xs">
-        <div className="w-full px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-4">
-          {/* Page Title */}
-          <h1 className="text-base font-bold text-slate-900">Dashboard Overview</h1>
-
-          {/* Search Bar */}
-          <div className="hidden md:flex items-center relative w-96">
-            <Search className="absolute left-3.5 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search"
-              className="w-full pl-10 pr-4 py-2 text-xs bg-white border border-slate-200 rounded-full focus:outline-none focus:border-cyan-500 shadow-2xs transition"
-            />
-          </div>
-
-          {/* Right Profile & Alert */}
-          <div className="flex items-center gap-4">
-            <button className="relative p-2 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition shadow-2xs">
-              <Bell className="w-4 h-4" />
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
-                1
-              </span>
-            </button>
-
-            <div className="flex items-center gap-2.5 pl-1">
-              <div className="w-9 h-9 rounded-full bg-slate-200 overflow-hidden border border-slate-300">
-                <img
-                  src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
-                  alt="Admin"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <span className="hidden sm:block text-xs font-semibold text-slate-800">Admin</span>
-            </div>
-          </div>
-        </div>
-      </header>
+        <SuperAdminTopHeader
+          title="Dashboard Overview"
+          subtitle="Global multi-tenant governance, revenue, and organization health."
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search organizations, invoices..."
+        />
 
       {/* Main Container */}
-      <main className="w-full px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Page Title & Filter Toggle */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-13 h-13 rounded-2xl bg-gradient-to-tr from-blue-600 via-blue-500 to-cyan-400 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
-              <LayoutDashboard className="w-7 h-7" />
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Filter Toggle & Export */}
+        <div className="flex items-center justify-end gap-3 flex-wrap">
+            {/* Time Filter Pill */}
+            <div className="inline-flex rounded-full bg-white border border-slate-200 p-1 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setActiveFilter('month')}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                  activeFilter === 'month'
+                    ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                This Month
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveFilter('quarter')}
+                className={`px-4 py-1.5 rounded-full text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                  activeFilter === 'quarter'
+                    ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                This Quarter
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveFilter('year')}
+                className={`px-4 py-1.5 rounded-full text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                  activeFilter === 'year'
+                    ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                This Year
+              </button>
             </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                Super Admin Platform Overview
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                Global multi-tenant governance, revenue, and organization health.
-              </p>
-            </div>
-          </div>
 
-          {/* Time Filter Pill */}
-          <div className="inline-flex rounded-full bg-white border border-slate-200 p-1 shadow-2xs self-start sm:self-auto">
+            {/* Export Report Button */}
             <button
-              onClick={() => setActiveFilter('month')}
-              className={`px-4 py-1.5 rounded-full text-xs font-bold transition ${
-                activeFilter === 'month'
-                  ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              type="button"
+              onClick={() => alert('Platform summary report exported successfully.')}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
-              This Month
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <span>Export Report</span>
             </button>
-            <button
-              onClick={() => setActiveFilter('quarter')}
-              className={`px-4 py-1.5 rounded-full text-xs font-medium transition ${
-                activeFilter === 'quarter'
-                  ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              This Quarter
-            </button>
-            <button
-              onClick={() => setActiveFilter('year')}
-              className={`px-4 py-1.5 rounded-full text-xs font-medium transition ${
-                activeFilter === 'year'
-                  ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              This Year
-            </button>
-          </div>
-
-          {/* Export Report Button */}
-          <button
-            onClick={() => alert('Platform summary report exported successfully.')}
-            className="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-xs"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Export Report</span>
-          </button>
         </div>
 
         {/* 5 KPI Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           {/* Card 1: Total Revenue */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex flex-col justify-between hover:shadow-sm transition">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-xs font-semibold text-slate-500">Total Revenue</p>
-                <p className="text-3xl font-extrabold text-slate-900 tracking-tight mt-1">$2,998</p>
+                <p className="text-2xl font-extrabold text-slate-900 tracking-tight mt-1 tabular-nums">
+                  ₹2,49,990
+                  <span className="text-xs font-medium text-slate-400 ml-1.5">$2,998</span>
+                </p>
               </div>
               <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
                 <Wallet className="w-5 h-5" />
@@ -265,18 +226,22 @@ export default function SuperAdminDashboard() {
 
             <div className="relative w-full h-64">
               {/* Y-Axis Labels */}
-              <div className="absolute left-0 top-0 bottom-6 w-12 flex flex-col justify-between text-[11px] text-slate-400 font-medium select-none">
-                <span>$4,000</span>
-                <span>$3,000</span>
-                <span>$2,000</span>
-                <span>$1,000</span>
-                <span>0</span>
+              <div className="absolute left-0 top-0 bottom-6 w-12 flex flex-col justify-between text-[11px] text-slate-400 font-medium select-none tabular-nums">
+                <span>₹3.2L</span>
+                <span>₹2.4L</span>
+                <span>₹1.6L</span>
+                <span>₹80K</span>
+                <span>₹0</span>
               </div>
 
               {/* Chart SVG */}
               <div className="ml-12 h-full flex flex-col justify-between">
                 <div className="relative flex-1 w-full">
                   <svg className="w-full h-full overflow-visible" viewBox="0 0 700 240" preserveAspectRatio="none">
+                    {/* Subtle horizontal gridlines */}
+                    {[40, 82, 124, 166, 210].map((y) => (
+                      <line key={y} x1="50" y1={y} x2="680" y2={y} stroke="#f1f5f9" strokeWidth="1" />
+                    ))}
                     <defs>
                       <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.45" />
@@ -317,9 +282,11 @@ export default function SuperAdminDashboard() {
                     <circle cx="510" cy="85" r="5" fill="#06b6d4" stroke="#ffffff" strokeWidth="2.5" />
                   </svg>
 
-                  {/* Floating tooltip matching image */}
-                  <div className="absolute left-[70%] -top-2 transform -translate-x-1/2 bg-white rounded-xl border border-slate-200 px-3.5 py-1.5 shadow-lg shadow-cyan-500/10 text-center pointer-events-none">
-                    <p className="text-xs font-extrabold text-slate-900 leading-tight">$2,998</p>
+                  {/* Floating tooltip */}
+                  <div className="absolute left-[70%] -top-2 transform -translate-x-1/2 bg-white rounded-xl border border-slate-200 px-3.5 py-1.5 shadow-sm text-center pointer-events-none">
+                    <p className="text-xs font-extrabold text-slate-900 leading-tight tabular-nums">
+                      ₹2,49,990 <span className="text-[10px] font-medium text-slate-400">$2,998</span>
+                    </p>
                     <p className="text-[10px] text-slate-400 font-medium">in September</p>
                   </div>
                 </div>
@@ -338,34 +305,40 @@ export default function SuperAdminDashboard() {
           <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs flex flex-col justify-between">
             <h2 className="text-sm font-bold text-slate-900 mb-2">Free vs Paid Ratio</h2>
 
-            {/* Donut Chart matching image */}
+            {/* Donut Chart with rounded caps & center label */}
             <div className="relative flex items-center justify-center my-6">
               <svg className="w-48 h-48 transform -rotate-90" viewBox="0 0 36 36">
                 {/* Background arc: Free (40%) */}
                 <circle
                   cx="18"
                   cy="18"
-                  r="14"
+                  r="13.5"
                   fill="transparent"
-                  stroke="#cbd5e1"
-                  strokeWidth="4"
-                  strokeDasharray="40 60"
-                  strokeDashoffset="-60"
+                  stroke="#e2e8f0"
+                  strokeWidth="5.2"
+                  strokeDasharray="36 64"
+                  strokeDashoffset="-62"
                   strokeLinecap="round"
                 />
                 {/* Foreground arc: Paid (60%) */}
                 <circle
                   cx="18"
                   cy="18"
-                  r="14"
+                  r="13.5"
                   fill="transparent"
                   stroke="#00c5ff"
-                  strokeWidth="4"
-                  strokeDasharray="57 43"
+                  strokeWidth="5.2"
+                  strokeDasharray="56 44"
                   strokeDashoffset="0"
                   strokeLinecap="round"
                 />
               </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <span className="text-2xl font-extrabold text-slate-900 tabular-nums leading-none">
+                  60%
+                </span>
+                <span className="text-xs font-medium text-slate-500 mt-1">Paid</span>
+              </div>
             </div>
 
             {/* Legend */}

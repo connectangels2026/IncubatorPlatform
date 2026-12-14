@@ -27,6 +27,7 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith('/incubator') ||
     pathname.startsWith('/startup/dashboard') ||
     pathname.startsWith('/mentor') ||
+    pathname.startsWith('/investor') ||
     pathname.includes('/status') ||
     pathname === '/choose-role';
 
