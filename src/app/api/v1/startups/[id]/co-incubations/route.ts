@@ -53,7 +53,27 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     if (error) throw error;
 
-    return NextResponse.json({ success: true, startup_id: id, data: coincubations || [] });
+    const rows = coincubations || [];
+    const missingMouIds = rows.filter((r: any) => !r.mou_document_url).map((r: any) => r.id);
+    const mouMap = new Map<string, string>();
+    if (missingMouIds.length > 0) {
+      const { data: mouRows } = await supabaseAdmin
+        .from('mous')
+        .select('collab_id, file_url')
+        .in('collab_id', missingMouIds);
+      for (const m of mouRows || []) {
+        if (m.collab_id && m.file_url && !mouMap.has(m.collab_id)) {
+          mouMap.set(m.collab_id, m.file_url);
+        }
+      }
+    }
+
+    const enriched = rows.map((r: any) => ({
+      ...r,
+      mou_document_url: r.mou_document_url || mouMap.get(r.id) || null,
+    }));
+
+    return NextResponse.json({ success: true, startup_id: id, data: enriched });
   } catch (error) {
     return handleApiError(error);
   }

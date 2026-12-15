@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  Activity,
   Bell,
   Building2,
   Calendar as CalendarIcon,
@@ -11,9 +12,12 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ClipboardCheck,
   Clock,
   Eye,
+  EyeOff,
   Info,
+  KeyRound,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -24,6 +28,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Star,
+  TrendingUp,
   User,
   Video,
   X,
@@ -107,6 +112,12 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
   const [userInfo, setUserInfo] = useState<any>(null);
   const [mentorData, setMentorData] = useState<any>(null);
   const [stats, setStats] = useState({
+    totalAssignedStartups: 0,
+    activeStartups: 0,
+    upcomingSessions: 0,
+    pendingFeedback: 0,
+    completedSessions: 0,
+    tasksAwaitingReview: 0,
     sessionsThisMonth: 0,
     hoursUsedThisMonth: 0,
     upcoming7Days: 0,
@@ -114,12 +125,12 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
     ratingCount: 0,
     ratingDistribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 } as Record<number, number>,
     ratingTrend: [] as number[],
-    activeStartups: 0,
   });
   const [sessions, setSessions] = useState<any[]>([]);
   const [startups, setStartups] = useState<any[]>([]);
   const [feedbackList, setFeedbackList] = useState<any[]>([]);
   const [actionQueue, setActionQueue] = useState<any[]>([]);
+  const [recentActivities, setRecentActivities] = useState<any[]>([]);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
@@ -174,6 +185,7 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
       setStartups(data.startups || []);
       setFeedbackList(data.feedbackList || []);
       setActionQueue(data.actionQueue || []);
+      setRecentActivities(data.recentActivities || []);
     } catch (err: any) {
       if (err?.response?.status === 401) {
         router.replace(`/login?redirect=${encodeURIComponent(pathname || '/mentor/dashboard')}`);
@@ -531,16 +543,29 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
         )}
 
         {/* Main Viewport */}
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 md:px-6 py-6">
+        <main className="flex-1 w-full px-4 md:px-6 lg:px-8 py-6">
           {loading ? (
             <div className="space-y-6 animate-pulse">
-              <div className="h-8 bg-slate-200 rounded w-1/4" />
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="h-28 bg-white border border-slate-200 rounded-xl p-4" />
+              <div className="flex items-center justify-between">
+                <div className="h-8 bg-slate-200 rounded-lg w-48" />
+                <div className="h-9 bg-slate-200 rounded-lg w-64" />
+              </div>
+              <div className="h-12 bg-white border border-slate-200 rounded-xl" />
+              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+                {[1, 2, 3, 4, 5, 6].map((i) => (
+                  <div key={i} className="h-24 bg-white border border-slate-200 rounded-xl p-4" />
                 ))}
               </div>
-              <div className="h-64 bg-white border border-slate-200 rounded-xl" />
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="lg:col-span-2 space-y-6">
+                  <div className="h-56 bg-white border border-slate-200 rounded-xl" />
+                  <div className="h-48 bg-white border border-slate-200 rounded-xl" />
+                </div>
+                <div className="space-y-6">
+                  <div className="h-52 bg-white border border-slate-200 rounded-xl" />
+                  <div className="h-44 bg-white border border-slate-200 rounded-xl" />
+                </div>
+              </div>
             </div>
           ) : (
             <>
@@ -551,7 +576,7 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
                   actionQueue={actionQueue}
                   sessions={sessions}
                   startups={startups}
-                  feedbackList={feedbackList}
+                  recentActivities={recentActivities}
                   onToggleAvailable={handleToggleAvailable}
                   onMutate={mutateMentor}
                   onRefresh={loadDashboard}
@@ -613,8 +638,11 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
                 <ProfileView
                   userInfo={userInfo}
                   mentorData={mentorData}
+                  stats={stats}
+                  feedbackList={feedbackList}
                   onMutate={mutateMentor}
                   onRefresh={loadDashboard}
+                  onToast={showToast}
                 />
               )}
             </>
@@ -808,7 +836,7 @@ function DashboardView({
   actionQueue,
   sessions,
   startups,
-  feedbackList,
+  recentActivities = [],
   onToggleAvailable,
   onMutate,
   onRefresh,
@@ -816,17 +844,78 @@ function DashboardView({
   const router = useRouter();
   const [meetingLinkSessionId, setMeetingLinkSessionId] = useState<string | null>(null);
   const [meetingLinkInput, setMeetingLinkInput] = useState('');
+  const [declineTarget, setDeclineTarget] = useState<any | null>(null);
+  const [declineReason, setDeclineReason] = useState('');
+  const [submittingActionId, setSubmittingActionId] = useState<string | null>(null);
 
   const completeness = mentorData?.completeness ?? 0;
   const upcomingSessions = sessions.filter((s: any) => s.status === 'Confirmed' || s.status === 'Pending');
   const nextSession = upcomingSessions[0];
   const weeklyGrid = mentorData?.availability_json?.weekly_grid || EMPTY_GRID;
 
+  const statCards = [
+    {
+      label: 'Total Assigned Startups',
+      value: stats.totalAssignedStartups ?? startups.length,
+      icon: Building2,
+      tone: 'bg-blue-50 text-[#2563EB]',
+    },
+    {
+      label: 'Active Startups',
+      value: stats.activeStartups ?? startups.length,
+      icon: TrendingUp,
+      tone: 'bg-emerald-50 text-emerald-600',
+    },
+    {
+      label: 'Upcoming Sessions',
+      value: stats.upcomingSessions ?? upcomingSessions.length,
+      icon: CalendarIcon,
+      tone: 'bg-indigo-50 text-indigo-600',
+    },
+    {
+      label: 'Pending Feedback',
+      value: stats.pendingFeedback ?? 0,
+      icon: MessageSquare,
+      tone: 'bg-amber-50 text-amber-600',
+    },
+    {
+      label: 'Completed Sessions',
+      value: stats.completedSessions ?? 0,
+      icon: CheckCircle2,
+      tone: 'bg-teal-50 text-teal-600',
+    },
+    {
+      label: 'Tasks Awaiting Review',
+      value: stats.tasksAwaitingReview ?? 0,
+      icon: ClipboardCheck,
+      tone: 'bg-rose-50 text-rose-600',
+    },
+  ];
+
+  const recentAssignedStartups = useMemo(() => {
+    return [...startups]
+      .sort((a: any, b: any) => {
+        const ta = a.assignedAt ? new Date(a.assignedAt).getTime() : 0;
+        const tb = b.assignedAt ? new Date(b.assignedAt).getTime() : 0;
+        return tb - ta;
+      })
+      .slice(0, 5);
+  }, [startups]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-[#1A2151]">Dashboard</h1>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl font-semibold text-[#1A2151]">Dashboard</h1>
+            <span
+              title={`${stats.ratingCount || 0} feedback responses`}
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200"
+            >
+              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+              <span>{stats.avgRating > 0 ? `${stats.avgRating} avg` : 'No ratings'}</span>
+            </span>
+          </div>
           <p className="text-sm text-slate-500 mt-1">
             {actionQueue.length} pending {actionQueue.length === 1 ? 'action' : 'actions'} ·{' '}
             {nextSession ? `next session ${nextSession.date} at ${nextSession.startTime}` : 'no upcoming session'}
@@ -861,214 +950,64 @@ function DashboardView({
         </div>
       </div>
 
-      {/* Slim Progress / Review Banner */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center space-x-3">
+      {/* Compact Profile Completion Banner */}
+      <div className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className={`w-9 h-9 rounded-full border flex items-center justify-center shrink-0 ${
+            className={`w-7 h-7 rounded-full border flex items-center justify-center shrink-0 ${
               mentorData?.is_active
                 ? 'bg-blue-50 border-blue-200 text-[#2563EB]'
                 : 'bg-amber-50 border-amber-200 text-amber-700'
             }`}
           >
-            <Info className="w-5 h-5" />
+            <Info className="w-3.5 h-3.5" />
           </div>
-          <div>
-            <p className="text-sm font-medium text-slate-900">
-              {mentorData?.is_active
-                ? `Active mentor at ${mentorData?.organization?.name || 'Incubator'}`
-                : `Application under review by ${mentorData?.organization?.name || 'your incubator'}`}{' '}
-              · Profile {completeness}% complete
-            </p>
-            <p className="text-xs text-slate-500">
-              Keep your availability slots and SME specialization updated for founder matching.
-            </p>
-          </div>
+          <p className="text-xs font-medium text-slate-700 truncate">
+            {mentorData?.is_active
+              ? `Active mentor at ${mentorData?.organization?.name || 'Incubator'}`
+              : `Under review by ${mentorData?.organization?.name || 'your incubator'}`}{' '}
+            · Profile {completeness}% complete
+          </p>
         </div>
-        <div className="w-full md:w-48 flex items-center space-x-2">
-          <div className="flex-1 bg-slate-100 rounded-full h-2 overflow-hidden">
-            <div className="bg-[#2563EB] h-full rounded-full" style={{ width: `${completeness}%` }} />
+        <div className="flex items-center gap-2.5 shrink-0 sm:w-48">
+          <div className="flex-1 bg-slate-100 rounded-full h-1.5 overflow-hidden">
+            <div className="bg-[#2563EB] h-full rounded-full transition-all" style={{ width: `${completeness}%` }} />
           </div>
-          <span className="text-xs font-semibold text-slate-700">{completeness}%</span>
+          <span className="text-[11px] font-semibold text-slate-700 tabular-nums">{completeness}%</span>
+          <Link href="/mentor/profile" className="text-[11px] font-medium text-[#2563EB] hover:underline">
+            Update
+          </Link>
         </div>
       </div>
 
-      {/* 4 Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Sessions this month</span>
-            <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#2563EB] flex items-center justify-center">
-              <CalendarIcon className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-2">
-            <div className="text-2xl font-bold text-[#1A2151]">{stats.sessionsThisMonth}</div>
-            <p className="text-[11px] text-slate-500 mt-0.5">Scheduled &amp; completed</p>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Upcoming (7 days)</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-2">
-            <div className="text-2xl font-bold text-[#1A2151]">{stats.upcoming7Days}</div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              {nextSession ? `Next ${nextSession.date} ${nextSession.startTime}` : 'No upcoming slots'}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Average rating</span>
-            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Star className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-2 flex items-end justify-between">
-            <div>
-              <div className="text-2xl font-bold text-[#1A2151]">
-                {stats.avgRating > 0 ? stats.avgRating : '—'}
+      {/* 6 Stat Cards (1 row on lg, 3x2 on tablet, 1-col on mobile) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+        {statCards.map((c) => {
+          const Icon = c.icon;
+          return (
+            <div
+              key={c.label}
+              className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between hover:border-slate-300 transition-colors"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${c.tone}`}>
+                  <Icon className="w-4 h-4" />
+                </div>
+                <span className="text-2xl font-bold text-[#1A2151] tabular-nums">{c.value}</span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                From {stats.ratingCount} feedback {stats.ratingCount === 1 ? 'response' : 'responses'}
-              </p>
+              <p className="text-xs font-medium text-slate-500 mt-3 leading-snug">{c.label}</p>
             </div>
-            <svg className="w-16 h-8 text-[#2563EB] stroke-current fill-none" viewBox="0 0 60 25">
-              {(() => {
-                const pts: number[] = Array.isArray(stats.ratingTrend) && stats.ratingTrend.length >= 2 ? stats.ratingTrend : [];
-                if (pts.length < 2) {
-                  return <line x1="0" y1="20" x2="60" y2="20" strokeWidth="1.5" strokeDasharray="3 3" className="text-slate-300" />;
-                }
-                const d = pts
-                  .map((val, idx) => {
-                    const x = (idx / (pts.length - 1)) * 60;
-                    const y = 22 - ((Math.min(5, Math.max(1, val)) - 1) / 4) * 18;
-                    return `${idx === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-                  })
-                  .join(' ');
-                return <path d={d} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
-              })()}
-            </svg>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Portfolio startups</span>
-            <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
-              <Building2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-2">
-            <div className="text-2xl font-bold text-[#1A2151]">{stats.activeStartups}</div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              In {mentorData?.organization?.name || 'organization'}
-            </p>
-          </div>
-        </div>
+          );
+        })}
       </div>
 
-      {/* Main 2/3 + Right Rail 1/3 */}
+      {/* Two-column layout: Main 2/3 + Side 1/3 */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          {/* Needs Your Action */}
+          {/* Upcoming Mentoring Sessions (next 5) */}
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-semibold text-[#1A2151]">Needs your action</h2>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-[#2563EB]">
-                {actionQueue.length} pending
-              </span>
-            </div>
-
-            {actionQueue.length === 0 ? (
-              <div className="py-8 text-center border border-dashed border-slate-200 rounded-lg">
-                <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
-                <p className="text-sm font-medium text-slate-700">All caught up!</p>
-                <p className="text-xs text-slate-500">No pending requests or feedback items.</p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {actionQueue.map((item: any) => (
-                  <div
-                    key={item.id}
-                    className="p-4 rounded-lg border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div>
-                      <div className="flex items-center space-x-2">
-                        <span className="font-medium text-sm text-slate-900">{item.title}</span>
-                        <span className="text-[10px] text-slate-400">· {item.date}</span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-1">{item.subtitle}</p>
-                    </div>
-
-                    <div className="flex items-center space-x-2 shrink-0">
-                      {item.type === 'session_confirm' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMeetingLinkSessionId(item.sessionId);
-                              setMeetingLinkInput(mentorData?.calendar_url || 'https://meet.google.com/');
-                            }}
-                            className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-700 hover:bg-slate-50"
-                          >
-                            Link
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await onMutate(
-                                { action: 'update_session', session_id: item.sessionId, status: 'confirmed' },
-                                'Session confirmed'
-                              );
-                              await onRefresh();
-                            }}
-                            className="px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
-                          >
-                            Confirm
-                          </button>
-                        </>
-                      )}
-
-                      {item.type === 'feedback_due' && (
-                        <button
-                          type="button"
-                          onClick={() => router.push('/mentor/feedback')}
-                          className="px-3 py-1.5 text-xs font-medium rounded-lg bg-[#2563EB] text-white hover:bg-blue-700"
-                        >
-                          Write feedback
-                        </button>
-                      )}
-
-                      {item.type === 'notification' && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await onMutate({ action: 'dismiss_notification', notification_id: item.notificationId });
-                            await onRefresh();
-                          }}
-                          className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-600 hover:bg-slate-50"
-                        >
-                          Dismiss
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Upcoming Sessions Timeline */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-semibold text-[#1A2151]">Upcoming sessions timeline</h2>
+              <h2 className="text-base font-semibold text-[#1A2151]">Upcoming mentoring sessions</h2>
               <Link
                 href="/mentor/sessions"
                 className="text-xs text-[#2563EB] font-medium hover:underline flex items-center space-x-1"
@@ -1079,73 +1018,48 @@ function DashboardView({
             </div>
 
             {upcomingSessions.length === 0 ? (
-              <div className="py-8 text-center border border-dashed border-slate-200 rounded-lg text-xs text-slate-500">
-                No upcoming mentorship sessions scheduled yet.
+              <div className="py-8 text-center border border-dashed border-slate-200 rounded-xl text-xs text-slate-500">
+                No upcoming mentoring sessions scheduled yet.
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {upcomingSessions.slice(0, 5).map((session: any) => {
                   const diffMs = session.timestamp - Date.now();
                   const durationMs = (Number(session.durationMinutes) || 60) * 60000;
                   const canJoin = Boolean(session.meetingLink) && diffMs <= 10 * 60000 && diffMs >= -durationMs;
-                  const isStartingSoon = diffMs <= 10 * 60000 && diffMs >= -15 * 60000;
                   return (
                     <div
                       key={session.id}
-                      className="p-4 rounded-xl border border-slate-200 hover:border-blue-200 transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                      className="p-3.5 rounded-xl border border-slate-200 hover:border-blue-200 hover:bg-slate-50/50 transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
                     >
-                      <div className="flex items-start space-x-3">
+                      <div className="flex items-center gap-3 min-w-0">
                         <AvatarBadge name={session.startupName} src={session.startupLogo} />
-                        <div>
-                          <div className="flex items-center space-x-2">
-                            <span className="font-semibold text-sm text-slate-900">{session.startupName}</span>
-                            <span className="text-xs text-slate-400">· {session.date}</span>
-                          </div>
-                          <p className="text-xs font-medium text-slate-700 mt-0.5">{session.title}</p>
-                          <div className="flex items-center space-x-2 mt-2">
-                            <span className="text-[11px] text-slate-500">{session.time}</span>
-                            <span className="text-slate-300">•</span>
-                            <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                              {session.mode}
-                            </span>
-                            {isStartingSoon && (
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                                Join open
-                              </span>
-                            )}
-                          </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 truncate">{session.startupName}</p>
+                          <p className="text-xs text-slate-500 truncate">
+                            {session.date} · {session.time || session.startTime} · {session.title}
+                          </p>
                         </div>
                       </div>
 
-                      <div className="flex items-center space-x-2 shrink-0 w-full sm:w-auto justify-end">
-                        {session.meetingLink ? (
-                          canJoin ? (
-                            <a
-                              href={session.meetingLink}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="px-3 py-1.5 text-xs font-medium rounded-lg flex items-center space-x-1.5 transition-colors bg-emerald-600 hover:bg-emerald-700 text-white"
-                            >
-                              <Video className="w-3.5 h-3.5" />
-                              <span>Join</span>
-                            </a>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled
-                              title="Join unlocks 10 minutes before session start"
-                              className="px-3 py-1.5 text-xs font-medium rounded-lg flex items-center space-x-1.5 bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed"
-                            >
-                              <Video className="w-3.5 h-3.5" />
-                              <span>Join (10m before)</span>
-                            </button>
-                          )
+                      <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+                        {canJoin ? (
+                          <a
+                            href={session.meetingLink}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
+                          >
+                            <Video className="w-3.5 h-3.5" />
+                            <span>Join</span>
+                          </a>
                         ) : (
                           <Link
                             href="/mentor/sessions"
-                            className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50"
+                            className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5"
                           >
-                            Details
+                            <Eye className="w-3.5 h-3.5 text-slate-500" />
+                            <span>View</span>
                           </Link>
                         )}
                       </div>
@@ -1155,10 +1069,259 @@ function DashboardView({
               </div>
             )}
           </div>
+
+          {/* Pending Requests Requiring Mentor Action */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-base font-semibold text-[#1A2151]">Pending requests</h2>
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-[#2563EB]">
+                {actionQueue.length} pending
+              </span>
+            </div>
+
+            {actionQueue.length === 0 ? (
+              <div className="py-8 text-center border border-dashed border-slate-200 rounded-xl">
+                <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
+                <p className="text-sm font-medium text-slate-700">All caught up!</p>
+                <p className="text-xs text-slate-500">No pending requests requiring your action.</p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {actionQueue.map((item: any) => {
+                  const busy = submittingActionId === item.id;
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40 hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-sm text-slate-900 truncate">{item.title}</span>
+                          <span className="text-[11px] text-slate-400 shrink-0">· {item.date}</span>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{item.subtitle}</p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {item.type === 'allocation' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setSubmittingActionId(item.id);
+                                await onMutate(
+                                  { action: 'decide_allocation', allocation_id: item.allocationId, decision: 'active' },
+                                  'Startup allocation accepted'
+                                );
+                                await onRefresh();
+                                setSubmittingActionId(null);
+                              }}
+                              className="px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                            >
+                              Accept
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                setDeclineReason('');
+                                setDeclineTarget(item);
+                              }}
+                              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                            >
+                              Decline
+                            </button>
+                          </>
+                        )}
+
+                        {item.type === 'session_confirm' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setSubmittingActionId(item.id);
+                                await onMutate(
+                                  { action: 'update_session', session_id: item.sessionId, status: 'confirmed' },
+                                  'Session accepted'
+                                );
+                                await onRefresh();
+                                setSubmittingActionId(null);
+                              }}
+                              className="px-3 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                            >
+                              Accept
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setSubmittingActionId(item.id);
+                                await onMutate(
+                                  { action: 'update_session', session_id: item.sessionId, status: 'declined' },
+                                  'Session declined'
+                                );
+                                await onRefresh();
+                                setSubmittingActionId(null);
+                              }}
+                              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                            >
+                              Decline
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMeetingLinkSessionId(item.sessionId);
+                                setMeetingLinkInput(mentorData?.calendar_url || 'https://meet.google.com/');
+                              }}
+                              className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+                            >
+                              Review
+                            </button>
+                          </>
+                        )}
+
+                        {item.type === 'feedback_due' && (
+                          <button
+                            type="button"
+                            onClick={() => router.push('/mentor/feedback')}
+                            className="px-3 py-1.5 text-xs font-medium rounded-lg bg-[#2563EB] text-white hover:bg-blue-700 cursor-pointer"
+                          >
+                            Review
+                          </button>
+                        )}
+
+                        {item.type === 'notification' && (
+                          <>
+                            <Link
+                              href={item.href || '/mentor/dashboard'}
+                              className="px-3 py-1.5 text-xs font-medium rounded-lg bg-[#2563EB] text-white hover:bg-blue-700"
+                            >
+                              Review
+                            </Link>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setSubmittingActionId(item.id);
+                                await onMutate({ action: 'dismiss_notification', notification_id: item.notificationId });
+                                await onRefresh();
+                                setSubmittingActionId(null);
+                              }}
+                              className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-600 hover:bg-slate-50 cursor-pointer"
+                            >
+                              Decline
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Recent Founder Activities */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-base font-semibold text-[#1A2151] flex items-center gap-2">
+                <Activity className="w-4 h-4 text-[#2563EB]" />
+                <span>Recent founder activities</span>
+              </h2>
+            </div>
+
+            {recentActivities.length === 0 ? (
+              <div className="py-8 text-center border border-dashed border-slate-200 rounded-xl text-xs text-slate-500">
+                No recent founder activity recorded yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {recentActivities.map((act: any) => (
+                  <div key={act.id} className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-900 truncate">{act.startupName}</p>
+                      <p className="text-xs text-slate-500 truncate mt-0.5">{act.action}</p>
+                    </div>
+                    <span className="text-[11px] text-slate-400 shrink-0 tabular-nums">{act.time}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Right Rail */}
+        {/* Side 1/3 */}
         <div className="space-y-6">
+          {/* Startup Progress Overview */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">Startup Progress Overview</h3>
+              <Link href="/mentor/startups" className="text-[11px] text-[#2563EB] font-medium hover:underline">
+                Details
+              </Link>
+            </div>
+            {startups.length === 0 ? (
+              <p className="text-xs text-slate-400 py-4 text-center">No assigned startups yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {startups.slice(0, 5).map((st: any) => {
+                  const pct = typeof st.progress === 'number' ? st.progress : 40;
+                  return (
+                    <div key={st.id} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-slate-900 truncate">{st.name}</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600 shrink-0">
+                          {st.stage}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div className="h-full bg-[#2563EB] rounded-full" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="text-[10px] font-semibold text-slate-500 tabular-nums w-7 text-right">{pct}%</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Recently Assigned Startups (last 5) */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">Recently Assigned Startups</h3>
+              <Link href="/mentor/startups" className="text-[11px] text-[#2563EB] font-medium hover:underline">
+                View all
+              </Link>
+            </div>
+            <div className="space-y-1.5">
+              {recentAssignedStartups.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4 text-center">No startups assigned yet.</p>
+              ) : (
+                recentAssignedStartups.map((st: any) => (
+                  <Link
+                    key={st.id}
+                    href="/mentor/startups"
+                    className="p-2 hover:bg-slate-50 rounded-lg transition-colors flex items-center justify-between"
+                  >
+                    <div className="flex items-center space-x-2.5 min-w-0">
+                      <AvatarBadge name={st.name} src={st.logo} size="sm" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-900 truncate">{st.name}</p>
+                        <p className="text-[10px] text-slate-500 truncate">{st.sector} · {st.stage}</p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  </Link>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Availability Overview (keep existing) */}
           <div className="bg-white border border-slate-200 rounded-xl p-4">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">Availability Overview</h3>
@@ -1186,66 +1349,56 @@ function DashboardView({
               })}
             </div>
           </div>
+        </div>
+      </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">My Startups</h3>
-              <Link href="/mentor/startups" className="text-[11px] text-[#2563EB] font-medium hover:underline">
-                View all ({startups.length})
-              </Link>
-            </div>
-            <div className="space-y-2">
-              {startups.length === 0 ? (
-                <p className="text-xs text-slate-400 py-2">No active startups in portfolio yet.</p>
-              ) : (
-                startups.slice(0, 3).map((st: any) => (
-                  <Link
-                    key={st.id}
-                    href="/mentor/startups"
-                    className="p-2 hover:bg-slate-50 rounded-lg transition-colors flex items-center justify-between"
-                  >
-                    <div className="flex items-center space-x-2.5">
-                      <AvatarBadge name={st.name} src={st.logo} size="sm" />
-                      <div>
-                        <p className="text-xs font-semibold text-slate-900">{st.name}</p>
-                        <p className="text-[10px] text-slate-500">{st.stage}</p>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                  </Link>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">Recent Feedback</h3>
-              <Link href="/mentor/feedback" className="text-[11px] text-[#2563EB] font-medium hover:underline">
-                All ratings
-              </Link>
-            </div>
-            <div className="space-y-3">
-              {feedbackList.length === 0 ? (
-                <p className="text-xs text-slate-400 py-2">No founder ratings received yet.</p>
-              ) : (
-                feedbackList.slice(0, 2).map((fb: any) => (
-                  <div key={fb.id} className="p-2.5 bg-slate-50 border border-slate-100 rounded-lg text-xs space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-900">{fb.startupName}</span>
-                      <div className="flex items-center text-amber-500">
-                        <Star className="w-3 h-3 fill-amber-400" />
-                        <span className="ml-1 text-[11px] font-bold text-slate-700">{fb.rating}.0</span>
-                      </div>
-                    </div>
-                    <p className="text-slate-600 text-[11px] line-clamp-2">&ldquo;{fb.comment}&rdquo;</p>
-                  </div>
-                ))
-              )}
+      {/* Decline Allocation Modal */}
+      {declineTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-xl shadow-xl max-w-md w-full p-5 space-y-4">
+            <h3 className="font-semibold text-slate-900">Decline Allocation Request</h3>
+            <p className="text-xs text-slate-500">
+              Please share a brief reason for declining {declineTarget.startupName || 'this startup'}.
+            </p>
+            <textarea
+              rows={3}
+              value={declineReason}
+              onChange={(e) => setDeclineReason(e.target.value)}
+              placeholder="e.g. Capacity full this month or outside sector focus..."
+              className="w-full p-2.5 text-sm border border-slate-200 rounded-lg resize-none"
+            />
+            <div className="flex justify-end space-x-2">
+              <button
+                type="button"
+                onClick={() => setDeclineTarget(null)}
+                className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!declineReason.trim()}
+                onClick={async () => {
+                  await onMutate(
+                    {
+                      action: 'decide_allocation',
+                      allocation_id: declineTarget.allocationId,
+                      decision: 'declined',
+                      decline_reason: declineReason.trim(),
+                    },
+                    'Allocation declined'
+                  );
+                  setDeclineTarget(null);
+                  await onRefresh();
+                }}
+                className="px-4 py-1.5 text-xs bg-rose-600 text-white rounded-lg hover:bg-rose-700 font-medium disabled:opacity-50 cursor-pointer"
+              >
+                Confirm Decline
+              </button>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Set Meeting Link Modal */}
       {meetingLinkSessionId && (
@@ -2593,24 +2746,162 @@ function FeedbackView({ sessions, feedbackList, avgRating, ratingDistribution, o
 /* ==========================================================================
    PAGE 6: /mentor/profile
    ========================================================================== */
-function ProfileView({ userInfo, mentorData, onMutate, onRefresh }: any) {
+const MENTORSHIP_TYPE_OPTIONS = [
+  'Founder guidance',
+  'Mock pitch',
+  'Go-to-market',
+  'Fundraising',
+  'Resume/career review',
+];
+
+function isValidHttpUrl(val: string): boolean {
+  if (!val.trim()) return true;
+  try {
+    const u = new URL(val.trim());
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate, onRefresh, onToast }: any) {
   const [profileData, setProfileData] = useState({
     name: userInfo?.fullName || '',
     jobTitle: mentorData?.availability_json?.job_title || '',
     company: mentorData?.company_background || '',
     bio: mentorData?.bio || '',
+    photoUrl: mentorData?.photo_url || userInfo?.avatar || '',
     primaryExpertise: mentorData?.availability_json?.primary_expertise || mentorData?.expertise_areas?.[0] || 'B2B SaaS',
     smeSpecialization: mentorData?.availability_json?.sme_specialization || '',
     yearsExp: mentorData?.years_of_experience || 5,
+    qualifications: mentorData?.qualifications || '',
+    experience: Array.isArray(mentorData?.experience) ? mentorData.experience : [],
+    mentorshipTypes: Array.isArray(mentorData?.mentorship_types) ? mentorData.mentorship_types : [],
+    isPaid: Boolean(mentorData?.pricing?.is_paid),
+    sessionRate: mentorData?.pricing?.rate ? String(mentorData.pricing.rate) : '',
     linkedin: mentorData?.linkedin_url || '',
+    github: mentorData?.github_url || '',
+    portfolio: mentorData?.portfolio_url || '',
     website: mentorData?.website || '',
     expertiseChips: Array.isArray(mentorData?.expertise_areas) ? mentorData.expertise_areas : [],
   });
   const [newChip, setNewChip] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      onToast?.('Please select an image file (PNG, JPG, WebP)', 'error');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      onToast?.('Photo must be 2MB or smaller', 'error');
+      return;
+    }
+    setUploadingPhoto(true);
+    try {
+      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+      const path = `${mentorData?.id || userInfo?.id || 'mentor'}/avatar-${Date.now()}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from('mentor-photos')
+        .upload(path, file, { upsert: true, contentType: file.type });
+      if (upErr) throw upErr;
+      const { data: pub } = supabase.storage.from('mentor-photos').getPublicUrl(path);
+      if (pub?.publicUrl) {
+        setProfileData((p) => ({ ...p, photoUrl: pub.publicUrl }));
+        onToast?.('Photo uploaded — click Save profile to apply', 'success');
+      }
+    } catch (err: any) {
+      onToast?.(err?.message || 'Failed to upload photo', 'error');
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentPassword) {
+      onToast?.('Enter your current password', 'error');
+      return;
+    }
+    if (newPassword.length < 8) {
+      onToast?.('New password must be at least 8 characters', 'error');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      onToast?.('New password and confirmation do not match', 'error');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      onToast?.('New password must differ from current password', 'error');
+      return;
+    }
+    const email = userInfo?.email;
+    if (!email) {
+      onToast?.('Unable to verify account email', 'error');
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      const { error: verifyErr } = await supabase.auth.signInWithPassword({
+        email,
+        password: currentPassword,
+      });
+      if (verifyErr) {
+        onToast?.('Current password is incorrect', 'error');
+        return;
+      }
+
+      const { error: updateErr } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      if (updateErr) {
+        onToast?.(updateErr.message || 'Failed to update password', 'error');
+        return;
+      }
+
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      onToast?.('Password updated successfully', 'success');
+    } catch (err: any) {
+      onToast?.(err?.message || 'Failed to update password', 'error');
+    } finally {
+      setChangingPassword(false);
+    }
+  };
 
   const handleSave = async () => {
+    if (!isValidHttpUrl(profileData.linkedin) || !isValidHttpUrl(profileData.github) || !isValidHttpUrl(profileData.portfolio)) {
+      onToast?.('Please enter valid URLs starting with https:// or http://', 'error');
+      return;
+    }
+    const rateNum = profileData.isPaid ? Number(profileData.sessionRate) : 0;
+    if (profileData.isPaid && (!rateNum || rateNum <= 0)) {
+      onToast?.('Enter a valid rate per session for paid mentorship', 'error');
+      return;
+    }
+
+    const cleanedExperience = (profileData.experience || [])
+      .filter((r: any) => r?.role?.trim() || r?.company?.trim())
+      .map((r: any) => ({
+        role: String(r.role || '').trim(),
+        company: String(r.company || '').trim(),
+        years: String(r.years || '').trim(),
+      }));
+
     setSaving(true);
     try {
       await onMutate(
@@ -2620,11 +2911,18 @@ function ProfileView({ userInfo, mentorData, onMutate, onRefresh }: any) {
           job_title: profileData.jobTitle,
           company_background: profileData.company,
           bio: profileData.bio,
+          photo_url: profileData.photoUrl || null,
           primary_expertise: profileData.primaryExpertise,
           sme_specialization: profileData.smeSpecialization,
           years_of_experience: profileData.yearsExp,
-          linkedin_url: profileData.linkedin,
-          website: profileData.website,
+          qualifications: profileData.qualifications,
+          experience: cleanedExperience,
+          mentorship_types: profileData.mentorshipTypes,
+          pricing: { is_paid: profileData.isPaid, rate: rateNum, currency: 'USD' },
+          linkedin_url: profileData.linkedin.trim(),
+          github_url: profileData.github.trim(),
+          portfolio_url: profileData.portfolio.trim(),
+          website: profileData.website.trim(),
           expertise_areas: profileData.expertiseChips,
         },
         'Profile saved successfully'
@@ -2636,12 +2934,21 @@ function ProfileView({ userInfo, mentorData, onMutate, onRefresh }: any) {
   };
 
   const checklist = [
+    { label: 'Profile Photo', done: Boolean(profileData.photoUrl) },
     { label: 'Basic Info (Name & Title)', done: Boolean(profileData.name && profileData.jobTitle) },
-    { label: 'Domain & SME Specialization', done: profileData.expertiseChips.length > 0 },
-    { label: 'LinkedIn / External Link', done: Boolean(profileData.linkedin || profileData.website) },
+    { label: 'Domain & Expertise Tags', done: profileData.expertiseChips.length > 0 },
+    { label: 'Experience / Qualifications', done: profileData.experience.length > 0 || Boolean(profileData.qualifications.trim()) },
+    { label: 'Mentorship Types', done: profileData.mentorshipTypes.length > 0 },
+    { label: 'Social Links (LinkedIn / GitHub / Portfolio)', done: Boolean(profileData.linkedin || profileData.github || profileData.portfolio) },
     { label: 'Bio (>= 30 characters)', done: profileData.bio.trim().length >= 30 },
   ];
   const completeness = Math.round((checklist.filter((c) => c.done).length / checklist.length) * 100);
+  const availableDays: string[] = Array.isArray(mentorData?.available_days)
+    ? mentorData.available_days
+    : Object.keys(mentorData?.availability_json?.weekly_grid || {}).filter(
+        (d) => Array.isArray(mentorData?.availability_json?.weekly_grid?.[d]) && mentorData.availability_json.weekly_grid[d].length > 0
+      );
+  const isFounderViewer = ['startup', 'founder'].includes(String(userInfo?.role || '').toLowerCase());
 
   return (
     <div className="space-y-6">
@@ -2675,6 +2982,34 @@ function ProfileView({ userInfo, mentorData, onMutate, onRefresh }: any) {
         <div className="lg:col-span-2 space-y-6">
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
             <h2 className="text-base font-semibold text-[#1A2151]">Basic Information</h2>
+            <div className="flex items-center gap-4 pb-2 border-b border-slate-100">
+              <AvatarBadge name={profileData.name || 'Mentor'} src={profileData.photoUrl} size="lg" />
+              <div className="space-y-1.5 text-xs">
+                <div className="flex items-center gap-2">
+                  <label className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium cursor-pointer inline-flex items-center gap-1.5">
+                    {uploadingPhoto && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{uploadingPhoto ? 'Uploading...' : 'Upload photo'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingPhoto}
+                      onChange={handlePhotoUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  {profileData.photoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setProfileData((p) => ({ ...p, photoUrl: '' }))}
+                      className="px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 rounded-lg font-medium cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-400">PNG, JPG or WebP · max 2MB</p>
+              </div>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Full Name</label>
@@ -2712,6 +3047,29 @@ function ProfileView({ userInfo, mentorData, onMutate, onRefresh }: any) {
                   type="url"
                   value={profileData.linkedin}
                   onChange={(e) => setProfileData({ ...profileData, linkedin: e.target.value })}
+                  placeholder="https://linkedin.com/in/..."
+                  className="w-full p-2 border border-slate-200 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">GitHub URL</label>
+                <input
+                  type="url"
+                  value={profileData.github}
+                  onChange={(e) => setProfileData({ ...profileData, github: e.target.value })}
+                  placeholder="https://github.com/..."
+                  className="w-full p-2 border border-slate-200 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Portfolio URL</label>
+                <input
+                  type="url"
+                  value={profileData.portfolio}
+                  onChange={(e) => setProfileData({ ...profileData, portfolio: e.target.value })}
+                  placeholder="https://..."
                   className="w-full p-2 border border-slate-200 rounded-lg"
                 />
               </div>
@@ -2792,6 +3150,179 @@ function ProfileView({ userInfo, mentorData, onMutate, onRefresh }: any) {
                 </button>
               </div>
             </div>
+
+            <div className="pt-2 border-t border-slate-100 text-xs space-y-2">
+              <label className="block font-medium text-slate-700">Mentorship Types</label>
+              <div className="flex flex-wrap gap-2">
+                {MENTORSHIP_TYPE_OPTIONS.map((mt) => {
+                  const checked = profileData.mentorshipTypes.includes(mt);
+                  return (
+                    <label
+                      key={mt}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-blue-50 border-blue-200 text-[#2563EB] font-medium'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setProfileData((p) => ({
+                            ...p,
+                            mentorshipTypes: checked
+                              ? p.mentorshipTypes.filter((x: string) => x !== mt)
+                              : [...p.mentorshipTypes, mt],
+                          }))
+                        }
+                        className="accent-[#2563EB]"
+                      />
+                      <span>{mt}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 text-xs">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-[#1A2151]">Experience &amp; Qualifications</h2>
+              <button
+                type="button"
+                onClick={() =>
+                  setProfileData((p) => ({
+                    ...p,
+                    experience: [...p.experience, { role: '', company: '', years: '' }],
+                  }))
+                }
+                className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#2563EB] hover:bg-blue-100 font-medium inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add role</span>
+              </button>
+            </div>
+
+            {profileData.experience.length === 0 ? (
+              <p className="text-slate-400">No experience entries yet. Click &ldquo;Add role&rdquo; to add past roles.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {profileData.experience.map((exp: any, idx: number) => (
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                    <input
+                      type="text"
+                      placeholder="Role / Title"
+                      value={exp.role || ''}
+                      onChange={(e) =>
+                        setProfileData((p) => ({
+                          ...p,
+                          experience: p.experience.map((r: any, i: number) =>
+                            i === idx ? { ...r, role: e.target.value } : r
+                          ),
+                        }))
+                      }
+                      className="sm:col-span-5 p-2 border border-slate-200 rounded-lg"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Company"
+                      value={exp.company || ''}
+                      onChange={(e) =>
+                        setProfileData((p) => ({
+                          ...p,
+                          experience: p.experience.map((r: any, i: number) =>
+                            i === idx ? { ...r, company: e.target.value } : r
+                          ),
+                        }))
+                      }
+                      className="sm:col-span-4 p-2 border border-slate-200 rounded-lg"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Years"
+                      value={exp.years || ''}
+                      onChange={(e) =>
+                        setProfileData((p) => ({
+                          ...p,
+                          experience: p.experience.map((r: any, i: number) =>
+                            i === idx ? { ...r, years: e.target.value } : r
+                          ),
+                        }))
+                      }
+                      className="sm:col-span-2 p-2 border border-slate-200 rounded-lg"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProfileData((p) => ({
+                          ...p,
+                          experience: p.experience.filter((_: any, i: number) => i !== idx),
+                        }))
+                      }
+                      aria-label="Remove experience row"
+                      className="sm:col-span-1 p-2 text-slate-400 hover:text-rose-600 flex justify-center cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div>
+              <label className="block font-medium text-slate-700 mb-1">Qualifications &amp; Education</label>
+              <input
+                type="text"
+                value={profileData.qualifications}
+                onChange={(e) => setProfileData({ ...profileData, qualifications: e.target.value })}
+                placeholder="e.g. MBA IIM Bangalore, B.Tech IIT Delhi"
+                className="w-full p-2 border border-slate-200 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-semibold text-[#1A2151]">Mentorship Pricing</h2>
+                <p className="text-[11px] text-slate-500">Choose whether your sessions are pro bono or paid.</p>
+              </div>
+              <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => setProfileData((p) => ({ ...p, isPaid: false }))}
+                  className={`px-3 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                    !profileData.isPaid ? 'bg-white text-[#1A2151] shadow-2xs' : 'text-slate-500'
+                  }`}
+                >
+                  Free
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProfileData((p) => ({ ...p, isPaid: true }))}
+                  className={`px-3 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                    profileData.isPaid ? 'bg-white text-[#1A2151] shadow-2xs' : 'text-slate-500'
+                  }`}
+                >
+                  Paid
+                </button>
+              </div>
+            </div>
+
+            {profileData.isPaid && (
+              <div className="max-w-xs">
+                <label className="block font-medium text-slate-700 mb-1">Rate per session (USD)</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={profileData.sessionRate}
+                  onChange={(e) => setProfileData({ ...profileData, sessionRate: e.target.value })}
+                  placeholder="e.g. 100"
+                  className="w-full p-2 border border-slate-200 rounded-lg"
+                />
+              </div>
+            )}
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-2 text-xs">
@@ -2806,6 +3337,95 @@ function ProfileView({ userInfo, mentorData, onMutate, onRefresh }: any) {
               className="w-full h-28 p-3 border border-slate-200 rounded-lg focus:outline-none focus:border-[#2563EB]"
             />
           </div>
+
+          <form
+            onSubmit={handleChangePassword}
+            className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 text-xs"
+          >
+            <div className="flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-[#2563EB]" />
+              <h2 className="text-base font-semibold text-[#1A2151]">Change Password</h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Current Password</label>
+                <div className="relative">
+                  <input
+                    type={showCurrentPw ? 'text' : 'password'}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Current password"
+                    className="w-full p-2 pr-8 border border-slate-200 rounded-lg focus:outline-none focus:border-[#2563EB]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPw((v) => !v)}
+                    aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {showCurrentPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">New Password</label>
+                <div className="relative">
+                  <input
+                    type={showNewPw ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Min 8 characters"
+                    className="w-full p-2 pr-8 border border-slate-200 rounded-lg focus:outline-none focus:border-[#2563EB]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPw((v) => !v)}
+                    aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {showNewPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Confirm Password</label>
+                <div className="relative">
+                  <input
+                    type={showConfirmPw ? 'text' : 'password'}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Confirm new password"
+                    className="w-full p-2 pr-8 border border-slate-200 rounded-lg focus:outline-none focus:border-[#2563EB]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPw((v) => !v)}
+                    aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {showConfirmPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-[11px] text-slate-400">
+                Minimum 8 characters, must differ from current password.
+              </span>
+              <button
+                type="submit"
+                disabled={changingPassword}
+                className="bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                {changingPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Update Password</span>
+              </button>
+            </div>
+          </form>
         </div>
 
         <div className="space-y-6">
@@ -2838,43 +3458,206 @@ function ProfileView({ userInfo, mentorData, onMutate, onRefresh }: any) {
       </div>
 
       {previewOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4 relative">
+        <div
+          onClick={() => setPreviewOpen(false)}
+          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 relative text-xs"
+          >
             <button
               type="button"
               onClick={() => setPreviewOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
-            <div className="text-center space-y-2 flex flex-col items-center">
-              <AvatarBadge name={profileData.name || 'Mentor'} src={userInfo?.avatar} size="lg" />
-              <h3 className="text-lg font-bold text-[#1A2151]">{profileData.name || 'Mentor'}</h3>
-              <p className="text-xs text-slate-500">
-                {[profileData.jobTitle, profileData.company].filter(Boolean).join(' · ')}
+
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-4 border-b border-slate-100">
+              <AvatarBadge name={profileData.name || 'Mentor'} src={profileData.photoUrl} size="lg" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-lg font-bold text-[#1A2151]">{profileData.name || 'Mentor'}</h3>
+                  {mentorData?.is_verified && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-semibold">
+                      <ShieldCheck className="w-3 h-3" />
+                      Verified mentor
+                    </span>
+                  )}
+                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold">
+                    {profileData.isPaid && profileData.sessionRate
+                      ? `$${Number(profileData.sessionRate).toLocaleString()} / session`
+                      : 'Free'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500">
+                  {[profileData.jobTitle, profileData.company].filter(Boolean).join(' · ') || 'Mentor'}
+                </p>
+                <div className="flex items-center gap-3 flex-wrap pt-1">
+                  {profileData.linkedin && (
+                    <a href={profileData.linkedin} target="_blank" rel="noreferrer" className="text-[#2563EB] hover:underline font-medium">
+                      LinkedIn
+                    </a>
+                  )}
+                  {profileData.github && (
+                    <a href={profileData.github} target="_blank" rel="noreferrer" className="text-[#2563EB] hover:underline font-medium">
+                      GitHub
+                    </a>
+                  )}
+                  {profileData.portfolio && (
+                    <a href={profileData.portfolio} target="_blank" rel="noreferrer" className="text-[#2563EB] hover:underline font-medium">
+                      Portfolio
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* System Metrics */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
+                <div className="text-base font-bold text-[#1A2151] inline-flex items-center gap-1">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                  <span>{stats?.avgRating > 0 ? stats.avgRating : '—'}</span>
+                </div>
+                <p className="text-[10px] text-slate-500 mt-0.5">
+                  {stats?.ratingCount || 0} {stats?.ratingCount === 1 ? 'review' : 'reviews'}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
+                <div className="text-base font-bold text-[#1A2151] tabular-nums">{stats?.activeStartups ?? 0}</div>
+                <p className="text-[10px] text-slate-500 mt-0.5">Startups mentored</p>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-center">
+                <div className="text-base font-bold text-[#1A2151] tabular-nums">{stats?.completedSessions ?? 0}</div>
+                <p className="text-[10px] text-slate-500 mt-0.5">Sessions completed</p>
+              </div>
+            </div>
+
+            {/* About */}
+            <div>
+              <h4 className="font-semibold text-[#1A2151] mb-1">About</h4>
+              <p className="text-slate-600 bg-slate-50 p-3 rounded-xl leading-relaxed">
+                {profileData.bio || 'No bio added yet.'}
               </p>
             </div>
 
-            <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg text-center leading-relaxed">
-              &ldquo;{profileData.bio || 'No bio added yet.'}&rdquo;
-            </p>
-
-            <div className="flex gap-1.5 flex-wrap justify-center pt-2">
-              {profileData.expertiseChips.map((c: string, i: number) => (
-                <span
-                  key={i}
-                  className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-[#2563EB] text-[10px] font-medium"
-                >
-                  {c}
-                </span>
-              ))}
+            {/* Expertise & Mentorship Types */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <h4 className="font-semibold text-[#1A2151] mb-1.5">Expertise</h4>
+                {profileData.expertiseChips.length === 0 ? (
+                  <p className="text-slate-400">No expertise tags listed.</p>
+                ) : (
+                  <div className="flex gap-1.5 flex-wrap">
+                    {profileData.expertiseChips.map((c: string, i: number) => (
+                      <span
+                        key={i}
+                        className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-[#2563EB] text-[10px] font-medium"
+                      >
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div>
+                <h4 className="font-semibold text-[#1A2151] mb-1.5">Mentorship Types</h4>
+                {profileData.mentorshipTypes.length === 0 ? (
+                  <p className="text-slate-400">No mentorship types selected.</p>
+                ) : (
+                  <div className="flex gap-1.5 flex-wrap">
+                    {profileData.mentorshipTypes.map((mt: string) => (
+                      <span
+                        key={mt}
+                        className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-medium"
+                      >
+                        {mt}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="pt-2 text-center">
+            {/* Experience & Qualifications */}
+            <div>
+              <h4 className="font-semibold text-[#1A2151] mb-1.5">Experience</h4>
+              {profileData.experience.length === 0 && !profileData.qualifications ? (
+                <p className="text-slate-400">No experience details added yet.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {profileData.experience.map((exp: any, i: number) => (
+                    <div key={i} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                      <span className="font-medium text-slate-800">
+                        {[exp.role, exp.company].filter(Boolean).join(' at ')}
+                      </span>
+                      {exp.years && <span className="text-slate-500">{exp.years}</span>}
+                    </div>
+                  ))}
+                  {profileData.qualifications && (
+                    <p className="text-slate-600 pt-1">
+                      <span className="font-medium text-slate-800">Qualifications:</span> {profileData.qualifications}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Availability Summary & Reviews */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <h4 className="font-semibold text-[#1A2151] mb-1.5">Availability Summary</h4>
+                {availableDays.length === 0 ? (
+                  <p className="text-slate-400">No available days configured yet.</p>
+                ) : (
+                  <div className="flex gap-1.5 flex-wrap">
+                    {availableDays.map((day) => (
+                      <span
+                        key={day}
+                        className="px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-[#2563EB] text-[11px] font-semibold"
+                      >
+                        {day}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div>
+                <h4 className="font-semibold text-[#1A2151] mb-1.5">Recent Reviews</h4>
+                {feedbackList.length === 0 ? (
+                  <p className="text-slate-400">No reviews yet.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {feedbackList.slice(0, 2).map((fb: any) => (
+                      <div key={fb.id} className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-slate-800">{fb.startupName}</span>
+                          <span className="text-amber-600 font-bold">{fb.rating || 5}.0 ★</span>
+                        </div>
+                        {fb.comment && <p className="text-slate-600 line-clamp-2 mt-0.5">{fb.comment}</p>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center gap-2">
+              {isFounderViewer && (
+                <Link
+                  href="/startup/dashboard"
+                  className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold text-center"
+                >
+                  Book Session
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={() => setPreviewOpen(false)}
-                className="w-full py-2 bg-[#2563EB] text-white rounded-lg text-xs font-semibold hover:bg-blue-700"
+                className="flex-1 py-2 bg-[#2563EB] text-white rounded-lg text-xs font-semibold hover:bg-blue-700 cursor-pointer"
               >
                 Close preview
               </button>

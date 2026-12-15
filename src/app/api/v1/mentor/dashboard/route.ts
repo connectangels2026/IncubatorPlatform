@@ -8,7 +8,7 @@ import { logActivity } from '@/backend/services/activityLogger';
 export const dynamic = 'force-dynamic';
 
 const SHARED_STARTUP_COLUMNS =
-  'id, organization_id, startup_name, sector, stage, logo_url, founder_name, founder_email, description, problem_statement, team_size, customer_count, tagline, website';
+  'id, organization_id, startup_name, sector, stage, stage_progress, milestones, logo_url, founder_name, founder_email, description, problem_statement, team_size, customer_count, tagline, website';
 
 function calcSessionMinutes(row: any): number {
   if (typeof row?.duration_minutes === 'number' && row.duration_minutes > 0) {
@@ -69,6 +69,22 @@ async function resolveUserAndMentor(authUser: { id: string; email?: string }) {
   return { dbUser, mentor };
 }
 
+function computeStageProgress(s: any): number {
+  if (typeof s?.stage_progress === 'number' && !Number.isNaN(s.stage_progress)) {
+    return Math.min(100, Math.max(0, Math.round(s.stage_progress)));
+  }
+  if (Array.isArray(s?.milestones) && s.milestones.length > 0) {
+    const done = s.milestones.filter((m: any) => m?.completed || m?.status === 'completed').length;
+    return Math.round((done / s.milestones.length) * 100);
+  }
+  const st = String(s?.stage || '').toLowerCase();
+  if (st.includes('scale')) return 90;
+  if (st.includes('growth') || st.includes('revenue')) return 75;
+  if (st.includes('early') || st.includes('seed')) return 55;
+  if (st.includes('mvp')) return 40;
+  return 20;
+}
+
 function normalizeStartup(s: any) {
   if (!s) return null;
   return {
@@ -76,6 +92,7 @@ function normalizeStartup(s: any) {
     name: s.startup_name || s.name || 'Startup',
     sector: s.sector || 'Technology',
     stage: s.stage || 'Seed',
+    progress: computeStageProgress(s),
     logo: s.logo_url || null,
     founder: s.founder_name || s.founder_email || 'Founder',
     email: s.founder_email || '',
@@ -119,7 +136,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const [sessionsRes, allocationsRes, sharedStartupsRpcRes, notificationsRes] = await Promise.all([
+    const [sessionsRes, allocationsRes, sharedStartupsRpcRes, notificationsRes, activityLogsRes, tasksRes] = await Promise.all([
       supabaseAdmin
         .from('mentorship_sessions')
         .select('*')
@@ -141,6 +158,21 @@ export async function GET(req: NextRequest) {
             .eq('is_read', false)
             .order('created_at', { ascending: false })
             .limit(10)
+        : Promise.resolve({ data: [] as any[] }),
+      mentor.organization_id
+        ? supabaseAdmin
+            .from('activity_logs')
+            .select('id, action, description, entity_type, entity_id, details, created_at')
+            .eq('organization_id', mentor.organization_id)
+            .order('created_at', { ascending: false })
+            .limit(30)
+        : Promise.resolve({ data: [] as any[] }),
+      mentor.organization_id
+        ? supabaseAdmin
+            .from('tasks')
+            .select('id, startup_id, status')
+            .eq('organization_id', mentor.organization_id)
+            .in('status', ['submitted', 'in_review', 'pending_review', 'review'])
         : Promise.resolve({ data: [] as any[] }),
     ]);
 
@@ -363,15 +395,77 @@ export async function GET(req: NextRequest) {
     const upcoming7Days = sessions.filter(
       (s: any) => s.status === 'Confirmed' && s.timestamp >= now && s.timestamp <= sevenDaysAhead
     ).length;
+    const upcomingSessionsCount = sessions.filter(
+      (s: any) => s.status === 'Confirmed' && s.timestamp >= now
+    ).length;
+    const completedSessionsCount = sessions.filter((s: any) => s.status === 'Completed').length;
+    const pendingFeedbackCount = sessions.filter(
+      (s: any) => s.status === 'Completed' && !s.mentorFeedback
+    ).length;
+
+    const assignedStartupIds = new Set<string>(Array.from(startupMap.keys()));
+    const tasksData = Array.isArray((tasksRes as any)?.data) ? (tasksRes as any).data : [];
+    const tasksAwaitingReviewFromTable = tasksData.filter(
+      (t: any) => t.startup_id && assignedStartupIds.has(t.startup_id)
+    ).length;
+    const actionPointsAwaitingReview = sessions.reduce((acc: number, s: any) => {
+      const pts = Array.isArray(s.actionPoints) ? s.actionPoints : [];
+      return acc + pts.filter((p: any) => ['submitted', 'in_review', 'pending_review'].includes(String(p?.status || '').toLowerCase())).length;
+    }, 0);
+    const tasksAwaitingReview = tasksAwaitingReviewFromTable + actionPointsAwaitingReview;
+
+    // Recent founder activities from activity_logs scoped to mentor's startups
+    const recentActivities: { id: string; startupName: string; action: string; time: string }[] = [];
+    const logsData = Array.isArray((activityLogsRes as any)?.data) ? (activityLogsRes as any).data : [];
+    for (const log of logsData) {
+      const sid = log.details?.startup_id || (log.entity_type === 'startup' ? log.entity_id : null);
+      if (sid && !assignedStartupIds.has(sid)) continue;
+      if (!sid && log.entity_type !== 'mentorship_session') continue;
+      const st = sid ? startupMap.get(sid) : null;
+      recentActivities.push({
+        id: `act-${log.id}`,
+        startupName: st?.name || log.details?.startup_name || 'Portfolio Startup',
+        action: log.description || String(log.action || 'Activity').replace(/_/g, ' '),
+        time: new Date(log.created_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+      });
+      if (recentActivities.length >= 6) break;
+    }
+
+    // Recent assigned startups (last 5 ordered by allocation created_at desc)
+    const assignedDateMap = new Map<string, string>();
+    for (const alloc of allocations) {
+      if (alloc.startup_id && alloc.created_at && !assignedDateMap.has(alloc.startup_id)) {
+        assignedDateMap.set(alloc.startup_id, alloc.created_at);
+      }
+    }
+    const startupsWithAssignedAt = startups.map((st: any) => ({
+      ...st,
+      assignedAt: assignedDateMap.get(st.id) || null,
+    }));
 
     const availJson = mentor.availability_json || {};
+    const expList = Array.isArray(mentor.experience) ? mentor.experience : [];
+    const mTypes = Array.isArray(mentor.mentorship_types) ? mentor.mentorship_types : [];
+    const pricingObj =
+      mentor.pricing && typeof mentor.pricing === 'object'
+        ? mentor.pricing
+        : { is_paid: false, rate: 0, currency: 'USD' };
+    const photoUrl = mentor.photo_url || dbUser?.profile_picture_url || null;
+    const weeklyGrid = availJson.weekly_grid || {};
+    const availableDays = Object.keys(weeklyGrid).filter(
+      (day) => Array.isArray(weeklyGrid[day]) && weeklyGrid[day].length > 0
+    );
+
     const profileFieldsComplete = [
       Boolean(fullName),
       Boolean(availJson.job_title),
+      Boolean(photoUrl),
       Boolean(mentor.company_background),
       Boolean(mentor.bio && mentor.bio.length >= 30),
       Array.isArray(mentor.expertise_areas) && mentor.expertise_areas.length > 0,
-      Boolean(mentor.linkedin_url),
+      expList.length > 0 || Boolean(mentor.qualifications),
+      mTypes.length > 0,
+      Boolean(mentor.linkedin_url || mentor.github_url || mentor.portfolio_url),
       Boolean(mentor.calendar_url || availJson.default_meeting_link),
     ];
     const completeness = Math.round(
@@ -381,13 +475,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       hasMentorProfile: true,
-      user: userPayload,
+      user: { ...userPayload, avatar: photoUrl },
       mentor: {
         id: mentor.id,
         organization_id: mentor.organization_id,
         organization: mentor.organization || null,
         is_active: mentor.is_active,
         is_available: mentor.is_available,
+        is_verified: Boolean(mentor.is_verified),
+        photo_url: photoUrl,
         availability_hours_per_month: mentor.availability_hours_per_month || 10,
         preferred_meeting_mode: mentor.preferred_meeting_mode || 'video',
         timezone: mentor.timezone || 'Asia/Kolkata',
@@ -397,12 +493,25 @@ export async function GET(req: NextRequest) {
         years_of_experience: mentor.years_of_experience || 1,
         expertise_areas: Array.isArray(mentor.expertise_areas) ? mentor.expertise_areas : [],
         industry_experience: mentor.industry_experience || '',
+        experience: expList,
+        qualifications: mentor.qualifications || '',
+        mentorship_types: mTypes,
+        pricing: pricingObj,
         linkedin_url: mentor.linkedin_url || dbUser?.linkedin_url || '',
+        github_url: mentor.github_url || '',
+        portfolio_url: mentor.portfolio_url || '',
         website: mentor.website || dbUser?.website || '',
         availability_json: availJson,
+        available_days: availableDays,
         completeness,
       },
       stats: {
+        totalAssignedStartups: assignedStartupIds.size,
+        activeStartups: startups.length,
+        upcomingSessions: upcomingSessionsCount,
+        pendingFeedback: pendingFeedbackCount,
+        completedSessions: completedSessionsCount,
+        tasksAwaitingReview,
         sessionsThisMonth,
         hoursUsedThisMonth,
         upcoming7Days,
@@ -410,12 +519,12 @@ export async function GET(req: NextRequest) {
         ratingCount: ratings.length,
         ratingDistribution,
         ratingTrend,
-        activeStartups: startups.length,
       },
       sessions,
-      startups,
+      startups: startupsWithAssignedAt,
       feedbackList,
       actionQueue,
+      recentActivities,
     });
   } catch (err) {
     return handleApiError(err);
@@ -511,6 +620,7 @@ export async function PATCH(req: NextRequest) {
           .from('users')
           .update({
             ...(fullName ? { full_name: fullName, first_name: firstName, last_name: lastName } : {}),
+            ...(body.photo_url !== undefined ? { profile_picture_url: body.photo_url } : {}),
             bio: body.bio ?? dbUser.bio,
             linkedin_url: body.linkedin_url ?? dbUser.linkedin_url,
             website: body.website ?? dbUser.website,
@@ -526,19 +636,28 @@ export async function PATCH(req: NextRequest) {
         sme_specialization: body.sme_specialization ?? (mentor.availability_json || {}).sme_specialization ?? '',
       };
 
+      const mentorUpdate: Record<string, any> = {
+        company_background: body.company_background ?? mentor.company_background,
+        bio: body.bio ?? mentor.bio,
+        expertise_areas: Array.isArray(body.expertise_areas) ? body.expertise_areas : mentor.expertise_areas,
+        years_of_experience:
+          body.years_of_experience !== undefined ? Number(body.years_of_experience) : mentor.years_of_experience,
+        linkedin_url: body.linkedin_url ?? mentor.linkedin_url,
+        website: body.website ?? mentor.website,
+        availability_json: mergedAvailJson,
+        updated_at: nowIso,
+      };
+      if (body.photo_url !== undefined) mentorUpdate.photo_url = body.photo_url;
+      if (Array.isArray(body.experience)) mentorUpdate.experience = body.experience;
+      if (body.qualifications !== undefined) mentorUpdate.qualifications = body.qualifications;
+      if (Array.isArray(body.mentorship_types)) mentorUpdate.mentorship_types = body.mentorship_types;
+      if (body.pricing && typeof body.pricing === 'object') mentorUpdate.pricing = body.pricing;
+      if (body.github_url !== undefined) mentorUpdate.github_url = body.github_url;
+      if (body.portfolio_url !== undefined) mentorUpdate.portfolio_url = body.portfolio_url;
+
       const { data, error } = await supabaseAdmin
         .from('mentors')
-        .update({
-          company_background: body.company_background ?? mentor.company_background,
-          bio: body.bio ?? mentor.bio,
-          expertise_areas: Array.isArray(body.expertise_areas) ? body.expertise_areas : mentor.expertise_areas,
-          years_of_experience:
-            body.years_of_experience !== undefined ? Number(body.years_of_experience) : mentor.years_of_experience,
-          linkedin_url: body.linkedin_url ?? mentor.linkedin_url,
-          website: body.website ?? mentor.website,
-          availability_json: mergedAvailJson,
-          updated_at: nowIso,
-        })
+        .update(mentorUpdate)
         .eq('id', mentor.id)
         .select()
         .single();

@@ -15,6 +15,7 @@ import {
   FileCheck,
 } from 'lucide-react';
 import { StartupItem, AllocatedMentor, AllocatedInvestor, CoIncubatorItem } from '../types';
+import { CoIncubationMouButton } from '../CoIncubationMouButton';
 
 interface NetworkTabSectionProps {
   startup: StartupItem;
@@ -455,6 +456,10 @@ export function NetworkTabSection({
 
                     {/* Status Chip & Actions */}
                     <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                      <CoIncubationMouButton
+                        collabId={co.id}
+                        mouUrl={co.mou_document_url || co.document_url || co.documentUrl}
+                      />
                       {/* Status Chip */}
                       {isPending && (
                         <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
