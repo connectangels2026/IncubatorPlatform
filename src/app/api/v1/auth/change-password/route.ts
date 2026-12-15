@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
 
     await supabaseAdmin
       .from('users')
-      .update({ must_change_password: false, updated_at: new Date().toISOString() })
+      .update({ must_change_password: false, first_login_done: true, updated_at: new Date().toISOString() })
       .eq('id', user.id);
 
     return NextResponse.json({ success: true });

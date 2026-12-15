@@ -1773,11 +1773,26 @@ export const StartupsPage: React.FC = () => {
       setSelectedStartupId(null);
       setIsOptionsOpen(false);
       setIsOnboardOpen(false);
-      showToast(
-        res.data?.is_updated
-          ? `Successfully updated ${newStartup.name}!`
-          : `Successfully registered ${newStartup.name}!`
-      );
+      if (res.data?.user_existed) {
+        showToast(
+          `Existing user (${newStartup.founderEmail}) linked to ${newStartup.name}. No duplicate account created.`
+        );
+      } else if (res.data?.email_sent) {
+        showToast(
+          `Registered ${newStartup.name} & emailed login credentials to ${newStartup.founderEmail}!`
+        );
+      } else if (res.data?.email_error) {
+        showToast(
+          `Registered ${newStartup.name}, but email failed: ${res.data.email_error}`,
+          'error'
+        );
+      } else {
+        showToast(
+          res.data?.is_updated
+            ? `Successfully updated ${newStartup.name}!`
+            : `Successfully registered ${newStartup.name}!`
+        );
+      }
 
       if (credentials?.email && credentials?.password) {
         setCreatedCredentials({

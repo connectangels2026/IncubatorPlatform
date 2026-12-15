@@ -1,9 +1,66 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { verifyAuth } from '@/backend/middleware/auth';
 import { requireOrg } from '@/backend/middleware/tenant';
 import { handleApiError } from '@/backend/middleware/errorHandler';
 import { StartupService } from '@/modules/startups/services';
 import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
+
+async function sendFounderTempPasswordEmail(params: {
+  to: string;
+  founderName: string;
+  startupName: string;
+  tempPassword: string;
+  loginUrl: string;
+}): Promise<{ sent: boolean; error?: string }> {
+  const apiKey = (process.env.RESEND_API_KEY || '').trim();
+  if (!apiKey) {
+    return { sent: false, error: 'RESEND_API_KEY is not configured' };
+  }
+  const fromEmail = (process.env.RESEND_FROM_EMAIL || 'Arba360 <onboarding@resend.dev>').trim();
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [params.to],
+        subject: `Your founder login for ${params.startupName} on Arba360`,
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #0f172a;">
+            <h2 style="margin: 0 0 12px;">Welcome to ${params.startupName}</h2>
+            <p style="font-size: 14px; line-height: 1.6; color: #334155;">
+              Hi ${params.founderName || 'Founder'},<br/><br/>
+              Your incubator has onboarded <strong>${params.startupName}</strong> on Arba360. Use the credentials below to sign in:
+            </p>
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin: 16px 0; font-size: 13px;">
+              <div><strong>Email:</strong> ${params.to}</div>
+              <div style="margin-top: 6px;"><strong>Temporary Password:</strong> <code>${params.tempPassword}</code></div>
+            </div>
+            <p style="font-size: 13px; color: #b45309; font-weight: 600;">
+              You must change your password on first login.
+            </p>
+            <p style="margin: 20px 0;">
+              <a href="${params.loginUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 22px; border-radius: 8px; font-weight: 600; font-size: 14px;">
+                Log in to Arba360
+              </a>
+            </p>
+          </div>
+        `,
+      }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      return { sent: false, error: errData?.message || `Resend HTTP ${res.status}` };
+    }
+    return { sent: true };
+  } catch (err: any) {
+    return { sent: false, error: err?.message || 'Resend request failed' };
+  }
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -146,10 +203,11 @@ export async function POST(req: NextRequest) {
 
     // 1. Look up auth user by lowercased and trimmed email first
     let founderId: string | null = null;
-    let passwordForResponse: string | null = null;
+    let tempPasswordForEmail: string | null = null;
+    let createdAuthUserId: string | null = null;
     let userAlreadyExisted = false;
 
-    const { data: userList } = await supabaseAdmin.auth.admin.listUsers();
+    const { data: userList } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
     const existingAuthUser = userList?.users?.find(
       (u) => (u.email || '').trim().toLowerCase() === founderEmail
     );
@@ -173,9 +231,8 @@ export async function POST(req: NextRequest) {
 
     if (!founderId) {
       // 2. User doesn't exist: create founder in Supabase Auth via Admin API
-      const cleanFounderName = founderName.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const basePrefix = cleanFounderName.length >= 4 ? cleanFounderName : `${cleanFounderName || 'startup'}founder`;
-      const generatedPassword = `${basePrefix}@123`;
+      const cleanStartup = resolvedName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'startup';
+      const generatedPassword = `${cleanStartup}@${crypto.randomInt(1000, 10000)}`;
 
       const adminCreateResult = await supabaseAdmin.auth.admin.createUser({
         email: founderEmail,
@@ -184,7 +241,7 @@ export async function POST(req: NextRequest) {
         user_metadata: {
           full_name: founderName,
           name: founderName,
-          role: 'startup',
+          role: 'founder',
         },
       });
 
@@ -196,7 +253,7 @@ export async function POST(req: NextRequest) {
           errMsg.includes('duplicate') ||
           (adminCreateResult.error as any).status === 422
         ) {
-          const { data: retryList } = await supabaseAdmin.auth.admin.listUsers();
+          const { data: retryList } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
           const found = retryList?.users?.find(
             (u) => (u.email || '').trim().toLowerCase() === founderEmail
           );
@@ -214,7 +271,8 @@ export async function POST(req: NextRequest) {
         }
       } else {
         founderId = adminCreateResult.data.user.id;
-        passwordForResponse = generatedPassword;
+        createdAuthUserId = founderId;
+        tempPasswordForEmail = generatedPassword;
       }
     }
 
@@ -234,40 +292,64 @@ export async function POST(req: NextRequest) {
         full_name: founderName,
         is_active: true,
         email_verified: true,
-        role: 'startup',
+        role: 'founder',
+        ...(createdAuthUserId ? { first_login_done: false } : {}),
       });
 
-    // 4. Create startup in startups table with status = 'pending' or user's status
-    const created = await StartupService.createStartup({
-      ...body,
-      startup_name: resolvedName,
-      name: resolvedName,
-      founder_name: founderName,
-      founder_email: founderEmail,
-      email: founderEmail,
-      founder_id: founderId,
-      organization_id: orgId,
-      stage: body.stage || 'Idea',
-      status: (body.status || 'pending').toLowerCase(),
-      is_active: body.status ? body.status.toLowerCase() === 'active' : false,
-      track: body.track || null,
-      sector: body.sector || body.industry || null,
-      industry: body.sector || body.industry || null,
-      description: body.description || null,
-      founder_phone: body.founder_phone || body.contact || null,
-    });
+    // 4. Create startup in startups table (roll back newly created auth user if insert fails)
+    let created: any;
+    try {
+      created = await StartupService.createStartup({
+        ...body,
+        startup_name: resolvedName,
+        name: resolvedName,
+        founder_name: founderName,
+        founder_email: founderEmail,
+        email: founderEmail,
+        founder_id: founderId,
+        organization_id: orgId,
+        stage: body.stage || 'Idea',
+        status: (body.status || 'pending').toLowerCase(),
+        is_active: body.status ? body.status.toLowerCase() === 'active' : false,
+        track: body.track || null,
+        sector: body.sector || body.industry || null,
+        industry: body.sector || body.industry || null,
+        description: body.description || null,
+        founder_phone: body.founder_phone || body.contact || null,
+      });
+    } catch (startupCreateErr) {
+      if (createdAuthUserId) {
+        await supabaseAdmin.from('users').delete().eq('id', createdAuthUserId);
+        await supabaseAdmin.auth.admin.deleteUser(createdAuthUserId).catch(() => {});
+      }
+      throw startupCreateErr;
+    }
+
+    // 5. Send Resend email with temp password when a new founder auth user was created
+    let emailSent = false;
+    let emailError: string | undefined;
+    if (tempPasswordForEmail) {
+      const origin =
+        process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, '') ||
+        `${req.headers.get('x-forwarded-proto') || 'https'}://${req.headers.get('x-forwarded-host') || req.headers.get('host') || 'localhost:3000'}`;
+      const mailRes = await sendFounderTempPasswordEmail({
+        to: founderEmail,
+        founderName,
+        startupName: resolvedName,
+        tempPassword: tempPasswordForEmail,
+        loginUrl: `${origin}/login`,
+      });
+      emailSent = mailRes.sent;
+      emailError = mailRes.error;
+    }
 
     return NextResponse.json(
       {
         success: true,
         data: created,
         user_existed: userAlreadyExisted,
-        credentials: passwordForResponse
-          ? {
-              email: founderEmail,
-              password: passwordForResponse,
-            }
-          : undefined,
+        email_sent: emailSent,
+        ...(emailError ? { email_error: emailError } : {}),
       },
       { status: 201 }
     );

@@ -145,9 +145,12 @@ export default function ResetPasswordPage() {
       }
 
       setSuccess(true);
+      const isForced =
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('forced') === '1';
       setTimeout(() => {
-        router.push('/login');
-      }, 2000);
+        router.push(isForced ? '/startup/dashboard' : '/login');
+      }, 1500);
     } catch (err: any) {
       const msg = (err?.message || '').toLowerCase();
       if (msg.includes('failed to fetch') || msg.includes('network')) {

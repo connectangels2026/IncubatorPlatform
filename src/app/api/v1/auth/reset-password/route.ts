@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
       // Track password setup / registration in public.users so Incubator Invite button switches to Registered
       await supabaseAdmin
         .from('users')
-        .update({ last_login_at: nowIso, email_verified: true })
+        .update({ last_login_at: nowIso, email_verified: true, first_login_done: true, must_change_password: false })
         .or(`id.eq.${targetUser.id},email.ilike.${email.trim().toLowerCase()}`);
 
       return NextResponse.json({
@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
       if (tokenUser?.user?.id) {
         await supabaseAdmin
           .from('users')
-          .update({ last_login_at: nowIso, email_verified: true })
+          .update({ last_login_at: nowIso, email_verified: true, first_login_done: true, must_change_password: false })
           .eq('id', tokenUser.user.id);
       }
 
