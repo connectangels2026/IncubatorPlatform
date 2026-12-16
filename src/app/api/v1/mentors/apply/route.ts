@@ -229,6 +229,7 @@ export async function POST(req: NextRequest) {
       .insert({
         organization_id: org.id,
         user_id: dbUser.id,
+        email: dbUser.email || user.email || null,
         expertise_areas,
         industry_experience: preferred_stages.join(', '),
         company_background: company_background.trim(),

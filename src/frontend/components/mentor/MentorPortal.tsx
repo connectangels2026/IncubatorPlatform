@@ -300,7 +300,7 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
     () => [
       { label: 'Dashboard', href: '/mentor/dashboard', icon: LayoutDashboard },
       { label: 'Sessions', href: '/mentor/sessions', icon: CalendarIcon, count: pendingSessionCount || undefined },
-      { label: 'My Startups', href: '/mentor/startups', icon: Building2 },
+      { label: 'Startup Management', href: '/mentor/startups', icon: Building2 },
       { label: 'Availability', href: '/mentor/availability', icon: Clock },
       { label: 'Feedback', href: '/mentor/feedback', icon: MessageSquare, count: feedbackDueCount || undefined },
       { label: 'Policies', href: '/mentor/policies', icon: ShieldCheck },
@@ -395,7 +395,9 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
                 Mentor portal
               </Link>
               <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="capitalize font-semibold text-[#1A2151]">{currentRoute}</span>
+              <span className="capitalize font-semibold text-[#1A2151]">
+                {currentRoute === 'startups' ? 'Startup Management' : currentRoute}
+              </span>
             </div>
           </div>
 
@@ -1994,48 +1996,185 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
 /* ==========================================================================
    PAGE 3: /mentor/startups
    ========================================================================== */
-function StartupsView({ startups, sessions, onScheduleWithStartup }: any) {
+function StartupsView({ startups }: any) {
+  const router = useRouter();
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusTab, setStatusTab] = useState<'All' | 'Active' | 'On Hold' | 'Completed'>('All');
+  const [industryFilter, setIndustryFilter] = useState('All');
   const [stageFilter, setStageFilter] = useState('All');
-  const [selectedStartupDrawer, setSelectedStartupDrawer] = useState<any | null>(null);
+  const [programFilter, setProgramFilter] = useState('All');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [page, setPage] = useState(1);
+  const pageSize = 9;
 
+  const industries = useMemo(
+    () => Array.from(new Set(startups.map((s: any) => s.sector).filter(Boolean))) as string[],
+    [startups]
+  );
   const stages = useMemo(
     () => Array.from(new Set(startups.map((s: any) => s.stage).filter(Boolean))) as string[],
     [startups]
   );
 
-  const filtered = startups.filter((st: any) => {
-    const q = searchTerm.toLowerCase();
-    const matchesSearch = st.name.toLowerCase().includes(q) || st.sector.toLowerCase().includes(q);
-    const matchesStage = stageFilter === 'All' || st.stage === stageFilter;
-    return matchesSearch && matchesStage;
-  });
+  const counts = useMemo(() => {
+    return {
+      All: startups.length,
+      Active: startups.filter((s: any) => (s.status || 'Active') === 'Active').length,
+      'On Hold': startups.filter((s: any) => s.status === 'On Hold').length,
+      Completed: startups.filter((s: any) => s.status === 'Completed').length,
+    };
+  }, [startups]);
+
+  const filtered = useMemo(() => {
+    const q = searchTerm.toLowerCase().trim();
+    return startups.filter((st: any) => {
+      const stStatus = st.status || 'Active';
+      const stProg = st.program || 'Incubator';
+      const matchesSearch =
+        !q ||
+        (st.name || '').toLowerCase().includes(q) ||
+        (st.founder || '').toLowerCase().includes(q) ||
+        (st.sector || '').toLowerCase().includes(q);
+      const matchesTab = statusTab === 'All' || stStatus === statusTab;
+      const matchesIndustry = industryFilter === 'All' || st.sector === industryFilter;
+      const matchesStage = stageFilter === 'All' || st.stage === stageFilter;
+      const matchesProgram = programFilter === 'All' || stProg === programFilter;
+      return matchesSearch && matchesTab && matchesIndustry && matchesStage && matchesProgram;
+    });
+  }, [startups, searchTerm, statusTab, industryFilter, stageFilter, programFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginated = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const statusBadgeCls = (status: string) => {
+    if (status === 'Completed') return 'bg-blue-50 text-blue-700 border-blue-200';
+    if (status === 'On Hold') return 'bg-amber-50 text-amber-700 border-amber-200';
+    return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  };
+
+  const programBadgeCls = (program: string) =>
+    program === 'Pre-Incubator'
+      ? 'bg-purple-50 text-purple-700 border-purple-200'
+      : 'bg-indigo-50 text-indigo-700 border-indigo-200';
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-[#1A2151]">My Startups</h1>
-        <p className="text-sm text-slate-500 mt-1">Portfolio startups within your incubator cohort.</p>
+        <h1 className="text-2xl font-semibold text-[#1A2151]">Startup Management</h1>
+        <p className="text-sm text-slate-500 mt-1">
+          Startups allocated to your mentorship portfolio.
+        </p>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            placeholder="Search startup name or sector..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-hidden"
-          />
+      {/* Stat Cards Row */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          { label: 'Total', value: counts.All, tone: 'text-[#1A2151]' },
+          { label: 'Active', value: counts.Active, tone: 'text-emerald-600' },
+          { label: 'On Hold', value: counts['On Hold'], tone: 'text-amber-600' },
+          { label: 'Completed', value: counts.Completed, tone: 'text-[#2563EB]' },
+        ].map((card) => (
+          <div key={card.label} className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <p className="text-xs font-medium text-slate-500">{card.label}</p>
+            <p className={`text-2xl font-bold mt-1 tabular-nums ${card.tone}`}>{card.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Status Tabs + Filters Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['All', 'Active', 'On Hold', 'Completed'] as const).map((tab) => {
+              const active = statusTab === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => {
+                    setStatusTab(tab);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-[#2563EB] text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                  }`}
+                >
+                  <span>{tab}</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                      active ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+                    }`}
+                  >
+                    {counts[tab]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                viewMode === 'grid' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
+              }`}
+            >
+              Grid
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                viewMode === 'list' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
+              }`}
+            >
+              List
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center space-x-2 w-full sm:w-auto">
-          <span className="text-xs text-slate-500 whitespace-nowrap">Stage:</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              placeholder="Search startup, founder, or industry..."
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setPage(1);
+              }}
+              className="w-full h-9 pl-9 pr-3 border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-[#2563EB]"
+            />
+          </div>
+
+          <select
+            value={industryFilter}
+            onChange={(e) => {
+              setIndustryFilter(e.target.value);
+              setPage(1);
+            }}
+            className="h-9 bg-white border border-slate-200 rounded-lg px-3 text-xs text-slate-700"
+          >
+            <option value="All">All Industries</option>
+            {industries.map((ind) => (
+              <option key={ind} value={ind}>
+                {ind}
+              </option>
+            ))}
+          </select>
+
           <select
             value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value)}
-            className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 focus:outline-hidden"
+            onChange={(e) => {
+              setStageFilter(e.target.value);
+              setPage(1);
+            }}
+            className="h-9 bg-white border border-slate-200 rounded-lg px-3 text-xs text-slate-700"
           >
             <option value="All">All Stages</option>
             {stages.map((stage) => (
@@ -2044,139 +2183,161 @@ function StartupsView({ startups, sessions, onScheduleWithStartup }: any) {
               </option>
             ))}
           </select>
+
+          <select
+            value={programFilter}
+            onChange={(e) => {
+              setProgramFilter(e.target.value);
+              setPage(1);
+            }}
+            className="h-9 bg-white border border-slate-200 rounded-lg px-3 text-xs text-slate-700"
+          >
+            <option value="All">All Programs</option>
+            <option value="Pre-Incubator">Pre-Incubator</option>
+            <option value="Incubator">Incubator</option>
+          </select>
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {/* Listing */}
+      {paginated.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
           <Building2 className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-          <p className="text-sm font-medium text-slate-700">No startups found</p>
-          <p className="text-xs text-slate-500 mt-1">No active cohort startups match your current filters.</p>
+          <p className="text-sm font-medium text-slate-700">No allocated startups found</p>
+          <p className="text-xs text-slate-500 mt-1">
+            No startups allocated to you match your current filters.
+          </p>
+        </div>
+      ) : viewMode === 'grid' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {paginated.map((st: any) => {
+            const pct = typeof st.progress === 'number' ? st.progress : 40;
+            const stStatus = st.status || 'Active';
+            const stProg = st.program || 'Incubator';
+            return (
+              <div
+                key={st.id}
+                onClick={() => router.push(`/mentor/startups/${st.id}`)}
+                className="bg-white border border-slate-200 hover:border-blue-300 rounded-xl p-5 transition-all shadow-2xs hover:shadow-md cursor-pointer flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center space-x-3 min-w-0">
+                      <AvatarBadge name={st.name} src={st.logo} />
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-slate-900 text-sm truncate">{st.name}</h3>
+                        <p className="text-xs text-slate-500 truncate">{st.founder || 'Founder'}</p>
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${statusBadgeCls(stStatus)}`}>
+                      {stStatus}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${programBadgeCls(stProg)}`}>
+                      {stProg}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-700">
+                      {st.sector || 'Technology'}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-[#2563EB]">
+                      {st.stage || 'Idea'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500">Progress</span>
+                    <span className="font-semibold text-slate-700 tabular-nums">{pct}%</span>
+                  </div>
+                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-[#2563EB] rounded-full" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map((st: any) => (
-            <div
-              key={st.id}
-              onClick={() => setSelectedStartupDrawer(st)}
-              className="bg-white border border-slate-200 hover:border-blue-300 rounded-xl p-5 transition-all shadow-2xs hover:shadow-md cursor-pointer flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center space-x-3">
-                    <AvatarBadge name={st.name} src={st.logo} />
-                    <div>
-                      <h3 className="font-semibold text-slate-900 text-base">{st.name}</h3>
-                      <p className="text-xs text-slate-500">{st.sector}</p>
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
-                    {st.stage}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 mt-4 line-clamp-2 leading-relaxed">{st.bio}</p>
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 mt-4 space-y-2 text-xs text-slate-600">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Next session:</span>
-                  <span className="font-medium text-slate-800">{st.nextSession}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Sessions held:</span>
-                  <span className="font-semibold text-slate-800">{st.sessionsHeld} sessions</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Last feedback:</span>
-                  <span className="text-slate-700">{st.lastFeedbackDate}</span>
-                </div>
-              </div>
-            </div>
-          ))}
+        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[11px]">
+              <tr>
+                <th className="py-3 px-4">Startup</th>
+                <th className="py-3 px-4">Founder</th>
+                <th className="py-3 px-4">Program</th>
+                <th className="py-3 px-4">Industry</th>
+                <th className="py-3 px-4">Stage</th>
+                <th className="py-3 px-4">Progress</th>
+                <th className="py-3 px-4">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {paginated.map((st: any) => {
+                const pct = typeof st.progress === 'number' ? st.progress : 40;
+                const stStatus = st.status || 'Active';
+                const stProg = st.program || 'Incubator';
+                return (
+                  <tr
+                    key={st.id}
+                    onClick={() => router.push(`/mentor/startups/${st.id}`)}
+                    className="hover:bg-slate-50 cursor-pointer transition-colors"
+                  >
+                    <td className="py-3 px-4 font-semibold text-slate-900">{st.name}</td>
+                    <td className="py-3 px-4 text-slate-600">{st.founder || 'Founder'}</td>
+                    <td className="py-3 px-4">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${programBadgeCls(stProg)}`}>
+                        {stProg}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-slate-600">{st.sector || 'Technology'}</td>
+                    <td className="py-3 px-4 text-slate-700 font-medium">{st.stage || 'Idea'}</td>
+                    <td className="py-3 px-4 w-36">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div className="h-full bg-[#2563EB] rounded-full" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="text-[11px] font-semibold text-slate-700 tabular-nums">{pct}%</span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${statusBadgeCls(stStatus)}`}>
+                        {stStatus}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
-      {selectedStartupDrawer && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end">
-          <div className="bg-white w-full max-w-xl h-full shadow-2xl flex flex-col justify-between overflow-y-auto p-6 space-y-6">
-            <div>
-              <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Startup Overview</span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedStartupDrawer(null)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="mt-4 flex items-center space-x-4">
-                <AvatarBadge name={selectedStartupDrawer.name} src={selectedStartupDrawer.logo} size="lg" />
-                <div>
-                  <h2 className="text-xl font-bold text-[#1A2151]">{selectedStartupDrawer.name}</h2>
-                  <p className="text-xs text-slate-500">
-                    {selectedStartupDrawer.sector} · {selectedStartupDrawer.stage}
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
-                <p className="text-slate-700 leading-relaxed">{selectedStartupDrawer.bio}</p>
-                <div className="border-t border-slate-200 pt-2 flex justify-between text-slate-600">
-                  <span>
-                    Founder: <strong className="text-slate-900">{selectedStartupDrawer.founder}</strong>
-                  </span>
-                  <span className="text-[#2563EB]">{selectedStartupDrawer.email}</span>
-                </div>
-              </div>
-
-              <div className="mt-6 space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Metrics Snapshot</h3>
-                <div className="grid grid-cols-3 gap-3">
-                  {Object.entries(selectedStartupDrawer.metrics || {}).map(([key, val]: any) => (
-                    <div key={key} className="p-3 bg-white border border-slate-200 rounded-lg text-center">
-                      <span className="text-[10px] text-slate-400 uppercase tracking-wider block">{key}</span>
-                      <span className="text-sm font-bold text-slate-900 mt-0.5 block">{val}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-6 space-y-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Session History</h3>
-                <div className="space-y-3 pl-2 border-l-2 border-slate-200 text-xs">
-                  {sessions
-                    .filter((s: any) => s.startupId === selectedStartupDrawer.id)
-                    .map((s: any) => (
-                      <div key={s.id} className="relative pl-4">
-                        <div className="absolute -left-[9px] top-1 w-3 h-3 rounded-full bg-[#2563EB] border-2 border-white" />
-                        <p className="font-semibold text-slate-900">{s.title}</p>
-                        <p className="text-slate-500 text-[11px]">
-                          {s.date} · {s.status}
-                        </p>
-                      </div>
-                    ))}
-                  {sessions.filter((s: any) => s.startupId === selectedStartupDrawer.id).length === 0 && (
-                    <p className="text-slate-400 pl-3">No mentorship sessions recorded yet.</p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-slate-200 pt-4 flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  const st = selectedStartupDrawer;
-                  setSelectedStartupDrawer(null);
-                  onScheduleWithStartup(st);
-                }}
-                className="px-4 py-2 text-xs font-semibold bg-[#2563EB] text-white rounded-lg hover:bg-blue-700 shadow-2xs cursor-pointer"
-              >
-                Schedule session
-              </button>
-            </div>
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between text-xs text-slate-500 pt-2">
+          <span>
+            Page {safePage} of {totalPages} ({filtered.length} startups)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+            >
+              Next
+            </button>
           </div>
         </div>
       )}
@@ -3018,6 +3179,17 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
                   value={profileData.name}
                   onChange={(e) => setProfileData({ ...profileData, name: e.target.value })}
                   className="w-full p-2 border border-slate-200 rounded-lg"
+                />
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Email</label>
+                <input
+                  type="email"
+                  readOnly
+                  disabled
+                  value={mentorData?.email || userInfo?.email || ''}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-500 cursor-not-allowed"
                 />
               </div>
 

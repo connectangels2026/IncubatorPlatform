@@ -493,7 +493,7 @@ function LoginForm() {
                   />
                   <span>Keep me logged in</span>
                 </label>
-                <Link href="/auth/forgot-password" className="font-medium text-blue-600 hover:text-blue-700 transition">
+                <Link href="/forgot-password" className="font-medium text-blue-600 hover:text-blue-700 transition">
                   Forgot password?
                 </Link>
               </div>

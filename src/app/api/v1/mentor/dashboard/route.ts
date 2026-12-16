@@ -8,7 +8,7 @@ import { logActivity } from '@/backend/services/activityLogger';
 export const dynamic = 'force-dynamic';
 
 const SHARED_STARTUP_COLUMNS =
-  'id, organization_id, startup_name, sector, stage, stage_progress, milestones, logo_url, founder_name, founder_email, description, problem_statement, team_size, customer_count, tagline, website';
+  'id, organization_id, startup_name, sector, stage, status, track, stage_progress, milestones, logo_url, founder_name, founder_email, description, problem_statement, team_size, customer_count, tagline, website';
 
 function calcSessionMinutes(row: any): number {
   if (typeof row?.duration_minutes === 'number' && row.duration_minutes > 0) {
@@ -85,6 +85,19 @@ function computeStageProgress(s: any): number {
   return 20;
 }
 
+function normalizeStartupStatus(raw?: string | null): 'Active' | 'On Hold' | 'Completed' {
+  const s = String(raw || '').toLowerCase().trim();
+  if (s === 'completed' || s === 'graduated' || s === 'exited') return 'Completed';
+  if (s === 'on_hold' || s === 'on hold' || s === 'paused' || s === 'inactive' || s === 'pending') return 'On Hold';
+  return 'Active';
+}
+
+function normalizeProgramTrack(raw?: string | null): 'Pre-Incubator' | 'Incubator' {
+  const t = String(raw || '').toLowerCase();
+  if (t.includes('pre')) return 'Pre-Incubator';
+  return 'Incubator';
+}
+
 function normalizeStartup(s: any) {
   if (!s) return null;
   return {
@@ -92,6 +105,8 @@ function normalizeStartup(s: any) {
     name: s.startup_name || s.name || 'Startup',
     sector: s.sector || 'Technology',
     stage: s.stage || 'Seed',
+    status: normalizeStartupStatus(s.status),
+    program: normalizeProgramTrack(s.track),
     progress: computeStageProgress(s),
     logo: s.logo_url || null,
     founder: s.founder_name || s.founder_email || 'Founder',
@@ -133,6 +148,103 @@ export async function GET(req: NextRequest) {
         success: true,
         hasMentorProfile: false,
         user: userPayload,
+      });
+    }
+
+    const detailStartupId = req.nextUrl.searchParams.get('startup_id');
+    if (detailStartupId) {
+      const [{ data: allocCheck }, { data: sessCheck }] = await Promise.all([
+        supabaseAdmin
+          .from('startup_mentors')
+          .select('id, status')
+          .eq('mentor_id', mentor.id)
+          .eq('startup_id', detailStartupId)
+          .limit(1)
+          .maybeSingle(),
+        supabaseAdmin
+          .from('mentorship_sessions')
+          .select('id')
+          .eq('mentor_id', mentor.id)
+          .eq('startup_id', detailStartupId)
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
+      if (!allocCheck && !sessCheck) {
+        return NextResponse.json({ error: 'Forbidden: Startup is not allocated to you' }, { status: 403 });
+      }
+
+      const [{ data: fullStartup, error: stErr }, { data: sessRows }, { data: docRows }] = await Promise.all([
+        supabaseAdmin.from('startups').select('*').eq('id', detailStartupId).maybeSingle(),
+        supabaseAdmin
+          .from('mentorship_sessions')
+          .select('*')
+          .eq('mentor_id', mentor.id)
+          .eq('startup_id', detailStartupId)
+          .order('scheduled_date', { ascending: false }),
+        supabaseAdmin
+          .from('startup_documents')
+          .select('*')
+          .eq('startup_id', detailStartupId)
+          .order('created_at', { ascending: false })
+          .then((r) => r, () => ({ data: [] as any[] })),
+      ]);
+
+      if (stErr || !fullStartup) {
+        return NextResponse.json({ error: 'Startup not found' }, { status: 404 });
+      }
+
+      const signDoc = async (pathOrUrl?: string | null) => {
+        if (!pathOrUrl) return null;
+        if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) return pathOrUrl;
+        for (const bucket of ['startup-documents', 'documents', 'pitch-decks']) {
+          const { data: sData } = await supabaseAdmin.storage.from(bucket).createSignedUrl(pathOrUrl, 3600);
+          if (sData?.signedUrl) return sData.signedUrl;
+        }
+        return pathOrUrl;
+      };
+
+      const rawDocs: { id: string; title: string; category: string; url: string | null }[] = [];
+      if (fullStartup.pitch_deck_url) {
+        rawDocs.push({ id: 'pitch-deck', title: 'Pitch Deck', category: 'Pitch Deck', url: await signDoc(fullStartup.pitch_deck_url) });
+      }
+      if (fullStartup.business_plan_url) {
+        rawDocs.push({ id: 'business-plan', title: 'Business Plan', category: 'Business Plan', url: await signDoc(fullStartup.business_plan_url) });
+      }
+      if (fullStartup.financials_url) {
+        rawDocs.push({ id: 'financials', title: 'Financials', category: 'Financials', url: await signDoc(fullStartup.financials_url) });
+      }
+      for (const d of docRows || []) {
+        const u = await signDoc(d.file_url || d.document_url || d.url);
+        rawDocs.push({
+          id: d.id,
+          title: d.title || d.name || d.document_type || 'Document',
+          category: d.document_type || d.category || 'Document',
+          url: u,
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        startup: {
+          ...fullStartup,
+          name: fullStartup.startup_name || fullStartup.name || 'Startup',
+          program: normalizeProgramTrack(fullStartup.track),
+          status_label: normalizeStartupStatus(fullStartup.status),
+          progress: computeStageProgress(fullStartup),
+        },
+        documents: rawDocs,
+        sessions: (sessRows || []).map((r: any) => ({
+          id: r.id,
+          title: r.session_title || 'Mentorship Session',
+          date: r.scheduled_date || '',
+          time: r.start_time ? String(r.start_time).slice(0, 5) : '',
+          status: r.status || 'scheduled',
+          notes: r.session_notes || '',
+          mentorFeedback: r.mentor_feedback || '',
+          startupRating: r.startup_rating || null,
+          startupFeedback: r.startup_feedback || null,
+        })),
       });
     }
 
@@ -478,6 +590,7 @@ export async function GET(req: NextRequest) {
       user: { ...userPayload, avatar: photoUrl },
       mentor: {
         id: mentor.id,
+        email: mentor.email || dbUser?.email || user.email || '',
         organization_id: mentor.organization_id,
         organization: mentor.organization || null,
         is_active: mentor.is_active,
