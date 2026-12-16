@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
 
     const { error: authErr } = await supabaseAdmin.auth.admin.updateUserById(user.id, {
       password: newPassword,
+      user_metadata: { ...((user as any)?.user_metadata || {}), first_login_done: true },
     });
     if (authErr) {
       return NextResponse.json({ error: authErr.message }, { status: 400 });

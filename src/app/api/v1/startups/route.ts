@@ -71,6 +71,19 @@ export async function GET(req: NextRequest) {
     if (tenantError) return tenantError;
 
     const url = req.nextUrl;
+    const checkName = (url.searchParams.get('check_name') || '').trim();
+    if (checkName) {
+      const { data: dupRow } = await supabaseAdmin
+        .from('startups')
+        .select('id')
+        .eq('organization_id', orgId!)
+        .ilike('startup_name', checkName)
+        .is('deleted_at', null)
+        .limit(1)
+        .maybeSingle();
+      return NextResponse.json({ success: true, exists: Boolean(dupRow) });
+    }
+
     const page = parseInt(url.searchParams.get('page') || '1', 10) || 1;
     const limit = parseInt(url.searchParams.get('limit') || '5', 10) || 5;
     const offset = url.searchParams.get('offset')
@@ -155,7 +168,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Validation Error: founder_email is required' }, { status: 400 });
     }
 
-    // 0. If a startup ID is provided or startup already exists under this incubator, update/link it instead of duplicating
+    const startupType = String(body.startup_type || body.track || '').trim().toLowerCase();
+    if (!['pre-incubator', 'incubator'].includes(startupType)) {
+      return NextResponse.json(
+        { error: 'Validation Error: startup_type (pre-incubator or incubator) is required' },
+        { status: 400 }
+      );
+    }
+
+    // 0. If a startup ID is provided, update it; otherwise reject duplicate startup names in this org
     const targetStartupId = body.id || body.startup_id;
     let existingStartupRecord: any = null;
     if (targetStartupId) {
@@ -170,12 +191,18 @@ export async function POST(req: NextRequest) {
     if (!existingStartupRecord && resolvedName) {
       const { data: byName } = await supabaseAdmin
         .from('startups')
-        .select('*')
+        .select('id')
         .eq('organization_id', orgId)
-        .ilike('name', resolvedName)
+        .ilike('startup_name', resolvedName)
+        .is('deleted_at', null)
         .limit(1)
         .maybeSingle();
-      if (byName) existingStartupRecord = byName;
+      if (byName) {
+        return NextResponse.json(
+          { error: 'Startup already exists, choose a different name' },
+          { status: 409 }
+        );
+      }
     }
 
     if (existingStartupRecord) {
@@ -242,6 +269,8 @@ export async function POST(req: NextRequest) {
           full_name: founderName,
           name: founderName,
           role: 'founder',
+          startup_type: startupType,
+          first_login_done: false,
         },
       });
 
@@ -281,7 +310,7 @@ export async function POST(req: NextRequest) {
     const firstName = nameArray[0] || 'Founder';
     const lastName = nameArray.slice(1).join(' ') || '';
 
-    await supabaseAdmin
+    const { error: upsertErr } = await supabaseAdmin
       .from('users')
       .upsert({
         id: founderId,
@@ -293,8 +322,22 @@ export async function POST(req: NextRequest) {
         is_active: true,
         email_verified: true,
         role: 'founder',
+        startup_type: startupType,
         ...(createdAuthUserId ? { first_login_done: false } : {}),
       });
+    if (upsertErr && (upsertErr as any).code === '42703') {
+      await supabaseAdmin.from('users').upsert({
+        id: founderId,
+        organization_id: orgId,
+        email: founderEmail,
+        first_name: firstName,
+        last_name: lastName,
+        full_name: founderName,
+        is_active: true,
+        email_verified: true,
+        role: 'founder',
+      });
+    }
 
     // 4. Create startup in startups table (roll back newly created auth user if insert fails)
     let created: any;
@@ -311,7 +354,7 @@ export async function POST(req: NextRequest) {
         stage: body.stage || 'Idea',
         status: (body.status || 'pending').toLowerCase(),
         is_active: body.status ? body.status.toLowerCase() === 'active' : false,
-        track: body.track || null,
+        track: startupType,
         sector: body.sector || body.industry || null,
         industry: body.sector || body.industry || null,
         description: body.description || null,
@@ -350,6 +393,14 @@ export async function POST(req: NextRequest) {
         user_existed: userAlreadyExisted,
         email_sent: emailSent,
         ...(emailError ? { email_error: emailError } : {}),
+        ...(tempPasswordForEmail
+          ? {
+              credentials: {
+                email: founderEmail,
+                password: tempPasswordForEmail,
+              },
+            }
+          : {}),
       },
       { status: 201 }
     );

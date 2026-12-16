@@ -234,6 +234,10 @@ function LoginForm() {
 
     if (res.success) {
       redirectingToRole.current = true;
+      if ((res.user as any)?.first_login_done === false || res.redirect_to?.startsWith('/auth/reset-password')) {
+        router.push('/auth/reset-password?forced=1');
+        return;
+      }
       const userRole = (res.user?.role || '').toLowerCase();
       const isStaffOrAdmin =
         userRole === 'admin' ||

@@ -446,6 +446,7 @@ export const StartupsPage: React.FC = () => {
     founderPhone: "",
     industry: "",
     stage: "Idea",
+    startupType: "" as "" | "pre-incubator" | "incubator",
     status: "Pending" as "Pending" | "Active" | "Inactive" | "Exited",
     funding: "$0",
     cohort: "",
@@ -453,6 +454,46 @@ export const StartupsPage: React.FC = () => {
     incubationStartDate: "",
     useTodayAsRegistration: true,
   });
+  const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false);
+  const [duplicateNameError, setDuplicateNameError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOnboardOpen) {
+      setIsCheckingDuplicate(false);
+      setDuplicateNameError(null);
+      return;
+    }
+    const trimmed = onboardForm.name.trim();
+    if (!trimmed) {
+      setIsCheckingDuplicate(false);
+      setDuplicateNameError(null);
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(async () => {
+      setIsCheckingDuplicate(true);
+      try {
+        const orgId = organization?.id || (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null);
+        const res = await apiClient.get('/startups', {
+          params: { check_name: trimmed, ...(orgId ? { org_id: orgId } : {}) },
+          headers: orgId ? { 'x-org-id': orgId } : undefined,
+        });
+        if (!active) return;
+        setDuplicateNameError(
+          res.data?.exists ? 'Startup already exists, choose a different name' : null
+        );
+      } catch {
+        if (active) setDuplicateNameError(null);
+      } finally {
+        if (active) setIsCheckingDuplicate(false);
+      }
+    }, 400);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [onboardForm.name, isOnboardOpen, organization?.id]);
 
   // Combobox State for Startup Name in Onboard Modal
   interface StartupOptionItem {
@@ -1639,9 +1680,13 @@ export const StartupsPage: React.FC = () => {
     if (isOnboardingLoading) return;
     setOnboardError(null);
 
-    if (!onboardForm.name.trim() || !onboardForm.founder.trim() || !onboardForm.founderEmail.trim()) {
-      setOnboardError("Please provide Startup Name, Founder Name, and Email.");
-      showToast("Please provide Startup Name, Founder Name, and Email.");
+    if (!onboardForm.name.trim() || !onboardForm.founder.trim() || !onboardForm.founderEmail.trim() || !onboardForm.startupType) {
+      setOnboardError("Please provide Startup Name, Startup Type, Founder Name, and Email.");
+      showToast("Please provide Startup Name, Startup Type, Founder Name, and Email.", 'error');
+      return;
+    }
+    if (duplicateNameError) {
+      setOnboardError(duplicateNameError);
       return;
     }
 
@@ -1689,6 +1734,8 @@ export const StartupsPage: React.FC = () => {
           sector: onboardForm.industry.trim() || null,
           industry: onboardForm.industry.trim() || null,
           stage: onboardForm.stage || 'Idea',
+          track: onboardForm.startupType,
+          startup_type: onboardForm.startupType,
           status: (onboardForm.status || 'Pending').toLowerCase(),
           description: onboardForm.pitch.trim() || null,
           incubation_start_date: registrationDate,
@@ -1762,6 +1809,7 @@ export const StartupsPage: React.FC = () => {
         founderPhone: "",
         industry: "",
         stage: "Idea",
+        startupType: "",
         status: "Pending",
         funding: "$0",
         cohort: "",
@@ -2605,146 +2653,74 @@ export const StartupsPage: React.FC = () => {
                 </div>
               )}
               <div className="grid grid-cols-2 gap-3">
-                <div className="relative" ref={comboboxRef}>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs text-slate-500">Startup name *</label>
-                    {isNameLocked && (
-                      <button
-                        type="button"
-                        onClick={handleUnlockName}
-                        className="text-[11px] text-indigo-600 hover:text-indigo-700 font-medium cursor-pointer"
-                      >
-                        Change
-                      </button>
-                    )}
-                  </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Startup name *</label>
                   <div className="relative">
                     <input
                       type="text"
                       required
                       placeholder="e.g. HealthSync AI"
                       value={onboardForm.name}
-                      readOnly={isNameLocked}
-                      onFocus={handleNameFocus}
                       onChange={(e) => {
                         setOnboardForm({ ...onboardForm, name: e.target.value });
                         setSelectedStartupId(null);
-                        setIsOptionsOpen(true);
                       }}
-                      className={`w-full h-10 text-sm px-3 rounded-lg border text-slate-800 focus:outline-none transition-colors ${
-                        isNameLocked
-                          ? "bg-slate-50 border-slate-200 text-slate-700 pr-8 cursor-default"
-                          : "border-slate-200 focus:ring-2 focus:ring-indigo-500 bg-white"
+                      className={`w-full h-10 text-sm px-3 pr-8 rounded-lg border text-slate-800 focus:outline-none transition-colors bg-white ${
+                        duplicateNameError
+                          ? "border-red-400 focus:ring-2 focus:ring-red-500"
+                          : "border-slate-200 focus:ring-2 focus:ring-indigo-500"
                       }`}
                     />
-                    {isNameLocked && (
-                      <div className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
-                        <Lock className="w-3.5 h-3.5" />
-                      </div>
-                    )}
-                    {isOptionsLoading && !isNameLocked && (
+                    {isCheckingDuplicate && (
                       <div className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       </div>
                     )}
                   </div>
-
-                  {/* Dropdown Menu */}
-                  {isOptionsOpen && !isNameLocked && (
-                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-xl z-[130] max-h-60 overflow-y-auto divide-y divide-slate-100 animate-in fade-in zoom-in-95 duration-100">
-                      {isOptionsLoading ? (
-                        <div className="p-3 text-xs text-slate-400 flex items-center justify-center gap-2">
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />
-                          <span>Searching startups...</span>
-                        </div>
-                      ) : startupOptions.length > 0 ? (
-                        <>
-                          <div className="py-1">
-                            {startupOptions.map((opt) => (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => handleSelectStartupOption(opt)}
-                                className="w-full text-left px-3 py-2 text-xs hover:bg-indigo-50/60 transition-colors cursor-pointer group flex flex-col gap-0.5"
-                              >
-                                <div className="flex items-center justify-between">
-                                  <span className="font-semibold text-slate-800 group-hover:text-indigo-600">
-                                    {opt.name}
-                                  </span>
-                                  {opt.stage && (
-                                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 font-medium">
-                                      {opt.stage}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="text-[11px] text-slate-500 flex items-center gap-2 truncate">
-                                  {opt.sector && <span>{opt.sector}</span>}
-                                  {opt.founder_name && (
-                                    <>
-                                      <span>•</span>
-                                      <span className="truncate">{opt.founder_name}</span>
-                                    </>
-                                  )}
-                                </div>
-                              </button>
-                            ))}
-                          </div>
-                          {onboardForm.name.trim() && (
-                            <div className="p-1.5 bg-slate-50/70 border-t border-slate-100">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setIsOptionsOpen(false);
-                                  setSelectedStartupId(null);
-                                }}
-                                className="w-full text-left px-2.5 py-1.5 text-xs text-indigo-600 hover:bg-indigo-50 rounded-md font-medium flex items-center gap-1.5 cursor-pointer"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                                <span>Create new: <strong>{onboardForm.name.trim()}</strong></span>
-                              </button>
-                            </div>
-                          )}
-                        </>
-                      ) : (
-                        <div className="p-3">
-                          <p className="text-xs text-slate-400 mb-2">No matching startups found</p>
-                          {onboardForm.name.trim() && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsOptionsOpen(false);
-                                setSelectedStartupId(null);
-                              }}
-                              className="w-full text-left px-2.5 py-1.5 text-xs text-indigo-600 hover:bg-indigo-50 rounded-md font-medium flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              <span>Create new: <strong>{onboardForm.name.trim()}</strong></span>
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                  {duplicateNameError && (
+                    <p className="text-[11px] text-red-600 mt-1">{duplicateNameError}</p>
                   )}
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-500 mb-1">Industry sector</label>
+                  <label className="block text-xs text-slate-500 mb-1">Startup type *</label>
                   <select
-                    value={onboardForm.industry}
-                    onChange={(e) => setOnboardForm({ ...onboardForm, industry: e.target.value })}
+                    required
+                    value={onboardForm.startupType}
+                    onChange={(e) =>
+                      setOnboardForm({
+                        ...onboardForm,
+                        startupType: e.target.value as "" | "pre-incubator" | "incubator",
+                      })
+                    }
                     className="w-full h-10 text-sm px-3 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="">Select sector (Optional)</option>
-                    <option value="Tech">Technology / AI</option>
-                    <option value="FinTech">FinTech</option>
-                    <option value="HealthTech">HealthTech</option>
-                    <option value="CleanTech">CleanTech</option>
-                    <option value="AgriTech">AgriTech</option>
-                    <option value="SaaS">B2B SaaS</option>
-                    {onboardForm.industry && !["Tech", "FinTech", "HealthTech", "CleanTech", "AgriTech", "SaaS"].includes(onboardForm.industry) && (
-                      <option value={onboardForm.industry}>{onboardForm.industry}</option>
-                    )}
+                    <option value="" disabled>
+                      Select startup type
+                    </option>
+                    <option value="pre-incubator">Pre-incubator</option>
+                    <option value="incubator">Incubator</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Industry sector</label>
+                <select
+                  value={onboardForm.industry}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, industry: e.target.value })}
+                  className="w-full h-10 text-sm px-3 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">Select sector (Optional)</option>
+                  <option value="Tech">Technology / AI</option>
+                  <option value="FinTech">FinTech</option>
+                  <option value="HealthTech">HealthTech</option>
+                  <option value="CleanTech">CleanTech</option>
+                  <option value="AgriTech">AgriTech</option>
+                  <option value="SaaS">B2B SaaS</option>
+                  {onboardForm.industry && !["Tech", "FinTech", "HealthTech", "CleanTech", "AgriTech", "SaaS"].includes(onboardForm.industry) && (
+                    <option value={onboardForm.industry}>{onboardForm.industry}</option>
+                  )}
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -2862,7 +2838,7 @@ export const StartupsPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isOnboardingLoading}
+                  disabled={isOnboardingLoading || isCheckingDuplicate || Boolean(duplicateNameError)}
                   className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors shadow-sm cursor-pointer"
                 >
                   {isOnboardingLoading ? 'Adding...' : 'Add startup'}

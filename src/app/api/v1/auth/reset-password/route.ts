@@ -31,11 +31,18 @@ export async function POST(req: NextRequest) {
         const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(targetUser.id, {
           password,
           email_confirm: true,
+          user_metadata: { ...(targetUser.user_metadata || {}), first_login_done: true },
         });
 
         if (updateError) {
           return NextResponse.json({ error: updateError.message }, { status: 400 });
         }
+      } else {
+        await supabaseAdmin.auth.admin
+          .updateUserById(targetUser.id, {
+            user_metadata: { ...(targetUser.user_metadata || {}), first_login_done: true },
+          })
+          .catch(() => {});
       }
 
       // Track password setup / registration in public.users so Incubator Invite button switches to Registered
@@ -69,6 +76,11 @@ export async function POST(req: NextRequest) {
 
       const { data: tokenUser } = await client.auth.getUser();
       if (tokenUser?.user?.id) {
+        await supabaseAdmin.auth.admin
+          .updateUserById(tokenUser.user.id, {
+            user_metadata: { ...(tokenUser.user.user_metadata || {}), first_login_done: true },
+          })
+          .catch(() => {});
         await supabaseAdmin
           .from('users')
           .update({ last_login_at: nowIso, email_verified: true, first_login_done: true, must_change_password: false })
