@@ -8,6 +8,87 @@ import { apiClient } from '@/services/apiClient';
 
 type TabKey = 'overview' | 'team' | 'business' | 'milestones' | 'documents' | 'history';
 
+const DEMO_DETAILS: Record<string, { startup: any; documents: any[]; sessions: any[] }> = {
+  'demo-eduspark': {
+    startup: {
+      id: 'demo-eduspark',
+      name: 'EduSpark',
+      program: 'Pre-Incubator',
+      status_label: 'Active',
+      sector: 'EdTech',
+      stage: 'Idea',
+      progress: 35,
+      founder_name: 'Priya Sharma',
+      founder_email: 'priya.sharma@eduspark.demo',
+      description: '[DEMO] AI-powered micro-learning and adaptive exam prep companion for K-12 students.',
+      problem_statement: 'Students struggle with one-size-fits-all video lectures and lack personalized revision loops.',
+      solution_description: 'Adaptive 5-minute interactive practice modules that adjust difficulty in real time.',
+      target_market: 'K-12 students and coaching institutes across Tier-1 & Tier-2 cities.',
+      revenue_model: 'Freemium SaaS ($9/mo)',
+      competitors: 'Byju’s, Khan Academy, Quizizz',
+      market_analysis: '$4.2B K-12 supplementary edtech TAM in India.',
+      team_members: [
+        { name: 'Priya Sharma', role: 'Co-Founder & CEO', email: 'priya.sharma@eduspark.demo' },
+        { name: 'Arjun Nair', role: 'Co-Founder & CTO', email: 'arjun@eduspark.demo' },
+      ],
+      milestones: [
+        { title: 'Complete 30 student discovery interviews', completed: true },
+        { title: 'Launch clickable MVP for Grade 8 Math', completed: false },
+      ],
+    },
+    documents: [],
+    sessions: [
+      {
+        id: 'demo-s1',
+        title: '[DEMO] Discovery & MVP Scoping',
+        date: '2026-12-09',
+        time: '10:00',
+        status: 'completed',
+        mentorFeedback: '[DEMO] Strong problem clarity. Focus on validating retention with 20 pilot students.',
+      },
+    ],
+  },
+  'demo-paynest': {
+    startup: {
+      id: 'demo-paynest',
+      name: 'PayNest',
+      program: 'Incubator',
+      status_label: 'On Hold',
+      sector: 'FinTech',
+      stage: 'MVP',
+      progress: 70,
+      founder_name: 'Rahul Mehta',
+      founder_email: 'rahul.mehta@paynest.demo',
+      description: '[DEMO] Automated B2B invoice reconciliation and instant vendor payout platform for SMBs.',
+      problem_statement: 'Finance teams waste 15+ hours weekly matching GST invoices, bank feeds, and vendor approvals.',
+      solution_description: 'One-click ERP sync with automated 3-way matching and scheduled UPI/NEFT payouts.',
+      target_market: 'Mid-market D2C brands and manufacturing SMBs (50-500 employees).',
+      revenue_model: 'Monthly SaaS fee + transaction basis points',
+      competitors: 'RazorpayX, Open, Zoho Books',
+      market_analysis: '$12B SMB B2B payments & treasury automation market.',
+      team_members: [
+        { name: 'Rahul Mehta', role: 'Founder & CEO', email: 'rahul.mehta@paynest.demo' },
+        { name: 'Sneha Kulkarni', role: 'Head of Engineering', email: 'sneha@paynest.demo' },
+      ],
+      milestones: [
+        { title: 'Integrate Tally & Zoho Books sandbox', completed: true },
+        { title: 'Complete RBI PA/PG compliance review', completed: false },
+      ],
+    },
+    documents: [],
+    sessions: [
+      {
+        id: 'demo-s2',
+        title: '[DEMO] GTM & Compliance Review',
+        date: '2026-12-12',
+        time: '15:00',
+        status: 'completed',
+        mentorFeedback: '[DEMO] Solid MVP traction. Keep onboarding paused until banking partner KYC sign-off completes.',
+      },
+    ],
+  },
+};
+
 export default function MentorStartupDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [loading, setLoading] = useState(true);
@@ -29,6 +110,13 @@ export default function MentorStartupDetailPage() {
 
   const loadDetail = useCallback(async () => {
     if (!id) return;
+    if (DEMO_DETAILS[id]) {
+      setStartup(DEMO_DETAILS[id].startup);
+      setDocuments(DEMO_DETAILS[id].documents);
+      setSessions(DEMO_DETAILS[id].sessions);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {

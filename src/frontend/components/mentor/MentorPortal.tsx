@@ -1996,8 +1996,34 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
 /* ==========================================================================
    PAGE 3: /mentor/startups
    ========================================================================== */
+const DEMO_MENTOR_STARTUPS = [
+  {
+    id: 'demo-eduspark',
+    name: 'EduSpark',
+    founder: 'Priya Sharma',
+    program: 'Pre-Incubator',
+    sector: 'EdTech',
+    stage: 'Idea',
+    progress: 35,
+    status: 'Active',
+    bio: '[DEMO] AI-powered micro-learning and adaptive exam prep companion for K-12 students.',
+  },
+  {
+    id: 'demo-paynest',
+    name: 'PayNest',
+    founder: 'Rahul Mehta',
+    program: 'Incubator',
+    sector: 'FinTech',
+    stage: 'MVP',
+    progress: 70,
+    status: 'On Hold',
+    bio: '[DEMO] Automated B2B invoice reconciliation and instant vendor payout platform for SMBs.',
+  },
+];
+
 function StartupsView({ startups }: any) {
   const router = useRouter();
+  const displayStartups = startups && startups.length > 0 ? startups : DEMO_MENTOR_STARTUPS;
   const [searchTerm, setSearchTerm] = useState('');
   const [statusTab, setStatusTab] = useState<'All' | 'Active' | 'On Hold' | 'Completed'>('All');
   const [industryFilter, setIndustryFilter] = useState('All');
@@ -2008,26 +2034,26 @@ function StartupsView({ startups }: any) {
   const pageSize = 9;
 
   const industries = useMemo(
-    () => Array.from(new Set(startups.map((s: any) => s.sector).filter(Boolean))) as string[],
-    [startups]
+    () => Array.from(new Set(displayStartups.map((s: any) => s.sector).filter(Boolean))) as string[],
+    [displayStartups]
   );
   const stages = useMemo(
-    () => Array.from(new Set(startups.map((s: any) => s.stage).filter(Boolean))) as string[],
-    [startups]
+    () => Array.from(new Set(displayStartups.map((s: any) => s.stage).filter(Boolean))) as string[],
+    [displayStartups]
   );
 
   const counts = useMemo(() => {
     return {
-      All: startups.length,
-      Active: startups.filter((s: any) => (s.status || 'Active') === 'Active').length,
-      'On Hold': startups.filter((s: any) => s.status === 'On Hold').length,
-      Completed: startups.filter((s: any) => s.status === 'Completed').length,
+      All: displayStartups.length,
+      Active: displayStartups.filter((s: any) => (s.status || 'Active') === 'Active').length,
+      'On Hold': displayStartups.filter((s: any) => s.status === 'On Hold').length,
+      Completed: displayStartups.filter((s: any) => s.status === 'Completed').length,
     };
-  }, [startups]);
+  }, [displayStartups]);
 
   const filtered = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
-    return startups.filter((st: any) => {
+    return displayStartups.filter((st: any) => {
       const stStatus = st.status || 'Active';
       const stProg = st.program || 'Incubator';
       const matchesSearch =
@@ -2041,7 +2067,7 @@ function StartupsView({ startups }: any) {
       const matchesProgram = programFilter === 'All' || stProg === programFilter;
       return matchesSearch && matchesTab && matchesIndustry && matchesStage && matchesProgram;
     });
-  }, [startups, searchTerm, statusTab, industryFilter, stageFilter, programFilter]);
+  }, [displayStartups, searchTerm, statusTab, industryFilter, stageFilter, programFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);

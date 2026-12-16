@@ -257,7 +257,7 @@ export async function GET(req: NextRequest) {
         .order('start_time', { ascending: true }),
       supabaseAdmin
         .from('startup_mentors')
-        .select(`*, startup:startups (${SHARED_STARTUP_COLUMNS})`)
+        .select('*, startup:startups (*)')
         .eq('mentor_id', mentor.id)
         .in('status', ['pending', 'active'])
         .order('created_at', { ascending: false }),
