@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { MentorStartupDrawer } from './MentorStartupDrawer';
 import {
   Activity,
   Bell,
@@ -2024,6 +2025,33 @@ const DEMO_MENTOR_STARTUPS = [
 function StartupsView({ startups }: any) {
   const router = useRouter();
   const displayStartups = startups && startups.length > 0 ? startups : DEMO_MENTOR_STARTUPS;
+  const [selectedStartupId, setSelectedStartupId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('startup');
+  });
+
+  const openDrawer = (id: string) => {
+    setSelectedStartupId(id);
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', `/mentor/startups?startup=${encodeURIComponent(id)}`);
+    }
+  };
+
+  const closeDrawer = () => {
+    setSelectedStartupId(null);
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', '/mentor/startups');
+    }
+  };
+
+  useEffect(() => {
+    const onPop = () => {
+      const id = new URLSearchParams(window.location.search).get('startup');
+      setSelectedStartupId(id);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusTab, setStatusTab] = useState<'All' | 'Active' | 'On Hold' | 'Completed'>('All');
   const [industryFilter, setIndustryFilter] = useState('All');
@@ -2243,7 +2271,7 @@ function StartupsView({ startups }: any) {
             return (
               <div
                 key={st.id}
-                onClick={() => router.push(`/mentor/startups/${st.id}`)}
+                onClick={() => openDrawer(st.id)}
                 className="bg-white border border-slate-200 hover:border-blue-300 rounded-xl p-5 transition-all shadow-2xs hover:shadow-md cursor-pointer flex flex-col justify-between gap-4"
               >
                 <div className="space-y-3">
@@ -2281,6 +2309,11 @@ function StartupsView({ startups }: any) {
                   <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                     <div className="h-full bg-[#2563EB] rounded-full" style={{ width: `${pct}%` }} />
                   </div>
+                  <div className="pt-1 flex justify-end">
+                    <span className="text-[11px] font-semibold text-[#2563EB] inline-flex items-center gap-1">
+                      View Profile <ChevronRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
                 </div>
               </div>
             );
@@ -2308,7 +2341,7 @@ function StartupsView({ startups }: any) {
                 return (
                   <tr
                     key={st.id}
-                    onClick={() => router.push(`/mentor/startups/${st.id}`)}
+                    onClick={() => openDrawer(st.id)}
                     className="hover:bg-slate-50 cursor-pointer transition-colors"
                   >
                     <td className="py-3 px-4 font-semibold text-slate-900">{st.name}</td>
@@ -2367,6 +2400,8 @@ function StartupsView({ startups }: any) {
           </div>
         </div>
       )}
+
+      <MentorStartupDrawer startupId={selectedStartupId} onClose={closeDrawer} />
     </div>
   );
 }
