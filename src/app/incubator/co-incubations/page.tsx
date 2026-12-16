@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import StartupLogo from '@/frontend/components/ui/StartupLogo';
 import { StartupDetailModal } from '@/frontend/components/startups/StartupDetailModal';
+import { CoIncubationMouButton } from '@/frontend/components/startups/CoIncubationMouButton';
 import { apiClient } from '@/services/apiClient';
 
 interface CoIncubationRecord {
@@ -924,7 +925,7 @@ export default function CoIncubationsPage() {
                             </span>
                           </div>
 
-                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
                             <button
                               type="button"
                               onClick={() => handleViewProfile(co.id)}
@@ -939,16 +940,23 @@ export default function CoIncubationsPage() {
                               <span>View profile (read-only)</span>
                             </button>
 
-                            {co.status === 'active' && (
-                              <button
-                                type="button"
-                                onClick={() => handleEndCoIncubation(co.id)}
-                                disabled={actionInProgress === co.id}
-                                className="px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-md transition cursor-pointer"
-                              >
-                                {actionInProgress === co.id ? 'Ending...' : 'End'}
-                              </button>
-                            )}
+                            <div className="flex items-center gap-2">
+                              <CoIncubationMouButton
+                                collabId={co.id}
+                                mouUrl={(co as any).mou_document_url || (co as any).document_url || (co as any).documentUrl}
+                                showNoMou={true}
+                              />
+                              {co.status === 'active' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleEndCoIncubation(co.id)}
+                                  disabled={actionInProgress === co.id}
+                                  className="px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-md transition cursor-pointer"
+                                >
+                                  {actionInProgress === co.id ? 'Ending...' : 'End'}
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
                       );
@@ -1030,20 +1038,27 @@ export default function CoIncubationsPage() {
                             </span>
                           </div>
 
-                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
                             <span className="text-[11px] text-slate-500">
                               {co.start_date ? `Active since ${co.start_date.split('T')[0]}` : 'Co-incubation program'}
                             </span>
-                            {co.status === 'active' && (
-                              <button
-                                type="button"
-                                onClick={() => handleEndCoIncubation(co.id)}
-                                disabled={actionInProgress === co.id}
-                                className="px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-md transition cursor-pointer"
-                              >
-                                {actionInProgress === co.id ? 'Ending...' : 'End'}
-                              </button>
-                            )}
+                            <div className="flex items-center gap-2">
+                              <CoIncubationMouButton
+                                collabId={co.id}
+                                mouUrl={(co as any).mou_document_url || (co as any).document_url || (co as any).documentUrl}
+                                showNoMou={true}
+                              />
+                              {co.status === 'active' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleEndCoIncubation(co.id)}
+                                  disabled={actionInProgress === co.id}
+                                  className="px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-md transition cursor-pointer"
+                                >
+                                  {actionInProgress === co.id ? 'Ending...' : 'End'}
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
                       );

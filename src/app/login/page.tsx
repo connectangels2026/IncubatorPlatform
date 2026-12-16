@@ -64,9 +64,14 @@ function LoginForm() {
       return null;
     };
 
-    // Always resolve authoritative role via /api/v1/auth/me when missing
+    // Always resolve authoritative role & first_login_done via /api/v1/auth/me
+    const meData = emailToCheck && emailToCheck !== 'shadmannc0516@gmail.com' ? await fetchMeWithAuth() : null;
+    if (meData?.user?.first_login_done === false) {
+      router.push('/auth/reset-password?forced=1');
+      return;
+    }
+
     if (!role && emailToCheck && emailToCheck !== 'shadmannc0516@gmail.com') {
-      const meData = await fetchMeWithAuth();
       if (meData?.user?.role) {
         role = meData.user.role.toLowerCase();
         if (typeof window !== 'undefined') localStorage.setItem('user_role', role);
@@ -229,6 +234,10 @@ function LoginForm() {
 
     if (res.success) {
       redirectingToRole.current = true;
+      if ((res.user as any)?.first_login_done === false || res.redirect_to?.startsWith('/auth/reset-password')) {
+        router.push('/auth/reset-password?forced=1');
+        return;
+      }
       const userRole = (res.user?.role || '').toLowerCase();
       const isStaffOrAdmin =
         userRole === 'admin' ||

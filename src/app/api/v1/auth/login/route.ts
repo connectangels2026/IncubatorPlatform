@@ -39,14 +39,24 @@ export async function POST(req: Request) {
       isSuperAdminEmail(cleanEmail),
       supabaseAdmin
         .from('users')
-        .select('id, email, email_verified, role, organization_id')
+        .select('id, email, email_verified, role, organization_id, first_login_done, startup_type')
         .or(`id.eq.${data.user.id},email.ilike.${cleanEmail}`)
         .limit(1)
         .maybeSingle(),
     ]);
 
-    let userData = userResult.data;
-    let userError = userResult.error;
+    let userData: any = userResult.data;
+    let userError: any = userResult.error;
+    if (userError && (userError as any).code === '42703') {
+      const retry = await supabaseAdmin
+        .from('users')
+        .select('id, email, email_verified, role, organization_id')
+        .or(`id.eq.${data.user.id},email.ilike.${cleanEmail}`)
+        .limit(1)
+        .maybeSingle();
+      userData = retry.data;
+      userError = retry.error;
+    }
 
     // Auto-provision missing public.users record for authenticated Supabase user
     if (!userData && data.user) {
@@ -305,9 +315,14 @@ export async function POST(req: Request) {
       } else {
         // 0 or 1 assigned startup: keep the current behavior
         const startupRow = assignedStartups[0] || allStartups[0] || null;
+        const knownType =
+          startupRow?.track ||
+          userData?.startup_type ||
+          data.user?.user_metadata?.startup_type ||
+          null;
 
         if (startupRow) {
-          let hasTrack = Boolean(startupRow.track);
+          let hasTrack = Boolean(knownType);
           if (!hasTrack) {
             const { data: appRow } = await supabaseAdmin
               .from('applications')
@@ -322,12 +337,22 @@ export async function POST(req: Request) {
             }
           }
 
-          redirectTo = hasTrack ? '/startup/dashboard' : '/choose-role';
+          redirectTo = hasTrack ? '/startup/dashboard' : '/auth/choose-role';
           acceptedOrgId = startupRow.organization_id || null;
+        } else if (knownType) {
+          redirectTo = '/startup/dashboard';
         } else {
           redirectTo = '/programs/preincubator/status';
         }
       }
+    }
+
+    const isFirstLoginPending =
+      userData?.first_login_done === false ||
+      data.user?.user_metadata?.first_login_done === false;
+
+    if (isFirstLoginPending) {
+      redirectTo = '/auth/reset-password?forced=1';
     }
 
     const response = NextResponse.json(
@@ -340,6 +365,7 @@ export async function POST(req: Request) {
           id: data.user.id,
           email: data.user.email,
           role: isSuperAdmin ? 'super-admin' : userData.role,
+          first_login_done: !isFirstLoginPending,
           founder_name: orgData?.founder_name || data.user.user_metadata?.full_name || 'Administrator',
         },
         session: data.session

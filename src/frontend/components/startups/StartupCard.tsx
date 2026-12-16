@@ -29,6 +29,9 @@ export const StartupCard: React.FC<StartupCardProps> = ({
   onAssignDashboard,
 }) => {
   const [isInviting, setIsInviting] = useState(false);
+  const [invited, setInvited] = useState(
+    Boolean(startup.invited_at || startup.invite_status === "invited")
+  );
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
 
   const registeredDate = startup.incubation_start_date
@@ -53,6 +56,7 @@ export const StartupCard: React.FC<StartupCardProps> = ({
 
   const handleInviteFounder = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isInviting || invited) return;
     setIsInviting(true);
     try {
       const orgId = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
@@ -62,30 +66,16 @@ export const StartupCard: React.FC<StartupCardProps> = ({
         { headers: orgId ? { 'x-org-id': orgId } : undefined }
       );
       const data = res.data || {};
-      if (data.success) {
-        if (data.emailSent || data.email_sent) {
-          showToast(
-            data.message ||
-              `✅ Password setup email sent to ${startup.founderEmail || startup.founder_email || "founder"}!`,
-            "success"
-          );
-        } else if (data.link) {
-          try {
-            await navigator.clipboard.writeText(data.link);
-            if (data.emailError) {
-              showToast(`⚠️ Email not sent (${data.emailError}). Setup link copied to clipboard!`, "error");
-            } else {
-              showToast("✅ Setup link copied to clipboard!", "success");
-            }
-          } catch {
-            showToast(data.message || "✅ Invitation ready for founder.", "success");
-          }
-        } else {
-          showToast(data.message || "✅ Invitation email sent to founder.", "success");
-        }
+      if (data.success && (data.emailSent || data.email_sent)) {
+        setInvited(true);
+        showToast(
+          data.message ||
+            `Invitation email sent to ${startup.founderEmail || startup.founder_email || "founder"}!`,
+          "success"
+        );
         if (onInviteFounder) onInviteFounder(startup);
       } else {
-        showToast(data.error || "Failed to send invitation", "error");
+        showToast(data.error || data.emailError || "Failed to send invitation", "error");
       }
     } catch (err: any) {
       const errMsg = err?.response?.data?.error || err?.message || "Failed to send invitation. Please try again.";
@@ -350,7 +340,7 @@ export const StartupCard: React.FC<StartupCardProps> = ({
             </button>
           )}
 
-          {/* Invite Founder / Already Registered */}
+          {/* Invite Founder / Invited / Registered */}
           {startup.founder_registered ? (
             <span
               title="Founder already registered"
@@ -358,6 +348,14 @@ export const StartupCard: React.FC<StartupCardProps> = ({
             >
               <CheckCircle className="w-3 h-3" />
               Registered
+            </span>
+          ) : invited ? (
+            <span
+              title="Invitation sent"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-medium border border-emerald-200 cursor-default select-none"
+            >
+              <CheckCircle className="w-3 h-3" />
+              Invited
             </span>
           ) : (
             <button

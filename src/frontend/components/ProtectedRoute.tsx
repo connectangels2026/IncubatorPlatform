@@ -32,6 +32,10 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
         });
         if (res.ok) {
           const d = await res.json();
+          if (active && d?.user?.first_login_done === false) {
+            router.replace('/auth/reset-password?forced=1');
+            return;
+          }
           if (active && d?.user?.must_change_password === true) {
             setMustChangePassword(true);
           }

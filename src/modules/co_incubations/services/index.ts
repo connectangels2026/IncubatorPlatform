@@ -653,8 +653,24 @@ export class CoIncubationService {
       throw new Error(`Failed to list co-incubations: ${error.message}`);
     }
 
-    const formatted = (data || []).map((item: any) => ({
+    const rows = data || [];
+    const missingMouIds = rows.filter((r: any) => !r.mou_document_url).map((r: any) => r.id);
+    const mouMap = new Map<string, string>();
+    if (missingMouIds.length > 0) {
+      const { data: mouRows } = await supabaseAdmin
+        .from('mous')
+        .select('collab_id, file_url')
+        .in('collab_id', missingMouIds);
+      for (const m of mouRows || []) {
+        if (m.collab_id && m.file_url && !mouMap.has(m.collab_id)) {
+          mouMap.set(m.collab_id, m.file_url);
+        }
+      }
+    }
+
+    const formatted = rows.map((item: any) => ({
       ...item,
+      mou_document_url: item.mou_document_url || mouMap.get(item.id) || null,
       startup: item.startup
         ? {
           ...item.startup,

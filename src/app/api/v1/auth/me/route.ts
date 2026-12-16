@@ -30,21 +30,37 @@ export async function GET(req: NextRequest) {
           Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
 
         if (isValidUUID(user.id)) {
-          const { data: byId } = await supabaseAdmin
+          const { data: byId, error: byIdErr } = await supabaseAdmin
             .from('users')
-            .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password')
+            .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password, first_login_done')
             .eq('id', user.id)
             .maybeSingle();
           if (byId) uRec = byId;
+          else if (byIdErr && (byIdErr as any).code === '42703') {
+            const { data: fallbackById } = await supabaseAdmin
+              .from('users')
+              .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password')
+              .eq('id', user.id)
+              .maybeSingle();
+            if (fallbackById) uRec = fallbackById;
+          }
         }
 
         if (!uRec && cleanEmail) {
-          const { data: byEmail } = await supabaseAdmin
+          const { data: byEmail, error: byEmailErr } = await supabaseAdmin
             .from('users')
-            .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password')
+            .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password, first_login_done')
             .ilike('email', cleanEmail)
             .maybeSingle();
           if (byEmail) uRec = byEmail;
+          else if (byEmailErr && (byEmailErr as any).code === '42703') {
+            const { data: fallbackByEmail } = await supabaseAdmin
+              .from('users')
+              .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password')
+              .ilike('email', cleanEmail)
+              .maybeSingle();
+            if (fallbackByEmail) uRec = fallbackByEmail;
+          }
         }
 
         userProfile = uRec;
@@ -90,6 +106,9 @@ export async function GET(req: NextRequest) {
           role: resolvedRole,
           is_super_admin: isSuperAdmin,
           must_change_password: Boolean(userProfile?.must_change_password),
+          first_login_done:
+            userProfile?.first_login_done !== false &&
+            (user as any)?.user_metadata?.first_login_done !== false,
           full_name: userProfile?.full_name || [userProfile?.first_name, userProfile?.last_name].filter(Boolean).join(' ') || orgData?.founder_name,
           user_table_full_name: userProfile?.full_name || [userProfile?.first_name, userProfile?.last_name].filter(Boolean).join(' ') || null,
           founder_name: orgData?.founder_name || userProfile?.full_name,

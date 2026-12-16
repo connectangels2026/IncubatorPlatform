@@ -212,6 +212,7 @@ export async function POST(req: Request) {
         is_active: true,
         email_verified: true,
         role: null,
+        first_login_done: true,
       })
       .select()
       .maybeSingle();
