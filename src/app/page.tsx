@@ -45,33 +45,35 @@ export default function Home() {
   };
 
   return (
-    <div className="antialiased overflow-x-hidden" style={{ fontFamily: 'Inter, sans-serif', backgroundColor: '#EDF2FA', color: '#1A2151' }}>
+    <div className="antialiased overflow-x-hidden w-full max-w-full" style={{ fontFamily: 'Inter, sans-serif', backgroundColor: '#EDF2FA', color: '#1A2151' }}>
       <ScrollRevealInit />
 
       {/* ── NAVBAR ── */}
-      <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+      <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-sm w-full max-w-full overflow-x-clip">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-20">
+          <div className="flex items-center justify-between gap-3 h-20 min-w-0">
 
             {/* Logo */}
-            <Logo size="lg" href="/" />
+            <div className="shrink-0">
+              <Logo size="lg" href="/" />
+            </div>
 
             {/* Center Nav */}
-            <nav className="hidden md:flex items-center gap-8">
+            <nav className="hidden md:flex items-center gap-6 lg:gap-8 min-w-0">
               {['Platform', 'Features', 'Mentors', 'Investors', 'About'].map((item) => (
-                <a key={item} href={`#${item.toLowerCase()}`} className="text-sm font-medium text-slate-600 hover:text-[#1A2151] transition-colors">
+                <a key={item} href={`#${item.toLowerCase()}`} className="text-sm font-medium text-slate-600 hover:text-[#1A2151] transition-colors whitespace-nowrap">
                   {item}
                 </a>
               ))}
             </nav>
 
             {/* Right Actions */}
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2 sm:gap-4 min-w-0 shrink-0">
               {isLoggedIn ? (
                 // Logged in - show actions based on verified role
                 <>
                   {!isSuperAdmin && !isStartup && organization?.name && (
-                    <div className="text-sm font-medium text-slate-600 px-3 py-2 hidden sm:block">
+                    <div className="text-sm font-medium text-slate-600 px-3 py-2 hidden lg:block truncate max-w-[180px]">
                       {organization.name}
                     </div>
                   )}
@@ -108,14 +110,14 @@ export default function Home() {
         </div>
       </header>
 
-      <main>
+      <main className="w-full max-w-full overflow-x-hidden">
         {/* ── HERO ── */}
         <section id="platform" className="relative overflow-hidden" style={{ backgroundColor: '#EDF2FA' }}>
           <div className="max-w-7xl mx-auto">
             <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[640px]">
 
               {/* Left */}
-              <div className="lg:col-span-6 px-6 sm:px-8 lg:px-12 py-12 lg:py-20 flex flex-col justify-center animate-fade-in-up">
+              <div className="lg:col-span-6 min-w-0 px-6 sm:px-8 lg:px-12 py-12 lg:py-20 flex flex-col justify-center animate-fade-in-up">
                 <div className="inline-flex w-fit items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#2563EB]/30 text-[#2563EB] text-xs font-semibold shadow-sm mb-6">
                   <Sparkles className="w-3.5 h-3.5 text-[#2563EB]" />
                   <span>Innovation &amp; Incubation Platform</span>
@@ -128,19 +130,19 @@ export default function Home() {
                 <p className="text-slate-600 text-lg sm:text-xl leading-relaxed max-w-xl mb-8">
                   Launch and manage your incubator ecosystem — startups, mentors, investors, and co-incubation programs, all in one auditable platform.
                 </p>
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 mb-8">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 mb-8 min-w-0 max-w-full">
                   {isLoggedIn ? (
-                    <Link href={getDashboardUrl()} className="inline-flex justify-center items-center px-7 py-3.5 rounded-xl text-white text-base font-semibold shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200" style={{ backgroundColor: '#1A2151' }}>
-                      Go to Dashboard <ArrowRight className="w-5 h-5 ml-2" />
+                    <Link href={getDashboardUrl()} className="inline-flex justify-center items-center max-w-full break-words [overflow-wrap:anywhere] px-7 py-3.5 rounded-xl text-white text-base font-semibold shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200" style={{ backgroundColor: '#1A2151' }}>
+                      Go to Dashboard <ArrowRight className="w-5 h-5 ml-2 shrink-0" />
                     </Link>
                   ) : (
-                    <Link href="/signup" className="inline-flex justify-center items-center px-7 py-3.5 rounded-xl text-white text-base font-semibold shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200" style={{ backgroundColor: '#1A2151' }}>
-                      Get Started <ArrowRight className="w-5 h-5 ml-2" />
+                    <Link href="/signup" className="inline-flex justify-center items-center max-w-full break-words [overflow-wrap:anywhere] px-7 py-3.5 rounded-xl text-white text-base font-semibold shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200" style={{ backgroundColor: '#1A2151' }}>
+                      Get Started <ArrowRight className="w-5 h-5 ml-2 shrink-0" />
                     </Link>
                   )}
-                  <Link href="/startup/application" className="inline-flex justify-center items-center px-6 py-3.5 rounded-xl bg-white border border-slate-200/90 hover:border-[#2563EB]/40 text-base font-semibold text-[#1A2151] hover:text-[#2563EB] shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 group">
+                  <Link href="/startup/application" className="inline-flex justify-center items-center max-w-full break-words [overflow-wrap:anywhere] px-6 py-3.5 rounded-xl bg-white border border-slate-200/90 hover:border-[#2563EB]/40 text-base font-semibold text-[#1A2151] hover:text-[#2563EB] shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 group">
                     <span>Explore Programs</span>
-                    <ArrowRight className="w-4 h-4 ml-2 text-[#2563EB] group-hover:translate-x-1 transition-transform" />
+                    <ArrowRight className="w-4 h-4 ml-2 shrink-0 text-[#2563EB] group-hover:translate-x-1 transition-transform" />
                   </Link>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-500">
@@ -584,10 +586,10 @@ export default function Home() {
       </main>
 
       {/* ── FOOTER ── */}
-      <footer className="text-slate-400 py-16 border-t border-slate-800" style={{ backgroundColor: '#0F1535' }}>
+      <footer className="text-slate-400 py-16 border-t border-slate-800 w-full max-w-full overflow-x-hidden" style={{ backgroundColor: '#0F1535' }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 mb-12">
-            <div className="lg:col-span-2 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 mb-12 min-w-0">
+            <div className="lg:col-span-2 space-y-4 min-w-0">
               <Logo size="lg" variant="light" href="/" />
               <p className="text-xs leading-relaxed max-w-sm text-slate-400">The all-in-one enterprise operating system for innovation centers, university accelerators, corporate venture hubs, and grant managers.</p>
               <div className="flex gap-4 pt-2">
@@ -610,20 +612,20 @@ export default function Home() {
               { heading: 'Features', links: ['Custom Scoring Forms', 'Audit & Compliance', 'Role Permissions', 'Analytics Export', 'API Integrations'] },
               { heading: 'Company & Legal', links: ['About Us', 'Case Studies', 'Privacy Policy', 'Terms of Service', 'Security Overview'] },
             ].map((col) => (
-              <div key={col.heading}>
+              <div key={col.heading} className="min-w-0">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-4">{col.heading}</h4>
                 <ul className="space-y-2.5 text-xs">
-                  {col.links.map((l) => <li key={l}><a href="#" className="hover:text-white transition-colors">{l}</a></li>)}
+                  {col.links.map((l) => <li key={l} className="min-w-0"><a href="#" className="hover:text-white transition-colors inline-block max-w-full break-words [overflow-wrap:anywhere]">{l}</a></li>)}
                 </ul>
               </div>
             ))}
           </div>
-          <div className="pt-8 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
-            <p>&copy; 2026 Arba360 Inc. All rights reserved. Enterprise SaaS Platform.</p>
-            <div className="flex gap-6">
-              <a href="#" className="hover:underline">Privacy Policy</a>
-              <a href="#" className="hover:underline">Terms &amp; Conditions</a>
-              <a href="#" className="hover:underline">System Status</a>
+          <div className="pt-8 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4 min-w-0">
+            <p className="max-w-full break-words">&copy; 2026 Arba360 Inc. All rights reserved. Enterprise SaaS Platform.</p>
+            <div className="flex flex-wrap gap-x-6 gap-y-2 min-w-0 max-w-full">
+              <a href="#" className="hover:underline break-words [overflow-wrap:anywhere] max-w-full">Privacy Policy</a>
+              <a href="#" className="hover:underline break-words [overflow-wrap:anywhere] max-w-full">Terms &amp; Conditions</a>
+              <a href="#" className="hover:underline break-words [overflow-wrap:anywhere] max-w-full">System Status</a>
             </div>
           </div>
         </div>
