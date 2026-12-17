@@ -7,7 +7,7 @@ import {
   ArrowRight, ShieldCheck, Calendar, Layers, Users, Globe,
   FileCheck2, Rocket, TrendingUp, Handshake, FolderKanban,
   GraduationCap, Network, BarChart3, Check, ClipboardList,
-  Sparkles, Star, LogOut,
+  Sparkles, Star, LogOut, Menu, X,
 } from 'lucide-react';
 import { Counter, ScrollRevealInit } from '@/frontend/components/landing/LandingAnimations';
 import Logo from '@/frontend/components/ui/Logo';
@@ -16,10 +16,25 @@ import { useAuth } from '@/frontend/context/AuthContext';
 export default function Home() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [mobileMenuOpen]);
 
   const { user, logout, organization } = useAuth();
 
@@ -58,8 +73,8 @@ export default function Home() {
               <Logo size="lg" href="/" />
             </div>
 
-            {/* Center Nav */}
-            <nav className="hidden md:flex items-center gap-6 lg:gap-8 min-w-0">
+            {/* Center Nav (Desktop >= 1024px) */}
+            <nav className="hidden lg:flex items-center gap-8 min-w-0">
               {['Platform', 'Features', 'Mentors', 'Investors', 'About'].map((item) => (
                 <a key={item} href={`#${item.toLowerCase()}`} className="text-sm font-medium text-slate-600 hover:text-[#1A2151] transition-colors whitespace-nowrap">
                   {item}
@@ -67,13 +82,13 @@ export default function Home() {
               ))}
             </nav>
 
-            {/* Right Actions */}
-            <div className="flex items-center gap-2 sm:gap-4 min-w-0 shrink-0">
+            {/* Right Actions (Desktop >= 1024px) */}
+            <div className="hidden lg:flex items-center gap-4 min-w-0 shrink-0">
               {isLoggedIn ? (
                 // Logged in - show actions based on verified role
                 <>
                   {!isSuperAdmin && !isStartup && organization?.name && (
-                    <div className="text-sm font-medium text-slate-600 px-3 py-2 hidden lg:block truncate max-w-[180px]">
+                    <div className="text-sm font-medium text-slate-600 px-3 py-2 truncate max-w-[180px]">
                       {organization.name}
                     </div>
                   )}
@@ -81,14 +96,14 @@ export default function Home() {
                     onClick={async () => {
                       await logout();
                     }}
-                    className="text-sm font-semibold bg-transparent text-red-600 border border-red-600/30 hover:bg-red-50 px-5 py-2.5 rounded-full transition-all duration-200 hover:-translate-y-0.5 flex items-center gap-2"
+                    className="text-sm font-semibold bg-transparent text-red-600 border border-red-600/30 hover:bg-red-50 px-5 py-2.5 rounded-full transition-all duration-200 hover:-translate-y-0.5 flex items-center gap-2 cursor-pointer"
                   >
                     <LogOut className="w-4 h-4" />
                     <span>Logout</span>
                   </button>
                   <button
                     onClick={() => router.push(getDashboardUrl())}
-                    className="text-sm font-semibold text-white px-5 py-2.5 rounded-full shadow-md hover:shadow-lg transition-all duration-200 hover:-translate-y-0.5"
+                    className="text-sm font-semibold text-white px-5 py-2.5 rounded-full shadow-md hover:shadow-lg transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
                     style={{ backgroundColor: '#2563EB' }}
                   >
                     Dashboard
@@ -106,9 +121,113 @@ export default function Home() {
                 </>
               )}
             </div>
+
+            {/* Mobile / Tablet Hamburger (< 1024px) */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileMenuOpen}
+              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
           </div>
         </div>
       </header>
+
+      {/* Mobile / Tablet Slide-Over Menu (< 1024px) */}
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-[60] bg-slate-900/45 backdrop-blur-xs lg:hidden flex justify-end animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-xs h-full shadow-2xl flex flex-col justify-between p-5 overflow-y-auto animate-in slide-in-from-right duration-200"
+          >
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <Logo size="md" href="/" />
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close menu"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <nav className="flex flex-col space-y-1">
+                {['Platform', 'Features', 'Mentors', 'Investors', 'About'].map((item) => (
+                  <a
+                    key={item}
+                    href={`#${item.toLowerCase()}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="min-h-[44px] px-3 rounded-xl flex items-center text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#1A2151] transition-colors"
+                  >
+                    {item}
+                  </a>
+                ))}
+              </nav>
+            </div>
+
+            <div className="pt-4 border-t border-slate-100 space-y-2.5">
+              {isLoggedIn ? (
+                <>
+                  {!isSuperAdmin && !isStartup && organization?.name && (
+                    <div className="px-3 py-1.5 text-xs font-medium text-slate-500 truncate">
+                      {organization.name}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      router.push(getDashboardUrl());
+                    }}
+                    className="w-full min-h-[44px] text-sm font-semibold text-white px-5 py-2.5 rounded-xl shadow-md transition-all cursor-pointer"
+                    style={{ backgroundColor: '#2563EB' }}
+                  >
+                    Dashboard
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setMobileMenuOpen(false);
+                      await logout();
+                    }}
+                    className="w-full min-h-[44px] text-sm font-semibold bg-transparent text-red-600 border border-red-600/30 hover:bg-red-50 px-5 py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>Logout</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="w-full min-h-[44px] flex items-center justify-center text-sm font-semibold border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors"
+                    style={{ color: '#1A2151' }}
+                  >
+                    Sign In
+                  </Link>
+                  <Link
+                    href="/signup"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="w-full min-h-[44px] flex items-center justify-center text-sm font-semibold text-white rounded-xl shadow-md transition-all"
+                    style={{ backgroundColor: '#1A2151' }}
+                  >
+                    Get Started
+                  </Link>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="w-full max-w-full overflow-x-hidden">
         {/* ── HERO ── */}
@@ -607,18 +726,29 @@ export default function Home() {
                 </a>
               </div>
             </div>
-            {[
-              { heading: 'Platform', links: ['Cohort Intake', 'Mentor Engine', 'Co-Incubation Hub', 'Grant Reporting', 'Investor Demo Room'] },
-              { heading: 'Features', links: ['Custom Scoring Forms', 'Audit & Compliance', 'Role Permissions', 'Analytics Export', 'API Integrations'] },
-              { heading: 'Company & Legal', links: ['About Us', 'Case Studies', 'Privacy Policy', 'Terms of Service', 'Security Overview'] },
-            ].map((col) => (
-              <div key={col.heading} className="min-w-0">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-4">{col.heading}</h4>
-                <ul className="space-y-2.5 text-xs">
-                  {col.links.map((l) => <li key={l} className="min-w-0"><a href="#" className="hover:text-white transition-colors inline-block max-w-full break-words [overflow-wrap:anywhere]">{l}</a></li>)}
-                </ul>
-              </div>
-            ))}
+            <div className="lg:col-span-3 grid grid-cols-1 min-[400px]:grid-cols-2 lg:grid-cols-3 gap-8 min-w-0">
+              {[
+                { heading: 'Platform', links: ['Cohort Intake', 'Mentor Engine', 'Co-Incubation Hub', 'Grant Reporting', 'Investor Demo Room'] },
+                { heading: 'Features', links: ['Custom Scoring Forms', 'Audit & Compliance', 'Role Permissions', 'Analytics Export', 'API Integrations'] },
+                { heading: 'Company & Legal', links: ['About Us', 'Case Studies', 'Privacy Policy', 'Terms of Service', 'Security Overview'] },
+              ].map((col) => (
+                <div key={col.heading} className="min-w-0">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-4">{col.heading}</h4>
+                  <ul className="space-y-1 text-xs">
+                    {col.links.map((l) => (
+                      <li key={l} className="min-w-0">
+                        <a
+                          href="#platform"
+                          className="hover:text-white transition-colors inline-flex items-center min-h-[36px] py-1 max-w-full break-words [overflow-wrap:anywhere]"
+                        >
+                          {l}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
           </div>
           <div className="pt-8 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4 min-w-0">
             <p className="max-w-full break-words">&copy; 2026 Arba360 Inc. All rights reserved. Enterprise SaaS Platform.</p>
