@@ -20,7 +20,9 @@ import Logo from '@/frontend/components/ui/Logo';
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const rawRedirect = searchParams ? (searchParams.get('redirect') || searchParams.get('returnUrl')) : null;
+  const rawRedirect = searchParams
+    ? searchParams.get('next') || searchParams.get('redirect') || searchParams.get('returnUrl')
+    : null;
   // Sanitize redirect URL to prevent loops back to login/auth pages
   const isInvalidRedirect = !rawRedirect || rawRedirect.includes('/login') || rawRedirect.includes('/auth/login');
   const redirectTo = isInvalidRedirect ? null : rawRedirect;
@@ -248,8 +250,18 @@ function LoginForm() {
         userRole === 'organization';
 
       let targetDestination = res.redirect_to || '/programs/preincubator/status';
-      if (redirectTo && redirectTo.startsWith('/') && !(isStaffOrAdmin && redirectTo.includes('choose-startup'))) {
-        targetDestination = redirectTo;
+      if (redirectTo && redirectTo.startsWith('/')) {
+        const isAllowedForRole =
+          userRole === 'super-admin' ||
+          userRole === 'super_admin' ||
+          (isStaffOrAdmin && redirectTo.startsWith('/incubator')) ||
+          (userRole === 'mentor' && redirectTo.startsWith('/mentor')) ||
+          (userRole === 'investor' && redirectTo.startsWith('/investor')) ||
+          ((userRole === 'startup' || userRole === 'founder') &&
+            (redirectTo.startsWith('/startup') || redirectTo.startsWith('/programs') || redirectTo.startsWith('/choose-startup')));
+        if (isAllowedForRole) {
+          targetDestination = redirectTo;
+        }
       }
       router.push(targetDestination);
       return;
