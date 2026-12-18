@@ -2976,6 +2976,10 @@ const MENTORSHIP_TYPE_OPTIONS = [
   'Resume/career review',
 ];
 
+const INDUSTRY_OPTIONS = ['FinTech', 'Healthcare', 'EdTech', 'SaaS', 'E-commerce', 'AgriTech', 'CleanTech'];
+const SKILL_OPTIONS = ['Business Strategy', 'AI', 'Finance', 'Marketing', 'Sales', 'Product', 'Fundraising', 'Operations'];
+const LANGUAGE_OPTIONS = ['English', 'Hindi', 'Marathi', 'Tamil', 'Telugu', 'Kannada', 'Bengali'];
+
 function isValidHttpUrl(val: string): boolean {
   if (!val.trim()) return true;
   try {
@@ -2986,18 +2990,30 @@ function isValidHttpUrl(val: string): boolean {
   }
 }
 
+function isValidPhone(val: string): boolean {
+  if (!val.trim()) return true;
+  return /^\+?[0-9\s\-()]{7,20}$/.test(val.trim());
+}
+
 function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate, onRefresh, onToast }: any) {
   const [profileData, setProfileData] = useState({
     name: userInfo?.fullName || '',
+    phone: mentorData?.phone || userInfo?.phone || '',
     jobTitle: mentorData?.availability_json?.job_title || '',
     company: mentorData?.company_background || '',
     bio: mentorData?.bio || '',
     photoUrl: mentorData?.photo_url || userInfo?.avatar || '',
+    mentorType: (mentorData?.mentor_type || 'General') as 'General' | 'Domain-Specific',
     primaryExpertise: mentorData?.availability_json?.primary_expertise || mentorData?.expertise_areas?.[0] || 'B2B SaaS',
     smeSpecialization: mentorData?.availability_json?.sme_specialization || '',
+    industries: Array.isArray(mentorData?.industries) ? mentorData.industries : [],
+    skills: Array.isArray(mentorData?.skills) ? mentorData.skills : [],
     yearsExp: mentorData?.years_of_experience || 5,
     qualifications: mentorData?.qualifications || '',
     experience: Array.isArray(mentorData?.experience) ? mentorData.experience : [],
+    education: Array.isArray(mentorData?.education) ? mentorData.education : [],
+    certifications: Array.isArray(mentorData?.certifications) ? mentorData.certifications : [],
+    languages: Array.isArray(mentorData?.languages) ? mentorData.languages : [],
     mentorshipTypes: Array.isArray(mentorData?.mentorship_types) ? mentorData.mentorship_types : [],
     isPaid: Boolean(mentorData?.pricing?.is_paid),
     sessionRate: mentorData?.pricing?.rate ? String(mentorData.pricing.rate) : '',
@@ -3008,6 +3024,9 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
     expertiseChips: Array.isArray(mentorData?.expertise_areas) ? mentorData.expertise_areas : [],
   });
   const [newChip, setNewChip] = useState('');
+  const [customIndustry, setCustomIndustry] = useState('');
+  const [skillSearch, setSkillSearch] = useState('');
+  const [customLanguage, setCustomLanguage] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -3106,8 +3125,17 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
   };
 
   const handleSave = async () => {
+    if (!isValidPhone(profileData.phone)) {
+      onToast?.('Please enter a valid phone number (7–20 digits, optional +country code)', 'error');
+      return;
+    }
     if (!isValidHttpUrl(profileData.linkedin) || !isValidHttpUrl(profileData.github) || !isValidHttpUrl(profileData.portfolio)) {
       onToast?.('Please enter valid URLs starting with https:// or http://', 'error');
+      return;
+    }
+    const invalidCertUrl = (profileData.certifications || []).some((c: any) => c?.url && !isValidHttpUrl(String(c.url)));
+    if (invalidCertUrl) {
+      onToast?.('Certification URLs must start with https:// or http://', 'error');
       return;
     }
     const rateNum = profileData.isPaid ? Number(profileData.sessionRate) : 0;
@@ -3123,6 +3151,21 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
         company: String(r.company || '').trim(),
         years: String(r.years || '').trim(),
       }));
+    const cleanedEducation = (profileData.education || [])
+      .filter((r: any) => r?.qualification?.trim() || r?.institution?.trim())
+      .map((r: any) => ({
+        qualification: String(r.qualification || '').trim(),
+        institution: String(r.institution || '').trim(),
+        year: String(r.year || '').trim(),
+      }));
+    const cleanedCerts = (profileData.certifications || [])
+      .filter((r: any) => r?.name?.trim() || r?.issuer?.trim())
+      .map((r: any) => ({
+        name: String(r.name || '').trim(),
+        issuer: String(r.issuer || '').trim(),
+        year: String(r.year || '').trim(),
+        url: String(r.url || '').trim(),
+      }));
 
     setSaving(true);
     try {
@@ -3130,15 +3173,22 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
         {
           action: 'save_profile',
           full_name: profileData.name,
+          phone: profileData.phone.trim(),
           job_title: profileData.jobTitle,
           company_background: profileData.company,
           bio: profileData.bio,
           photo_url: profileData.photoUrl || null,
-          primary_expertise: profileData.primaryExpertise,
+          mentor_type: profileData.mentorType,
+          primary_expertise: profileData.mentorType === 'Domain-Specific' ? profileData.primaryExpertise : '',
           sme_specialization: profileData.smeSpecialization,
+          industries: profileData.industries,
+          skills: profileData.skills,
           years_of_experience: profileData.yearsExp,
           qualifications: profileData.qualifications,
           experience: cleanedExperience,
+          education: cleanedEducation,
+          certifications: cleanedCerts,
+          languages: profileData.languages,
           mentorship_types: profileData.mentorshipTypes,
           pricing: { is_paid: profileData.isPaid, rate: rateNum, currency: 'USD' },
           linkedin_url: profileData.linkedin.trim(),
@@ -3157,10 +3207,10 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
 
   const checklist = [
     { label: 'Profile Photo', done: Boolean(profileData.photoUrl) },
-    { label: 'Basic Info (Name & Title)', done: Boolean(profileData.name && profileData.jobTitle) },
-    { label: 'Domain & Expertise Tags', done: profileData.expertiseChips.length > 0 },
-    { label: 'Experience / Qualifications', done: profileData.experience.length > 0 || Boolean(profileData.qualifications.trim()) },
-    { label: 'Mentorship Types', done: profileData.mentorshipTypes.length > 0 },
+    { label: 'Basic Info (Name, Phone & Title)', done: Boolean(profileData.name && profileData.phone.trim() && profileData.jobTitle) },
+    { label: 'Industries & Skills', done: profileData.industries.length > 0 && profileData.skills.length > 0 },
+    { label: 'Experience, Education & Certs', done: profileData.experience.length > 0 || profileData.education.length > 0 || Boolean(profileData.qualifications.trim()) },
+    { label: 'Mentorship Types & Languages', done: profileData.mentorshipTypes.length > 0 && profileData.languages.length > 0 },
     { label: 'Social Links (LinkedIn / GitHub / Portfolio)', done: Boolean(profileData.linkedin || profileData.github || profileData.portfolio) },
     { label: 'Bio (>= 30 characters)', done: profileData.bio.trim().length >= 30 },
   ];
@@ -3255,6 +3305,17 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
               </div>
 
               <div>
+                <label className="block font-medium text-slate-700 mb-1">Phone (optional country code)</label>
+                <input
+                  type="tel"
+                  value={profileData.phone}
+                  onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
+                  placeholder="+91 98765 43210"
+                  className="w-full p-2 border border-slate-200 rounded-lg"
+                />
+              </div>
+
+              <div>
                 <label className="block font-medium text-slate-700 mb-1">Job Title</label>
                 <input
                   type="text"
@@ -3311,16 +3372,44 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
 
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
             <h2 className="text-base font-semibold text-[#1A2151]">Domain Expertise</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Primary Domain</label>
-                <input
-                  type="text"
-                  value={profileData.primaryExpertise}
-                  onChange={(e) => setProfileData({ ...profileData, primaryExpertise: e.target.value })}
-                  className="w-full p-2 border border-slate-200 rounded-lg"
-                />
+
+            <div className="text-xs space-y-2">
+              <label className="block font-medium text-slate-700">Mentor Type</label>
+              <div className="flex items-center gap-3">
+                {(['General', 'Domain-Specific'] as const).map((mt) => (
+                  <label
+                    key={mt}
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border cursor-pointer ${
+                      profileData.mentorType === mt
+                        ? 'bg-blue-50 border-blue-200 text-[#2563EB] font-medium'
+                        : 'bg-white border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="mentorType"
+                      checked={profileData.mentorType === mt}
+                      onChange={() => setProfileData({ ...profileData, mentorType: mt })}
+                      className="accent-[#2563EB]"
+                    />
+                    <span>{mt}</span>
+                  </label>
+                ))}
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              {profileData.mentorType === 'Domain-Specific' && (
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Primary Domain</label>
+                  <input
+                    type="text"
+                    value={profileData.primaryExpertise}
+                    onChange={(e) => setProfileData({ ...profileData, primaryExpertise: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block font-medium text-slate-700 mb-1">SME Specialization</label>
@@ -3331,6 +3420,121 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
                   placeholder="e.g. B2B GTM & Pricing"
                   className="w-full p-2 border border-slate-200 rounded-lg"
                 />
+              </div>
+            </div>
+
+            {/* Industry Experience */}
+            <div className="text-xs space-y-2 pt-2 border-t border-slate-100">
+              <label className="block font-medium text-slate-700">Industry Experience</label>
+              <div className="flex flex-wrap gap-1.5">
+                {Array.from(new Set([...INDUSTRY_OPTIONS, ...profileData.industries])).map((ind) => {
+                  const active = profileData.industries.includes(ind);
+                  return (
+                    <button
+                      key={ind}
+                      type="button"
+                      onClick={() =>
+                        setProfileData((p) => ({
+                          ...p,
+                          industries: active ? p.industries.filter((x: string) => x !== ind) : [...p.industries, ind],
+                        }))
+                      }
+                      className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-blue-50 border-blue-200 text-[#2563EB]'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {ind}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2 pt-1 max-w-xs">
+                <input
+                  type="text"
+                  value={customIndustry}
+                  onChange={(e) => setCustomIndustry(e.target.value)}
+                  placeholder="Other industry..."
+                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const v = customIndustry.trim();
+                    if (v && !profileData.industries.includes(v)) {
+                      setProfileData((p) => ({ ...p, industries: [...p.industries, v] }));
+                      setCustomIndustry('');
+                    }
+                  }}
+                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-medium text-slate-700 cursor-pointer"
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+
+            {/* Skills (searchable, max 15) */}
+            <div className="text-xs space-y-2 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between">
+                <label className="block font-medium text-slate-700">Skills</label>
+                <span className="text-[11px] text-slate-400">{profileData.skills.length}/15</span>
+              </div>
+              <div className="flex gap-2 max-w-sm">
+                <input
+                  type="text"
+                  value={skillSearch}
+                  onChange={(e) => setSkillSearch(e.target.value)}
+                  placeholder="Search or add custom skill..."
+                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+                />
+                {skillSearch.trim() && !profileData.skills.includes(skillSearch.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const v = skillSearch.trim();
+                      if (profileData.skills.length >= 15) {
+                        onToast?.('Maximum 15 skills allowed', 'error');
+                        return;
+                      }
+                      setProfileData((p) => ({ ...p, skills: [...p.skills, v] }));
+                      setSkillSearch('');
+                    }}
+                    className="px-3 py-1.5 bg-blue-50 text-[#2563EB] hover:bg-blue-100 rounded-lg text-xs font-medium cursor-pointer"
+                  >
+                    + Add
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {Array.from(new Set([...SKILL_OPTIONS, ...profileData.skills]))
+                  .filter((s) => !skillSearch.trim() || s.toLowerCase().includes(skillSearch.toLowerCase()))
+                  .map((sk) => {
+                    const active = profileData.skills.includes(sk);
+                    return (
+                      <button
+                        key={sk}
+                        type="button"
+                        onClick={() => {
+                          if (!active && profileData.skills.length >= 15) {
+                            onToast?.('Maximum 15 skills allowed', 'error');
+                            return;
+                          }
+                          setProfileData((p) => ({
+                            ...p,
+                            skills: active ? p.skills.filter((x: string) => x !== sk) : [...p.skills, sk],
+                          }));
+                        }}
+                        className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-blue-50 border-blue-200 text-[#2563EB]'
+                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {sk}
+                      </button>
+                    );
+                  })}
               </div>
             </div>
 
@@ -3503,15 +3707,236 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
               </div>
             )}
 
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">Qualifications &amp; Education</label>
+            {/* Education (repeatable rows) */}
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="block font-medium text-slate-700">Education</label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setProfileData((p) => ({
+                      ...p,
+                      education: [...p.education, { qualification: '', institution: '', year: '' }],
+                    }))
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#2563EB] hover:bg-blue-100 font-medium inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add education</span>
+                </button>
+              </div>
+              {profileData.education.length === 0 ? (
+                <p className="text-slate-400">No education entries yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {profileData.education.map((edu: any, idx: number) => (
+                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                      <input
+                        type="text"
+                        placeholder="Qualification (e.g. MBA)"
+                        value={edu.qualification || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            education: p.education.map((r: any, i: number) =>
+                              i === idx ? { ...r, qualification: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-5 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Institution"
+                        value={edu.institution || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            education: p.education.map((r: any, i: number) =>
+                              i === idx ? { ...r, institution: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-4 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Year"
+                        value={edu.year || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            education: p.education.map((r: any, i: number) =>
+                              i === idx ? { ...r, year: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-2 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setProfileData((p) => ({
+                            ...p,
+                            education: p.education.filter((_: any, i: number) => i !== idx),
+                          }))
+                        }
+                        className="sm:col-span-1 p-2 text-slate-400 hover:text-rose-600 flex justify-center cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Certifications (repeatable rows) */}
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="block font-medium text-slate-700">Certifications</label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setProfileData((p) => ({
+                      ...p,
+                      certifications: [...p.certifications, { name: '', issuer: '', year: '', url: '' }],
+                    }))
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#2563EB] hover:bg-blue-100 font-medium inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add certification</span>
+                </button>
+              </div>
+              {profileData.certifications.length === 0 ? (
+                <p className="text-slate-400">No certifications added yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {profileData.certifications.map((cert: any, idx: number) => (
+                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                      <input
+                        type="text"
+                        placeholder="Certification name"
+                        value={cert.name || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            certifications: p.certifications.map((r: any, i: number) =>
+                              i === idx ? { ...r, name: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-4 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Issuer"
+                        value={cert.issuer || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            certifications: p.certifications.map((r: any, i: number) =>
+                              i === idx ? { ...r, issuer: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-3 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Year"
+                        value={cert.year || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            certifications: p.certifications.map((r: any, i: number) =>
+                              i === idx ? { ...r, year: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-2 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <input
+                        type="url"
+                        placeholder="URL (optional)"
+                        value={cert.url || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            certifications: p.certifications.map((r: any, i: number) =>
+                              i === idx ? { ...r, url: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-2 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setProfileData((p) => ({
+                            ...p,
+                            certifications: p.certifications.filter((_: any, i: number) => i !== idx),
+                          }))
+                        }
+                        className="sm:col-span-1 p-2 text-slate-400 hover:text-rose-600 flex justify-center cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 text-xs">
+            <h2 className="text-base font-semibold text-[#1A2151]">Languages</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {Array.from(new Set([...LANGUAGE_OPTIONS, ...profileData.languages])).map((lang) => {
+                const active = profileData.languages.includes(lang);
+                return (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() =>
+                      setProfileData((p) => ({
+                        ...p,
+                        languages: active ? p.languages.filter((x: string) => x !== lang) : [...p.languages, lang],
+                      }))
+                    }
+                    className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-blue-50 border-blue-200 text-[#2563EB]'
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {lang}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex gap-2 pt-1 max-w-xs">
               <input
                 type="text"
-                value={profileData.qualifications}
-                onChange={(e) => setProfileData({ ...profileData, qualifications: e.target.value })}
-                placeholder="e.g. MBA IIM Bangalore, B.Tech IIT Delhi"
-                className="w-full p-2 border border-slate-200 rounded-lg"
+                value={customLanguage}
+                onChange={(e) => setCustomLanguage(e.target.value)}
+                placeholder="Add language..."
+                className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
               />
+              <button
+                type="button"
+                onClick={() => {
+                  const v = customLanguage.trim();
+                  if (v && !profileData.languages.includes(v)) {
+                    setProfileData((p) => ({ ...p, languages: [...p.languages, v] }));
+                    setCustomLanguage('');
+                  }
+                }}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-medium text-slate-700 cursor-pointer"
+              >
+                Add
+              </button>
             </div>
           </div>
 
@@ -3726,7 +4151,8 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
                   </span>
                 </div>
                 <p className="text-xs text-slate-500">
-                  {[profileData.jobTitle, profileData.company].filter(Boolean).join(' · ') || 'Mentor'}
+                  {[profileData.jobTitle, profileData.company, profileData.mentorType].filter(Boolean).join(' · ') || 'Mentor'}
+                  {profileData.phone ? ` · ${profileData.phone}` : ''}
                 </p>
                 <div className="flex items-center gap-3 flex-wrap pt-1">
                   {profileData.linkedin && (
@@ -3815,26 +4241,94 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
               </div>
             </div>
 
-            {/* Experience & Qualifications */}
+            {/* Industries, Skills & Languages */}
+            {(profileData.industries.length > 0 || profileData.skills.length > 0 || profileData.languages.length > 0) && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <h4 className="font-semibold text-[#1A2151] mb-1.5">Industries</h4>
+                  <div className="flex gap-1.5 flex-wrap">
+                    {profileData.industries.length === 0 ? (
+                      <span className="text-slate-400">—</span>
+                    ) : (
+                      profileData.industries.map((ind: string) => (
+                        <span key={ind} className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-medium">
+                          {ind}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <h4 className="font-semibold text-[#1A2151] mb-1.5">Skills</h4>
+                  <div className="flex gap-1.5 flex-wrap">
+                    {profileData.skills.length === 0 ? (
+                      <span className="text-slate-400">—</span>
+                    ) : (
+                      profileData.skills.map((sk: string) => (
+                        <span key={sk} className="px-2 py-0.5 rounded-full bg-blue-50 text-[#2563EB] text-[10px] font-medium">
+                          {sk}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <h4 className="font-semibold text-[#1A2151] mb-1.5">Languages</h4>
+                  <div className="flex gap-1.5 flex-wrap">
+                    {profileData.languages.length === 0 ? (
+                      <span className="text-slate-400">—</span>
+                    ) : (
+                      profileData.languages.map((lang: string) => (
+                        <span key={lang} className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-medium">
+                          {lang}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Experience, Education & Certifications */}
             <div>
-              <h4 className="font-semibold text-[#1A2151] mb-1.5">Experience</h4>
-              {profileData.experience.length === 0 && !profileData.qualifications ? (
-                <p className="text-slate-400">No experience details added yet.</p>
+              <h4 className="font-semibold text-[#1A2151] mb-1.5">Experience, Education &amp; Certifications</h4>
+              {profileData.experience.length === 0 &&
+              profileData.education.length === 0 &&
+              profileData.certifications.length === 0 ? (
+                <p className="text-slate-400">No experience or education details added yet.</p>
               ) : (
                 <div className="space-y-1.5">
                   {profileData.experience.map((exp: any, i: number) => (
-                    <div key={i} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                    <div key={`e-${i}`} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
                       <span className="font-medium text-slate-800">
                         {[exp.role, exp.company].filter(Boolean).join(' at ')}
                       </span>
                       {exp.years && <span className="text-slate-500">{exp.years}</span>}
                     </div>
                   ))}
-                  {profileData.qualifications && (
-                    <p className="text-slate-600 pt-1">
-                      <span className="font-medium text-slate-800">Qualifications:</span> {profileData.qualifications}
-                    </p>
-                  )}
+                  {profileData.education.map((edu: any, i: number) => (
+                    <div key={`ed-${i}`} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                      <span className="font-medium text-slate-800">
+                        {[edu.qualification, edu.institution].filter(Boolean).join(' · ')}
+                      </span>
+                      {edu.year && <span className="text-slate-500">{edu.year}</span>}
+                    </div>
+                  ))}
+                  {profileData.certifications.map((cert: any, i: number) => (
+                    <div key={`c-${i}`} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                      <span className="font-medium text-slate-800">
+                        {[cert.name, cert.issuer].filter(Boolean).join(' · ')}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {cert.year && <span className="text-slate-500">{cert.year}</span>}
+                        {cert.url && (
+                          <a href={cert.url} target="_blank" rel="noreferrer" className="text-[#2563EB] hover:underline">
+                            Link
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

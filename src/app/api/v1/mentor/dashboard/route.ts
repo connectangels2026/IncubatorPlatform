@@ -557,12 +557,18 @@ export async function GET(req: NextRequest) {
 
     const availJson = mentor.availability_json || {};
     const expList = Array.isArray(mentor.experience) ? mentor.experience : [];
+    const eduList = Array.isArray(mentor.education) ? mentor.education : [];
+    const certList = Array.isArray(mentor.certifications) ? mentor.certifications : [];
+    const indList = Array.isArray(mentor.industries) ? mentor.industries : [];
+    const skillList = Array.isArray(mentor.skills) ? mentor.skills : [];
+    const langList = Array.isArray(mentor.languages) ? mentor.languages : [];
     const mTypes = Array.isArray(mentor.mentorship_types) ? mentor.mentorship_types : [];
     const pricingObj =
       mentor.pricing && typeof mentor.pricing === 'object'
         ? mentor.pricing
         : { is_paid: false, rate: 0, currency: 'USD' };
     const photoUrl = mentor.photo_url || dbUser?.profile_picture_url || null;
+    const phoneVal = mentor.phone || dbUser?.phone || '';
     const weeklyGrid = availJson.weekly_grid || {};
     const availableDays = Object.keys(weeklyGrid).filter(
       (day) => Array.isArray(weeklyGrid[day]) && weeklyGrid[day].length > 0
@@ -570,13 +576,17 @@ export async function GET(req: NextRequest) {
 
     const profileFieldsComplete = [
       Boolean(fullName),
+      Boolean(phoneVal),
       Boolean(availJson.job_title),
       Boolean(photoUrl),
       Boolean(mentor.company_background),
       Boolean(mentor.bio && mentor.bio.length >= 30),
       Array.isArray(mentor.expertise_areas) && mentor.expertise_areas.length > 0,
-      expList.length > 0 || Boolean(mentor.qualifications),
+      indList.length > 0,
+      skillList.length > 0,
+      expList.length > 0 || eduList.length > 0 || Boolean(mentor.qualifications),
       mTypes.length > 0,
+      langList.length > 0,
       Boolean(mentor.linkedin_url || mentor.github_url || mentor.portfolio_url),
       Boolean(mentor.calendar_url || availJson.default_meeting_link),
     ];
@@ -587,10 +597,17 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       hasMentorProfile: true,
-      user: { ...userPayload, avatar: photoUrl },
+      user: { ...userPayload, avatar: photoUrl, phone: phoneVal },
       mentor: {
         id: mentor.id,
         email: mentor.email || dbUser?.email || user.email || '',
+        phone: phoneVal,
+        mentor_type: mentor.mentor_type || 'General',
+        industries: indList,
+        skills: skillList,
+        education: eduList,
+        certifications: certList,
+        languages: langList,
         organization_id: mentor.organization_id,
         organization: mentor.organization || null,
         is_active: mentor.is_active,
@@ -734,6 +751,7 @@ export async function PATCH(req: NextRequest) {
           .update({
             ...(fullName ? { full_name: fullName, first_name: firstName, last_name: lastName } : {}),
             ...(body.photo_url !== undefined ? { profile_picture_url: body.photo_url } : {}),
+            ...(body.phone !== undefined ? { phone: body.phone } : {}),
             bio: body.bio ?? dbUser.bio,
             linkedin_url: body.linkedin_url ?? dbUser.linkedin_url,
             website: body.website ?? dbUser.website,
@@ -761,6 +779,13 @@ export async function PATCH(req: NextRequest) {
         updated_at: nowIso,
       };
       if (body.photo_url !== undefined) mentorUpdate.photo_url = body.photo_url;
+      if (body.phone !== undefined) mentorUpdate.phone = body.phone;
+      if (body.mentor_type !== undefined) mentorUpdate.mentor_type = body.mentor_type;
+      if (Array.isArray(body.industries)) mentorUpdate.industries = body.industries;
+      if (Array.isArray(body.skills)) mentorUpdate.skills = body.skills;
+      if (Array.isArray(body.education)) mentorUpdate.education = body.education;
+      if (Array.isArray(body.certifications)) mentorUpdate.certifications = body.certifications;
+      if (Array.isArray(body.languages)) mentorUpdate.languages = body.languages;
       if (Array.isArray(body.experience)) mentorUpdate.experience = body.experience;
       if (body.qualifications !== undefined) mentorUpdate.qualifications = body.qualifications;
       if (Array.isArray(body.mentorship_types)) mentorUpdate.mentorship_types = body.mentorship_types;
