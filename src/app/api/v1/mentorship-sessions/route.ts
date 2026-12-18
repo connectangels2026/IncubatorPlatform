@@ -160,6 +160,11 @@ export async function POST(req: NextRequest) {
         calendar_url,
         preferred_meeting_mode,
         availability_json,
+        availability_ranges,
+        availability_overrides,
+        session_duration,
+        buffer_minutes,
+        max_sessions_per_day,
         availability_hours_per_month,
         user:users (
           id,
@@ -220,7 +225,36 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Anti-double-booking conflict check (ignore cancelled & declined)
+    // Anti-double-booking conflict check (ignore cancelled & declined), including buffer
+    const availJsonObj = (mentor.availability_json || {}) as Record<string, any>;
+    const bufferMin = Number((mentor as any).buffer_minutes ?? availJsonObj.buffer_minutes ?? 15);
+    const maxPerDay = Number((mentor as any).max_sessions_per_day || availJsonObj.max_sessions_per_day || 4);
+    const overridesArr: any[] = Array.isArray((mentor as any).availability_overrides)
+      ? (mentor as any).availability_overrides
+      : Array.isArray(availJsonObj.availability_overrides)
+      ? availJsonObj.availability_overrides
+      : [];
+
+    const isBlockedByOverride = overridesArr.some((ov: any) => {
+      if (ov.type === 'leave' && ov.fromDate && ov.toDate) {
+        return scheduled_date >= ov.fromDate && scheduled_date <= ov.toDate;
+      }
+      if (ov.type === 'holiday' && Array.isArray(ov.dates)) {
+        return ov.dates.includes(scheduled_date);
+      }
+      if (ov.type === 'block' && ov.date === scheduled_date) {
+        if (!ov.start || !ov.end) return true;
+        return reqStartMin < timeToMinutes(ov.end) && reqEndMin > timeToMinutes(ov.start);
+      }
+      return false;
+    });
+    if (isBlockedByOverride) {
+      return NextResponse.json(
+        { error: 'Slot no longer available (mentor is unavailable on this date/time)' },
+        { status: 409 }
+      );
+    }
+
     const { data: existingSessions, error: conflictErr } = await supabaseAdmin
       .from('mentorship_sessions')
       .select('id, start_time, end_time, session_title')
@@ -230,15 +264,22 @@ export async function POST(req: NextRequest) {
 
     if (conflictErr) throw conflictErr;
 
+    if (maxPerDay > 0 && (existingSessions || []).length >= maxPerDay) {
+      return NextResponse.json(
+        { error: `Slot no longer available (daily limit of ${maxPerDay} sessions reached)` },
+        { status: 409 }
+      );
+    }
+
     const hasConflict = (existingSessions || []).some((s) => {
-      const sStartMin = timeToMinutes(s.start_time);
-      const sEndMin = timeToMinutes(s.end_time);
+      const sStartMin = timeToMinutes(s.start_time) - bufferMin;
+      const sEndMin = timeToMinutes(s.end_time) + bufferMin;
       return reqStartMin < sEndMin && reqEndMin > sStartMin;
     });
 
     if (hasConflict) {
       return NextResponse.json(
-        { error: 'Cannot double-book mentor: An overlapping session already exists for this mentor on this date and time' },
+        { error: 'Slot no longer available (overlaps an existing booking or buffer)' },
         { status: 409 }
       );
     }
@@ -297,7 +338,7 @@ export async function POST(req: NextRequest) {
     if (insertErr) {
       if ((insertErr as any).code === '23505') {
         return NextResponse.json(
-          { error: 'Cannot double-book mentor: This slot was just booked by someone else.' },
+          { error: 'Slot no longer available' },
           { status: 409 }
         );
       }

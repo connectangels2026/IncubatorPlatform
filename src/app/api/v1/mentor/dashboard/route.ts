@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
 import { handleApiError } from '@/backend/middleware/errorHandler';
 import { NotificationService } from '@/backend/services/notificationService';
 import { logActivity } from '@/backend/services/activityLogger';
+import { validateDayRanges } from '@/shared/mentorAvailability';
 
 export const dynamic = 'force-dynamic';
 
@@ -341,12 +342,14 @@ export async function GET(req: NextRequest) {
       let displayStatus = 'Confirmed';
       if (rawStatus === 'pending' || rawStatus === 'requested') displayStatus = 'Pending';
       else if (rawStatus === 'completed') displayStatus = 'Completed';
-      else if (rawStatus === 'cancelled' || rawStatus === 'declined') displayStatus = 'Declined';
+      else if (rawStatus === 'cancelled') displayStatus = 'Cancelled';
+      else if (rawStatus === 'declined') displayStatus = 'Declined';
+      else if (rawStatus === 'rescheduled') displayStatus = 'Rescheduled';
 
       const tabCategory =
         displayStatus === 'Pending'
           ? 'Requests'
-          : displayStatus === 'Confirmed'
+          : displayStatus === 'Confirmed' || displayStatus === 'Rescheduled'
           ? 'Upcoming'
           : 'Past';
 
@@ -632,6 +635,15 @@ export async function GET(req: NextRequest) {
         portfolio_url: mentor.portfolio_url || '',
         website: mentor.website || dbUser?.website || '',
         availability_json: availJson,
+        availability_ranges: mentor.availability_ranges || availJson.availability_ranges || {},
+        availability_overrides: Array.isArray(mentor.availability_overrides)
+          ? mentor.availability_overrides
+          : Array.isArray(availJson.availability_overrides)
+          ? availJson.availability_overrides
+          : [],
+        session_duration: mentor.session_duration || availJson.session_duration || 45,
+        buffer_minutes: mentor.buffer_minutes ?? availJson.buffer_minutes ?? 15,
+        max_sessions_per_day: mentor.max_sessions_per_day || availJson.max_sessions_per_day || 4,
         available_days: availableDays,
         completeness,
       },
@@ -701,30 +713,80 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (action === 'save_availability') {
+      const rangesObj = body.availability_ranges || {};
+      for (const [dayKey, dayVal] of Object.entries(rangesObj)) {
+        const dv = dayVal as any;
+        if (dv?.enabled && Array.isArray(dv?.ranges)) {
+          const errMsg = validateDayRanges(dv.ranges);
+          if (errMsg) {
+            return NextResponse.json({ error: `${dayKey}: ${errMsg}` }, { status: 400 });
+          }
+        }
+      }
+
+      const overridesArr = Array.isArray(body.availability_overrides)
+        ? body.availability_overrides
+        : (mentor.availability_json || {}).availability_overrides || [];
+      const sessionDuration = [30, 45, 60].includes(Number(body.session_duration))
+        ? Number(body.session_duration)
+        : 45;
+      const bufferMinutes = [10, 15, 30].includes(Number(body.buffer_minutes))
+        ? Number(body.buffer_minutes)
+        : 15;
+      const maxPerDay = Math.min(20, Math.max(1, Number(body.max_sessions_per_day) || 4));
+
       const mergedAvailJson = {
         ...(mentor.availability_json || {}),
         weekly_grid: body.weekly_grid || (mentor.availability_json || {}).weekly_grid || {},
+        availability_ranges: rangesObj,
+        availability_overrides: overridesArr,
+        session_duration: sessionDuration,
+        buffer_minutes: bufferMinutes,
+        max_sessions_per_day: maxPerDay,
         default_meeting_link: body.default_meeting_link ?? (mentor.availability_json || {}).default_meeting_link ?? '',
         vacation_date: body.vacation_date ?? (mentor.availability_json || {}).vacation_date ?? '',
       };
 
-      const { data, error } = await supabaseAdmin
+      const updatePayload: Record<string, any> = {
+        availability_json: mergedAvailJson,
+        availability_ranges: rangesObj,
+        availability_overrides: overridesArr,
+        session_duration: sessionDuration,
+        buffer_minutes: bufferMinutes,
+        max_sessions_per_day: maxPerDay,
+        timezone: body.timezone || mentor.timezone,
+        preferred_meeting_mode: body.preferred_meeting_mode || mentor.preferred_meeting_mode,
+        calendar_url: body.default_meeting_link ?? mentor.calendar_url,
+        is_available: body.is_available !== undefined ? Boolean(body.is_available) : mentor.is_available,
+        availability_hours_per_month:
+          body.availability_hours_per_month !== undefined
+            ? Number(body.availability_hours_per_month)
+            : mentor.availability_hours_per_month,
+        updated_at: nowIso,
+      };
+
+      let { data, error } = await supabaseAdmin
         .from('mentors')
-        .update({
-          availability_json: mergedAvailJson,
-          timezone: body.timezone || mentor.timezone,
-          preferred_meeting_mode: body.preferred_meeting_mode || mentor.preferred_meeting_mode,
-          calendar_url: body.default_meeting_link ?? mentor.calendar_url,
-          is_available: body.is_available !== undefined ? Boolean(body.is_available) : mentor.is_available,
-          availability_hours_per_month:
-            body.availability_hours_per_month !== undefined
-              ? Number(body.availability_hours_per_month)
-              : mentor.availability_hours_per_month,
-          updated_at: nowIso,
-        })
+        .update(updatePayload)
         .eq('id', mentor.id)
         .select()
         .single();
+
+      if (error && (error as any).code === '42703') {
+        delete updatePayload.availability_ranges;
+        delete updatePayload.availability_overrides;
+        delete updatePayload.session_duration;
+        delete updatePayload.buffer_minutes;
+        delete updatePayload.max_sessions_per_day;
+        const retry = await supabaseAdmin
+          .from('mentors')
+          .update(updatePayload)
+          .eq('id', mentor.id)
+          .select()
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) throw error;
       await logActivity({
         organization_id: mentor.organization_id,

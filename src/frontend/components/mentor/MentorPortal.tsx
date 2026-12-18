@@ -39,6 +39,14 @@ import { PublishedPoliciesView } from '@/frontend/components/policies/PublishedP
 import { useAuth } from '@/frontend/context/AuthContext';
 import { supabase } from '@/backend/lib/supabase';
 import { apiClient } from '@/services/apiClient';
+import {
+  ALL_DAYS,
+  AvailabilityOverride,
+  DayKey,
+  WeeklyRanges,
+  generateSlotsForDate,
+  validateDayRanges,
+} from '@/shared/mentorAvailability';
 
 export type MentorRouteKey =
   | 'dashboard'
@@ -619,11 +627,13 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
                 <AvailabilityView
                   mentorData={mentorData}
                   userInfo={userInfo}
+                  sessions={sessions}
                   sessionsCount={stats.sessionsThisMonth}
                   hoursUsed={stats.hoursUsedThisMonth}
                   onToggleAvailable={handleToggleAvailable}
                   onMutate={mutateMentor}
                   onRefresh={loadDashboard}
+                  onToast={showToast}
                 />
               )}
               {currentRoute === 'feedback' && (
@@ -2409,53 +2419,181 @@ function StartupsView({ startups }: any) {
 /* ==========================================================================
    PAGE 4: /mentor/availability
    ========================================================================== */
-function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, onToggleAvailable, onMutate, onRefresh }: any) {
-  const [weeklyGrid, setWeeklyGrid] = useState<Record<string, string[]>>(
-    () => mentorData?.availability_json?.weekly_grid || EMPTY_GRID
+function buildInitialWeeklyRanges(mentorData: any): WeeklyRanges {
+  const existing = mentorData?.availability_ranges || mentorData?.availability_json?.availability_ranges;
+  const legacyGrid = mentorData?.availability_json?.weekly_grid || {};
+  const result = {} as WeeklyRanges;
+  for (const day of ALL_DAYS) {
+    if (existing?.[day] && Array.isArray(existing[day].ranges)) {
+      result[day] = {
+        enabled: Boolean(existing[day].enabled),
+        ranges: existing[day].ranges.length > 0 ? existing[day].ranges : [{ start: '10:00', end: '13:00' }],
+      };
+    } else if (Array.isArray(legacyGrid[day]) && legacyGrid[day].length > 0) {
+      result[day] = {
+        enabled: true,
+        ranges: legacyGrid[day].map((t: string) =>
+          t.includes('-')
+            ? { start: t.split('-')[0].trim().slice(0, 5), end: t.split('-')[1].trim().slice(0, 5) }
+            : { start: t.slice(0, 5), end: `${String(Math.min(23, (parseInt(t, 10) || 9) + 1)).padStart(2, '0')}:00` }
+        ),
+      };
+    } else {
+      result[day] = { enabled: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(day), ranges: [{ start: '10:00', end: '13:00' }] };
+    }
+  }
+  return result;
+}
+
+function AvailabilityView({
+  mentorData,
+  userInfo,
+  sessions = [],
+  sessionsCount,
+  hoursUsed = 0,
+  onToggleAvailable,
+  onMutate,
+  onRefresh,
+  onToast,
+}: any) {
+  const [weeklyRanges, setWeeklyRanges] = useState<WeeklyRanges>(() => buildInitialWeeklyRanges(mentorData));
+  const [overrides, setOverrides] = useState<AvailabilityOverride[]>(() =>
+    Array.isArray(mentorData?.availability_overrides)
+      ? mentorData.availability_overrides
+      : Array.isArray(mentorData?.availability_json?.availability_overrides)
+      ? mentorData.availability_json.availability_overrides
+      : []
   );
+  const [sessionDuration, setSessionDuration] = useState<number>(mentorData?.session_duration || 45);
+  const [bufferMinutes, setBufferMinutes] = useState<number>(mentorData?.buffer_minutes ?? 15);
+  const [maxPerDay, setMaxPerDay] = useState<number>(mentorData?.max_sessions_per_day || 4);
   const [hoursPerMonth, setHoursPerMonth] = useState<number>(mentorData?.availability_hours_per_month || 10);
   const [timezone, setTimezone] = useState(mentorData?.timezone || 'Asia/Kolkata');
-  const [meetingMode, setMeetingMode] = useState(mentorData?.preferred_meeting_mode || 'video');
+  const [meetingMode, setMeetingMode] = useState(mentorData?.preferred_meeting_mode || 'Online');
   const [meetingLink, setMeetingLink] = useState(
     mentorData?.calendar_url || mentorData?.availability_json?.default_meeting_link || ''
   );
-  const [vacationDate, setVacationDate] = useState(mentorData?.availability_json?.vacation_date || '');
   const [saving, setSaving] = useState(false);
 
-  const toggleSlot = (day: string, time: string) => {
-    setWeeklyGrid((prev) => {
-      const daySlots = prev[day] || [];
-      const exists = daySlots.includes(time);
-      return {
-        ...prev,
-        [day]: exists ? daySlots.filter((t) => t !== time) : [...daySlots, time],
-      };
+  // Custom Availability form state
+  const [customTab, setCustomTab] = useState<'extra' | 'block' | 'holiday' | 'leave'>('extra');
+  const [ovDate, setOvDate] = useState('');
+  const [ovStart, setOvStart] = useState('10:00');
+  const [ovEnd, setOvEnd] = useState('12:00');
+  const [ovFullDayBlock, setOvFullDayBlock] = useState(true);
+  const [ovHolidayDates, setOvHolidayDates] = useState('');
+  const [ovLeaveFrom, setOvLeaveFrom] = useState('');
+  const [ovLeaveTo, setOvLeaveTo] = useState('');
+  const [ovReason, setOvReason] = useState('');
+
+  // My Bookings sub-tabs & reschedule modal
+  const [bookingTab, setBookingTab] = useState<'Upcoming' | 'Completed' | 'Cancelled' | 'Rescheduled'>('Upcoming');
+  const [rescheduleTarget, setRescheduleTarget] = useState<any | null>(null);
+  const [reschedDate, setReschedDate] = useState('');
+  const [reschedStart, setReschedStart] = useState('10:00');
+  const [reschedEnd, setReschedEnd] = useState('10:45');
+  const [bookingActionBusy, setBookingActionBusy] = useState<string | null>(null);
+
+  const dayErrors = useMemo(() => {
+    const errs: Partial<Record<DayKey, string>> = {};
+    for (const day of ALL_DAYS) {
+      if (weeklyRanges[day]?.enabled) {
+        const msg = validateDayRanges(weeklyRanges[day].ranges || []);
+        if (msg) errs[day] = msg;
+      }
+    }
+    return errs;
+  }, [weeklyRanges]);
+
+  const copyMondayToAll = () => {
+    const mon = weeklyRanges.Mon;
+    setWeeklyRanges((prev) => {
+      const next = { ...prev };
+      for (const day of ALL_DAYS) {
+        next[day] = { enabled: mon.enabled, ranges: mon.ranges.map((r) => ({ ...r })) };
+      }
+      return next;
     });
   };
 
-  const copyMondayToAll = () => {
-    const mon = weeklyGrid.Mon || [];
-    setWeeklyGrid({
-      Mon: [...mon],
-      Tue: [...mon],
-      Wed: [...mon],
-      Thu: [...mon],
-      Fri: [...mon],
-    });
+  const handleAddOverride = () => {
+    if (customTab === 'extra') {
+      if (!ovDate || !ovStart || !ovEnd || ovEnd <= ovStart) {
+        onToast?.('Select a valid date and start/end time range', 'error');
+        return;
+      }
+      setOverrides((p) => [...p, { id: `ov-${Date.now()}`, type: 'extra', date: ovDate, start: ovStart, end: ovEnd, reason: ovReason.trim() }]);
+    } else if (customTab === 'block') {
+      if (!ovDate) {
+        onToast?.('Select a date to block', 'error');
+        return;
+      }
+      if (!ovFullDayBlock && (!ovStart || !ovEnd || ovEnd <= ovStart)) {
+        onToast?.('Select a valid start and end time to block', 'error');
+        return;
+      }
+      setOverrides((p) => [
+        ...p,
+        {
+          id: `ov-${Date.now()}`,
+          type: 'block',
+          date: ovDate,
+          ...(ovFullDayBlock ? {} : { start: ovStart, end: ovEnd }),
+          reason: ovReason.trim(),
+        },
+      ]);
+    } else if (customTab === 'holiday') {
+      const dates = ovHolidayDates
+        .split(/[,\s]+/)
+        .map((d) => d.trim())
+        .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+      if (dates.length === 0) {
+        onToast?.('Enter one or more dates (YYYY-MM-DD, comma-separated)', 'error');
+        return;
+      }
+      setOverrides((p) => [...p, { id: `ov-${Date.now()}`, type: 'holiday', dates, reason: ovReason.trim() || 'Holiday' }]);
+      setOvHolidayDates('');
+    } else if (customTab === 'leave') {
+      if (!ovLeaveFrom || !ovLeaveTo || ovLeaveTo < ovLeaveFrom) {
+        onToast?.('Select a valid leave date range (To >= From)', 'error');
+        return;
+      }
+      setOverrides((p) => [...p, { id: `ov-${Date.now()}`, type: 'leave', fromDate: ovLeaveFrom, toDate: ovLeaveTo, reason: ovReason.trim() || 'Temporary Leave' }]);
+      setOvLeaveFrom('');
+      setOvLeaveTo('');
+    }
+    setOvReason('');
   };
 
   const handleSave = async () => {
+    const firstErr = Object.entries(dayErrors)[0];
+    if (firstErr) {
+      onToast?.(`${firstErr[0]}: ${firstErr[1]}`, 'error');
+      return;
+    }
+
+    const legacyGrid: Record<string, string[]> = {};
+    for (const day of ALL_DAYS) {
+      legacyGrid[day] = weeklyRanges[day]?.enabled
+        ? weeklyRanges[day].ranges.map((r) => `${r.start}-${r.end}`)
+        : [];
+    }
+
     setSaving(true);
     try {
       await onMutate(
         {
           action: 'save_availability',
-          weekly_grid: weeklyGrid,
+          weekly_grid: legacyGrid,
+          availability_ranges: weeklyRanges,
+          availability_overrides: overrides,
+          session_duration: sessionDuration,
+          buffer_minutes: bufferMinutes,
+          max_sessions_per_day: maxPerDay,
           availability_hours_per_month: hoursPerMonth,
           timezone,
           preferred_meeting_mode: meetingMode,
           default_meeting_link: meetingLink,
-          vacation_date: vacationDate,
         },
         'Availability preferences saved'
       );
@@ -2468,23 +2606,58 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
   const capacity = hoursPerMonth || mentorData?.availability_hours_per_month || 10;
   const usedHrs = Number((hoursUsed || 0).toFixed(1));
   const pct = Math.min(100, Math.round((usedHrs / Math.max(1, capacity)) * 100));
-  const activeDays = DAYS.filter((d) => (weeklyGrid[d] || []).length > 0);
-  const previewSlots = DAYS.flatMap((d) =>
-    (weeklyGrid[d] || []).slice(0, 2).map((t) => `${d} ${t}`)
-  ).slice(0, 4);
+  const activeDays = ALL_DAYS.filter((d) => weeklyRanges[d]?.enabled && (weeklyRanges[d]?.ranges || []).length > 0);
+
+  const previewSlots = useMemo(() => {
+    const out: string[] = [];
+    const today = new Date();
+    for (let offset = 0; offset < 7 && out.length < 6; offset++) {
+      const d = new Date(today.getTime() + offset * 86400000);
+      const dateStr = d.toLocaleDateString('en-CA', { timeZone: timezone || 'UTC' });
+      const daySlots = generateSlotsForDate({
+        dateStr,
+        timezone,
+        weeklyRanges,
+        overrides,
+        durationMin: sessionDuration,
+        bufferMin: bufferMinutes,
+        maxPerDay,
+        bookedSessions: sessions.map((s: any) => ({
+          scheduled_date: s.date,
+          start_time: s.startTime,
+          end_time: s.endTime || s.startTime,
+          status: s.status,
+        })),
+      });
+      for (const sl of daySlots) {
+        if (out.length >= 6) break;
+        out.push(`${dateStr.slice(5)} ${sl.start}–${sl.end}`);
+      }
+    }
+    return out;
+  }, [timezone, weeklyRanges, overrides, sessionDuration, bufferMinutes, maxPerDay, sessions]);
+
+  const filteredBookings = useMemo(() => {
+    return sessions.filter((s: any) => {
+      if (bookingTab === 'Upcoming') return s.status === 'Confirmed' || s.status === 'Pending';
+      if (bookingTab === 'Completed') return s.status === 'Completed';
+      if (bookingTab === 'Cancelled') return s.status === 'Cancelled' || s.status === 'Declined';
+      return s.status === 'Rescheduled';
+    });
+  }, [sessions, bookingTab]);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-[#1A2151]">Availability</h1>
-          <p className="text-sm text-slate-500 mt-1">Configure your weekly office hours and startup booking rules.</p>
+          <p className="text-sm text-slate-500 mt-1">Configure your weekly hours, overrides, booking rules, and sessions.</p>
         </div>
         <button
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors shadow-2xs self-start sm:self-auto inline-flex items-center gap-1.5 cursor-pointer"
+          className="bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors shadow-2xs self-start sm:self-auto inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           {saving && <Loader2 className="w-4 h-4 animate-spin" />}
           <span>Save changes</span>
@@ -2493,11 +2666,12 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white border border-slate-200 rounded-xl p-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 gap-2">
+          {/* A. Weekly Availability (Mon-Sun with multi-ranges) */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 gap-2">
               <div>
-                <h2 className="text-base font-semibold text-[#1A2151]">Weekly Time-slot Grid</h2>
-                <p className="text-xs text-slate-500">Click time slots to toggle availability for founders.</p>
+                <h2 className="text-base font-semibold text-[#1A2151]">Weekly Availability (Mon–Sun)</h2>
+                <p className="text-xs text-slate-500">Toggle days and add one or more start–end time windows.</p>
               </div>
               <button
                 type="button"
@@ -2508,50 +2682,299 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
               </button>
             </div>
 
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-center text-xs">
-                <thead>
-                  <tr className="text-slate-500 border-b border-slate-100">
-                    <th className="py-2 text-left font-medium">Time</th>
-                    {DAYS.map((day) => (
-                      <th key={day} className="py-2 font-medium">
-                        {day}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {TIME_SLOTS.map((time) => (
-                    <tr key={time}>
-                      <td className="py-3 text-left font-mono text-slate-500">{time}</td>
-                      {DAYS.map((day) => {
-                        const active = weeklyGrid[day]?.includes(time);
-                        return (
-                          <td key={day} className="py-2 px-1">
-                            <button
-                              type="button"
-                              onClick={() => toggleSlot(day, time)}
-                              className={`w-full py-2 rounded-md font-medium text-[11px] transition-colors border cursor-pointer ${
-                                active
-                                  ? 'bg-blue-50 border-blue-300 text-[#2563EB] shadow-2xs'
-                                  : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'
-                              }`}
-                            >
-                              {active ? 'Available' : '—'}
-                            </button>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="divide-y divide-slate-100 text-xs">
+              {ALL_DAYS.map((day) => {
+                const dayCfg = weeklyRanges[day] || { enabled: false, ranges: [] };
+                const err = dayErrors[day];
+                return (
+                  <div key={day} className="py-3 space-y-2">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 w-28 shrink-0 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setWeeklyRanges((p) => ({
+                              ...p,
+                              [day]: { ...dayCfg, enabled: !dayCfg.enabled },
+                            }))
+                          }
+                          className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
+                            dayCfg.enabled ? 'bg-[#2563EB]' : 'bg-slate-300'
+                          }`}
+                        >
+                          <div
+                            className={`bg-white w-4 h-4 rounded-full shadow transform transition-transform ${
+                              dayCfg.enabled ? 'translate-x-4' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                        <span className="font-semibold text-slate-800">{day}</span>
+                      </div>
+
+                      {!dayCfg.enabled ? (
+                        <span className="text-slate-400 py-1">Unavailable</span>
+                      ) : (
+                        <div className="flex-1 space-y-2">
+                          {dayCfg.ranges.map((r, idx) => (
+                            <div key={idx} className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="time"
+                                value={r.start}
+                                onChange={(e) =>
+                                  setWeeklyRanges((p) => ({
+                                    ...p,
+                                    [day]: {
+                                      ...dayCfg,
+                                      ranges: dayCfg.ranges.map((item, i) =>
+                                        i === idx ? { ...item, start: e.target.value } : item
+                                      ),
+                                    },
+                                  }))
+                                }
+                                className="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                              />
+                              <span className="text-slate-400">to</span>
+                              <input
+                                type="time"
+                                value={r.end}
+                                onChange={(e) =>
+                                  setWeeklyRanges((p) => ({
+                                    ...p,
+                                    [day]: {
+                                      ...dayCfg,
+                                      ranges: dayCfg.ranges.map((item, i) =>
+                                        i === idx ? { ...item, end: e.target.value } : item
+                                      ),
+                                    },
+                                  }))
+                                }
+                                className="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                              />
+                              {dayCfg.ranges.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setWeeklyRanges((p) => ({
+                                      ...p,
+                                      [day]: {
+                                        ...dayCfg,
+                                        ranges: dayCfg.ranges.filter((_, i) => i !== idx),
+                                      },
+                                    }))
+                                  }
+                                  className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {idx === dayCfg.ranges.length - 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setWeeklyRanges((p) => ({
+                                      ...p,
+                                      [day]: {
+                                        ...dayCfg,
+                                        ranges: [...dayCfg.ranges, { start: '14:00', end: '17:00' }],
+                                      },
+                                    }))
+                                  }
+                                  className="px-2.5 py-1.5 rounded-lg bg-blue-50 text-[#2563EB] hover:bg-blue-100 font-medium inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  <span>Add range</span>
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                          {err && <p className="text-[11px] text-rose-600 font-medium">{err}</p>}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
+          {/* B. Custom Availability */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-base font-semibold text-[#1A2151]">Custom Availability</h2>
+                <p className="text-xs text-slate-500">Block/leave entries override weekly and extra slots.</p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {([
+                  { k: 'extra', l: 'Extra Slot' },
+                  { k: 'block', l: 'Block Date/Time' },
+                  { k: 'holiday', l: 'Holidays' },
+                  { k: 'leave', l: 'Temporary Leave' },
+                ] as const).map((t) => (
+                  <button
+                    key={t.k}
+                    type="button"
+                    onClick={() => setCustomTab(t.k)}
+                    className={`px-2.5 py-1 rounded-lg font-medium cursor-pointer ${
+                      customTab === t.k ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    {t.l}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+              {(customTab === 'extra' || customTab === 'block') && (
+                <>
+                  <div className="sm:col-span-3">
+                    <label className="block text-slate-600 font-medium mb-1">Date</label>
+                    <input type="date" value={ovDate} onChange={(e) => setOvDate(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                  </div>
+                  {customTab === 'block' && (
+                    <div className="sm:col-span-2 flex items-center gap-1.5 pb-2">
+                      <input type="checkbox" checked={ovFullDayBlock} onChange={(e) => setOvFullDayBlock(e.target.checked)} className="accent-[#2563EB]" />
+                      <span>Full day</span>
+                    </div>
+                  )}
+                  {(customTab === 'extra' || !ovFullDayBlock) && (
+                    <>
+                      <div className="sm:col-span-2">
+                        <label className="block text-slate-600 font-medium mb-1">Start</label>
+                        <input type="time" value={ovStart} onChange={(e) => setOvStart(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-slate-600 font-medium mb-1">End</label>
+                        <input type="time" value={ovEnd} onChange={(e) => setOvEnd(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+
+              {customTab === 'holiday' && (
+                <div className="sm:col-span-7">
+                  <label className="block text-slate-600 font-medium mb-1">Holiday Dates (YYYY-MM-DD, comma-separated)</label>
+                  <input
+                    type="text"
+                    value={ovHolidayDates}
+                    onChange={(e) => setOvHolidayDates(e.target.value)}
+                    placeholder="2026-12-25, 2026-12-31"
+                    className="w-full p-2 border border-slate-200 rounded-lg"
+                  />
+                </div>
+              )}
+
+              {customTab === 'leave' && (
+                <>
+                  <div className="sm:col-span-3">
+                    <label className="block text-slate-600 font-medium mb-1">From Date</label>
+                    <input type="date" value={ovLeaveFrom} onChange={(e) => setOvLeaveFrom(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="block text-slate-600 font-medium mb-1">To Date</label>
+                    <input type="date" value={ovLeaveTo} onChange={(e) => setOvLeaveTo(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                  </div>
+                </>
+              )}
+
+              <div className="sm:col-span-3">
+                <label className="block text-slate-600 font-medium mb-1">Note (optional)</label>
+                <input type="text" value={ovReason} onChange={(e) => setOvReason(e.target.value)} placeholder="Reason..." className="w-full p-2 border border-slate-200 rounded-lg" />
+              </div>
+
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={handleAddOverride}
+                  className="w-full py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-medium cursor-pointer"
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+
+            {overrides.length === 0 ? (
+              <p className="text-slate-400 text-center py-3 border border-dashed border-slate-200 rounded-lg">
+                No custom availability overrides added yet.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {overrides.map((ov) => (
+                  <div key={ov.id} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
+                          ov.type === 'extra' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                        }`}
+                      >
+                        {ov.type}
+                      </span>
+                      <span className="font-medium text-slate-800">
+                        {ov.type === 'leave'
+                          ? `${ov.fromDate} → ${ov.toDate}`
+                          : ov.type === 'holiday'
+                          ? (ov.dates || []).join(', ')
+                          : `${ov.date}${ov.start && ov.end ? ` · ${ov.start}–${ov.end}` : ' (Full day)'}`}
+                      </span>
+                      {ov.reason && <span className="text-slate-500">· {ov.reason}</span>}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setOverrides((p) => p.filter((x) => x.id !== ov.id))}
+                      className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* C. Session Preferences */}
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-            <h2 className="text-base font-semibold text-[#1A2151]">Booking Preferences</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <h2 className="text-base font-semibold text-[#1A2151]">Session Preferences</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Default Duration</label>
+                <select
+                  value={sessionDuration}
+                  onChange={(e) => setSessionDuration(Number(e.target.value))}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value={30}>30 minutes</option>
+                  <option value={45}>45 minutes</option>
+                  <option value={60}>60 minutes</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Buffer Between Sessions</label>
+                <select
+                  value={bufferMinutes}
+                  onChange={(e) => setBufferMinutes(Number(e.target.value))}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value={10}>10 minutes</option>
+                  <option value={15}>15 minutes</option>
+                  <option value={30}>30 minutes</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Max Sessions / Day</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={maxPerDay}
+                  onChange={(e) => setMaxPerDay(Math.min(20, Math.max(1, Number(e.target.value) || 1)))}
+                  className="w-full p-2 border border-slate-200 rounded-lg"
+                />
+              </div>
+
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Timezone</label>
                 <select
@@ -2568,27 +2991,16 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Preferred Meeting Mode</label>
+                <label className="block font-medium text-slate-700 mb-1">Meeting Mode</label>
                 <select
                   value={meetingMode}
                   onChange={(e) => setMeetingMode(e.target.value)}
                   className="w-full p-2 border border-slate-200 rounded-lg bg-white"
                 >
-                  <option value="video">Video (Google Meet / Zoom)</option>
-                  <option value="in_person">In-Person (Incubator Hub)</option>
-                  <option value="both">Both</option>
+                  <option value="Online">Online</option>
+                  <option value="Offline">Offline</option>
+                  <option value="Both">Both</option>
                 </select>
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block font-medium text-slate-700 mb-1">Default Video Conference URL</label>
-                <input
-                  type="url"
-                  value={meetingLink}
-                  onChange={(e) => setMeetingLink(e.target.value)}
-                  placeholder="https://meet.google.com/..."
-                  className="w-full p-2 border border-slate-200 rounded-lg text-xs"
-                />
               </div>
 
               <div>
@@ -2603,12 +3015,13 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
                 />
               </div>
 
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Vacation / Pause Until</label>
+              <div className="sm:col-span-2">
+                <label className="block font-medium text-slate-700 mb-1">Default Video Conference URL</label>
                 <input
-                  type="date"
-                  value={vacationDate}
-                  onChange={(e) => setVacationDate(e.target.value)}
+                  type="url"
+                  value={meetingLink}
+                  onChange={(e) => setMeetingLink(e.target.value)}
+                  placeholder="https://meet.google.com/..."
                   className="w-full p-2 border border-slate-200 rounded-lg text-xs"
                 />
               </div>
@@ -2616,7 +3029,7 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
               <div className="flex items-center justify-between border border-slate-200 rounded-lg p-3 bg-slate-50">
                 <div>
                   <span className="font-semibold text-slate-900 block">Accepting Startups</span>
-                  <span className="text-[11px] text-slate-500">Allow new portfolio assignments</span>
+                  <span className="text-[11px] text-slate-500">Allow new bookings</span>
                 </div>
                 <button
                   type="button"
@@ -2633,6 +3046,82 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
                 </button>
               </div>
             </div>
+          </div>
+
+          {/* D. My Bookings */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <h2 className="text-base font-semibold text-[#1A2151]">My Bookings</h2>
+              <div className="flex flex-wrap gap-1.5">
+                {(['Upcoming', 'Completed', 'Cancelled', 'Rescheduled'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setBookingTab(t)}
+                    className={`px-2.5 py-1 rounded-lg font-medium cursor-pointer ${
+                      bookingTab === t ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredBookings.length === 0 ? (
+              <p className="text-slate-400 text-center py-6 border border-dashed border-slate-200 rounded-lg">
+                No {bookingTab.toLowerCase()} bookings.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {filteredBookings.map((b: any) => (
+                  <div key={b.id} className="p-3 rounded-lg border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-slate-900">{b.startupName} · {b.title}</p>
+                      <p className="text-slate-500 mt-0.5">
+                        {b.date} · {b.time || b.startTime} · {b.mode}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <StatusChip status={b.status} />
+                      {bookingTab === 'Upcoming' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={bookingActionBusy === b.id}
+                            onClick={() => {
+                              setRescheduleTarget(b);
+                              setReschedDate(b.date);
+                              setReschedStart(b.startTime || '10:00');
+                              setReschedEnd(b.endTime || '10:45');
+                            }}
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium cursor-pointer"
+                          >
+                            Reschedule
+                          </button>
+                          <button
+                            type="button"
+                            disabled={bookingActionBusy === b.id}
+                            onClick={async () => {
+                              setBookingActionBusy(b.id);
+                              await onMutate(
+                                { action: 'update_session', session_id: b.id, status: 'cancelled' },
+                                'Booking cancelled — slot is now free'
+                              );
+                              await onRefresh();
+                              setBookingActionBusy(null);
+                            }}
+                            className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -2662,9 +3151,11 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
               <span className="text-xs font-semibold uppercase tracking-wider">Founder View Preview</span>
             </div>
             <div className="p-3 border border-slate-200 rounded-lg bg-slate-50 space-y-2 text-xs">
-              <p className="font-semibold text-slate-900">Book 45m with {userInfo?.fullName || 'Mentor'}</p>
+              <p className="font-semibold text-slate-900">
+                Book {sessionDuration}m with {userInfo?.fullName || 'Mentor'} ({bufferMinutes}m buffer)
+              </p>
               <p className="text-slate-500 text-[11px]">
-                Available days: {activeDays.length > 0 ? activeDays.join(', ') : 'None selected'}
+                Available days: {activeDays.length > 0 ? activeDays.join(', ') : 'None selected'} · {timezone}
               </p>
               <div className="flex gap-1.5 flex-wrap pt-1">
                 {previewSlots.length > 0 ? (
@@ -2677,13 +3168,63 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
                     </span>
                   ))
                 ) : (
-                  <span className="text-[11px] text-slate-400">Select weekly slots to publish times.</span>
+                  <span className="text-[11px] text-slate-400">Configure weekly/custom ranges to generate slots.</span>
                 )}
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      {rescheduleTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-xl shadow-xl max-w-sm w-full p-5 space-y-4 text-xs">
+            <h3 className="text-sm font-bold text-[#1A2151]">Reschedule Session</h3>
+            <div className="space-y-3">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Date</label>
+                <input type="date" value={reschedDate} onChange={(e) => setReschedDate(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Start</label>
+                  <input type="time" value={reschedStart} onChange={(e) => setReschedStart(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">End</label>
+                  <input type="time" value={reschedEnd} onChange={(e) => setReschedEnd(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setRescheduleTarget(null)} className="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 cursor-pointer">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await onMutate(
+                    {
+                      action: 'update_session',
+                      session_id: rescheduleTarget.id,
+                      status: 'rescheduled',
+                      scheduled_date: reschedDate,
+                      start_time: reschedStart,
+                      end_time: reschedEnd,
+                    },
+                    'Session rescheduled'
+                  );
+                  setRescheduleTarget(null);
+                  await onRefresh();
+                }}
+                className="px-3.5 py-1.5 rounded-lg bg-[#2563EB] text-white font-semibold cursor-pointer"
+              >
+                Save Reschedule
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
