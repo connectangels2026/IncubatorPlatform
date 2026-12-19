@@ -20,17 +20,29 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: true, data: [] });
     }
 
-    const { data, error } = await supabaseAdmin
-      .from('session_reports')
-      .select('*, startups(startup_name), mentorship_sessions(session_title, scheduled_date)')
-      .eq('mentor_id', mentor.id)
-      .order('updated_at', { ascending: false });
+    const [{ data, error }, { data: feedbackRows }] = await Promise.all([
+      supabaseAdmin
+        .from('session_reports')
+        .select('*, startups(startup_name), mentorship_sessions(session_title, scheduled_date)')
+        .eq('mentor_id', mentor.id)
+        .order('updated_at', { ascending: false }),
+      supabaseAdmin
+        .from('session_feedback')
+        .select('session_id, rating, comment, created_at')
+        .eq('mentor_id', mentor.id),
+    ]);
 
     if (error) {
       return NextResponse.json({ success: true, data: [] });
     }
 
-    return NextResponse.json({ success: true, data: data || [] });
+    const fbMap = new Map((feedbackRows || []).map((f: any) => [f.session_id, f]));
+    const enriched = (data || []).map((r: any) => ({
+      ...r,
+      founder_feedback: fbMap.get(r.session_id) || null,
+    }));
+
+    return NextResponse.json({ success: true, data: enriched });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err?.message || 'Failed to load reports' }, { status: 500 });
   }
@@ -98,7 +110,7 @@ export async function POST(req: NextRequest) {
       progress_since_last: String(body.progress_since_last || '').trim(),
       action_items: Array.isArray(body.action_items) ? body.action_items : [],
       next_meeting_recommendation: String(body.next_meeting_recommendation || '').trim(),
-      overall_rating: body.overall_rating ? Number(body.overall_rating) : null,
+      progress_status: body.progress_status || null,
       status: reportStatus,
       submitted_at: reportStatus === 'submitted' ? existing?.submitted_at || nowIso : null,
       updated_at: nowIso,

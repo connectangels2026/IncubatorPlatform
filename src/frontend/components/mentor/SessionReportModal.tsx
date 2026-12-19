@@ -9,13 +9,16 @@ export interface ActionItemRow {
   dueDate?: string;
 }
 
-interface SessionReportModalProps {
+export interface SessionReportModalProps {
   session: {
     id: string;
     startupId: string;
     startupName: string;
     date: string;
     title?: string;
+    discussionTopics?: string;
+    keyChallenges?: string;
+    progressSinceLast?: string;
   };
   existingReport?: any;
   readOnly?: boolean;
@@ -23,6 +26,8 @@ interface SessionReportModalProps {
   onSaved: (report: any) => void;
   onToast?: (msg: string, type?: 'success' | 'error') => void;
 }
+
+const PROGRESS_STATUSES = ['On track', 'Needs attention', 'Behind'] as const;
 
 export function SessionReportModal({
   session,
@@ -32,18 +37,25 @@ export function SessionReportModal({
   onSaved,
   onToast,
 }: SessionReportModalProps) {
-  const [discussionTopics, setDiscussionTopics] = useState(existingReport?.discussion_topics || '');
-  const [keyChallenges, setKeyChallenges] = useState(existingReport?.key_challenges || '');
+  const [discussionTopics, setDiscussionTopics] = useState(
+    existingReport?.discussion_topics || session.discussionTopics || ''
+  );
+  const [keyChallenges, setKeyChallenges] = useState(
+    existingReport?.key_challenges || session.keyChallenges || ''
+  );
   const [adviceProvided, setAdviceProvided] = useState(existingReport?.advice_provided || '');
-  const [progressSinceLast, setProgressSinceLast] = useState(existingReport?.progress_since_last || '');
+  const [progressSinceLast, setProgressSinceLast] = useState(
+    existingReport?.progress_since_last || session.progressSinceLast || ''
+  );
   const [nextRecommendation, setNextRecommendation] = useState(existingReport?.next_meeting_recommendation || '');
-  const [overallRating, setOverallRating] = useState<number>(existingReport?.overall_rating || 0);
+  const [progressStatus, setProgressStatus] = useState<string>(existingReport?.progress_status || '');
   const [actionItems, setActionItems] = useState<ActionItemRow[]>(
     Array.isArray(existingReport?.action_items) && existingReport.action_items.length > 0
       ? existingReport.action_items
       : [{ title: '', dueDate: '' }]
   );
   const [saving, setSaving] = useState<'draft' | 'submitted' | null>(null);
+  const founderFeedback = existingReport?.founder_feedback || null;
 
   const handleSave = async (status: 'draft' | 'submitted') => {
     if (status === 'submitted') {
@@ -51,8 +63,8 @@ export function SessionReportModal({
         onToast?.('Please fill Discussion Topics, Key Challenges, and Advice Provided.', 'error');
         return;
       }
-      if (!overallRating || overallRating < 1 || overallRating > 5) {
-        onToast?.('Please select an overall progress rating (1–5).', 'error');
+      if (!progressStatus) {
+        onToast?.('Please select a progress status.', 'error');
         return;
       }
     }
@@ -72,13 +84,14 @@ export function SessionReportModal({
         progress_since_last: progressSinceLast.trim(),
         action_items: cleanedItems,
         next_meeting_recommendation: nextRecommendation.trim(),
-        overall_rating: overallRating || null,
+        progress_status: progressStatus || null,
         status,
       };
       const res = await apiClient.post('/mentor/session-reports', payload).catch(() => null);
       const saved = res?.data?.data || {
         id: existingReport?.id || `local-${Date.now()}`,
         ...payload,
+        founder_feedback: founderFeedback,
         startup_name: session.startupName,
         session_date: session.date,
         submitted_at: status === 'submitted' ? new Date().toISOString() : existingReport?.submitted_at || null,
@@ -254,28 +267,64 @@ export function SessionReportModal({
           </div>
 
           <div>
-            <label className="block font-medium text-slate-700 mb-1.5">Overall Progress Rating (1–5) *</label>
-            <div className="flex items-center gap-1.5">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  disabled={readOnly}
-                  onClick={() => setOverallRating(n)}
-                  className={`p-1.5 rounded-lg border cursor-pointer transition-colors ${
-                    n <= overallRating
-                      ? 'bg-amber-50 border-amber-200 text-amber-500'
-                      : 'bg-white border-slate-200 text-slate-300'
-                  }`}
-                >
-                  <Star className={`w-4 h-4 ${n <= overallRating ? 'fill-amber-400' : ''}`} />
-                </button>
-              ))}
-              <span className="ml-2 font-semibold text-slate-600">
-                {overallRating > 0 ? `${overallRating}/5` : 'Not rated'}
-              </span>
+            <label className="block font-medium text-slate-700 mb-1.5">Progress Status *</label>
+            <div className="flex flex-wrap gap-2">
+              {PROGRESS_STATUSES.map((st) => {
+                const active = progressStatus === st;
+                const tone =
+                  st === 'On track'
+                    ? active
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                      : 'bg-white border-slate-200 text-slate-600'
+                    : st === 'Needs attention'
+                    ? active
+                      ? 'bg-amber-50 border-amber-300 text-amber-700'
+                      : 'bg-white border-slate-200 text-slate-600'
+                    : active
+                    ? 'bg-rose-50 border-rose-300 text-rose-700'
+                    : 'bg-white border-slate-200 text-slate-600';
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    disabled={readOnly}
+                    onClick={() => setProgressStatus(st)}
+                    className={`px-3 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer disabled:cursor-default ${tone}`}
+                  >
+                    {st}
+                  </button>
+                );
+              })}
             </div>
           </div>
+
+          {existingReport && (
+            <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Founder Rating (read-only)
+              </p>
+              {founderFeedback ? (
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <Star
+                        key={n}
+                        className={`w-3.5 h-3.5 ${
+                          n <= founderFeedback.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
+                        }`}
+                      />
+                    ))}
+                    <span className="ml-1.5 font-semibold text-slate-700">{founderFeedback.rating}/5</span>
+                  </div>
+                  {founderFeedback.comment && (
+                    <p className="text-slate-600 italic">&ldquo;{founderFeedback.comment}&rdquo;</p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-slate-500">Awaiting founder rating</p>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2 shrink-0">

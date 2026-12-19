@@ -36,6 +36,16 @@ CREATE INDEX IF NOT EXISTS idx_session_reports_startup ON public.session_reports
 CREATE INDEX IF NOT EXISTS idx_session_feedback_mentor ON public.session_feedback(mentor_id);
 CREATE INDEX IF NOT EXISTS idx_session_feedback_startup ON public.session_feedback(startup_id);
 
+-- Additional columns for reworked mentor session flow (idempotent)
+ALTER TABLE public.session_reports
+  ADD COLUMN IF NOT EXISTS progress_status text CHECK (progress_status IN ('On track', 'Needs attention', 'Behind'));
+
+ALTER TABLE public.mentorship_sessions
+  ADD COLUMN IF NOT EXISTS discussion_topics text DEFAULT '',
+  ADD COLUMN IF NOT EXISTS key_challenges text DEFAULT '',
+  ADD COLUMN IF NOT EXISTS progress_since_last text DEFAULT '',
+  ADD COLUMN IF NOT EXISTS carried_action_items jsonb DEFAULT '[]'::jsonb;
+
 ALTER TABLE public.session_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.session_feedback ENABLE ROW LEVEL SECURITY;
 

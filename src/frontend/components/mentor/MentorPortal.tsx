@@ -1474,7 +1474,7 @@ const DEMO_SESSION_REPORTS = [
     startup_id: 'demo-eduspark',
     startup_name: 'EduSpark',
     session_date: '2026-12-09',
-    discussion_topics: 'Customer discovery findings and Grade 8 Math MVP scope.',
+    discussion_topics: '[DEMO] Customer discovery findings and Grade 8 Math MVP scope.',
     key_challenges: 'Retention drop-off after day 3 in early student prototypes.',
     advice_provided: 'Focus on 5-minute adaptive loops and test with 20 pilot students first.',
     progress_since_last: 'Completed 30 student discovery interviews.',
@@ -1483,9 +1483,14 @@ const DEMO_SESSION_REPORTS = [
       { title: 'Share pilot feedback summary', dueDate: '2026-12-26' },
     ],
     next_meeting_recommendation: 'Review pilot retention metrics in 2 weeks.',
-    overall_rating: 4,
+    progress_status: 'On track',
     status: 'submitted',
     submitted_at: new Date().toISOString(),
+    founder_feedback: {
+      rating: 4,
+      comment: 'Super clear feedback on tightening our pilot loop!',
+      created_at: new Date().toISOString(),
+    },
   },
   {
     id: 'demo-rep-2',
@@ -1493,15 +1498,16 @@ const DEMO_SESSION_REPORTS = [
     startup_id: 'demo-paynest',
     startup_name: 'PayNest',
     session_date: '2026-12-12',
-    discussion_topics: 'Compliance milestones and banking partner KYC timeline.',
+    discussion_topics: '[DEMO] Compliance milestones and banking partner KYC timeline.',
     key_challenges: 'Waiting on PA/PG compliance sign-off.',
     advice_provided: 'Keep enterprise onboarding paused until KYC clears; prep sandbox demos.',
     progress_since_last: 'Integrated Tally & Zoho Books sandbox.',
     action_items: [{ title: 'Complete RBI compliance checklist', dueDate: '2026-12-30' }],
     next_meeting_recommendation: 'Follow up after compliance audit.',
-    overall_rating: 4,
-    status: 'draft',
-    submitted_at: null,
+    progress_status: 'Needs attention',
+    status: 'submitted',
+    submitted_at: new Date().toISOString(),
+    founder_feedback: null,
   },
 ];
 
@@ -1692,13 +1698,35 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
                       >
                         {rep.status}
                       </span>
-                      {rep.overall_rating && (
+                      {rep.progress_status && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            rep.progress_status === 'On track'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : rep.progress_status === 'Behind'
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}
+                        >
+                          {rep.progress_status}
+                        </span>
+                      )}
+                      {rep.founder_feedback ? (
                         <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold">
-                          ★ {rep.overall_rating}/5
+                          ★ {rep.founder_feedback.rating}/5 Founder
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-medium">
+                          Awaiting founder rating
                         </span>
                       )}
                     </div>
                     <p className="text-slate-600 line-clamp-2">{rep.discussion_topics || 'Draft report'}</p>
+                    {rep.founder_feedback?.comment && (
+                      <p className="text-[11px] text-slate-500 italic line-clamp-1">
+                        &ldquo;{rep.founder_feedback.comment}&rdquo;
+                      </p>
+                    )}
                     {Array.isArray(rep.action_items) && rep.action_items.length > 0 && (
                       <p className="text-[11px] text-slate-400">
                         {rep.action_items.length} action {rep.action_items.length === 1 ? 'item' : 'items'}
@@ -1815,8 +1843,21 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
                         {session.status === 'Confirmed' && (
                           <button
                             type="button"
-                            onClick={() => updateSessionStatus(session.id, 'completed')}
-                            className="px-2.5 py-1 text-xs bg-[#2563EB] text-white rounded hover:bg-blue-700"
+                            onClick={async () => {
+                              await updateSessionStatus(session.id, 'completed');
+                              setReportModalTarget({
+                                session: {
+                                  id: session.id,
+                                  startupId: session.startupId,
+                                  startupName: session.startupName,
+                                  date: session.date,
+                                  discussionTopics: session.discussionTopics || session.agenda || '',
+                                  keyChallenges: session.keyChallenges || '',
+                                  progressSinceLast: session.progressSinceLast || '',
+                                },
+                              });
+                            }}
+                            className="px-2.5 py-1 text-xs bg-[#2563EB] text-white rounded hover:bg-blue-700 cursor-pointer"
                           >
                             Mark done
                           </button>
