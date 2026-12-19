@@ -4,6 +4,143 @@ import { createClient } from '@supabase/supabase-js';
 // Setup supabase client for middleware
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+type NormalizedRole = 'super-admin' | 'incubator' | 'mentor' | 'startup' | 'investor' | null;
+
+function normalizeRole(raw?: string | null): NormalizedRole {
+  const r = String(raw || '').toLowerCase().trim();
+  if (!r) return null;
+  if (r === 'super-admin' || r === 'super_admin') return 'super-admin';
+  if (['admin', 'incubator_admin', 'incubator', 'organization', 'staff'].includes(r)) return 'incubator';
+  if (r === 'mentor') return 'mentor';
+  if (r === 'startup' || r === 'founder') return 'startup';
+  if (r === 'investor') return 'investor';
+  return null;
+}
+
+function dashboardForRole(role: NormalizedRole, orgId?: string | null, investorId?: string | null): string {
+  switch (role) {
+    case 'super-admin':
+      return '/super-admin/dashboard';
+    case 'incubator':
+      return orgId ? `/incubator?org=${orgId}` : '/incubator';
+    case 'mentor':
+      return '/mentor/dashboard';
+    case 'startup':
+      return '/startup/dashboard';
+    case 'investor':
+      return investorId ? `/investor/${investorId}/dashboard` : '/investor/onboarding';
+    default:
+      return '/auth/choose-role';
+  }
+}
+
+function clearAuthCookies(response: NextResponse) {
+  response.cookies.delete('sb-access-token');
+  response.cookies.delete('refresh_token');
+  response.cookies.delete('access_token');
+}
+
+function applyNoStoreHeaders(response: NextResponse) {
+  response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  response.headers.set('Pragma', 'no-cache');
+  response.headers.set('Expires', '0');
+  return response;
+}
+
+async function extractAccessToken(req: NextRequest): Promise<string | null> {
+  const authHeader = req.headers.get('authorization') || req.headers.get('Authorization');
+  if (authHeader) {
+    const t = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (t) return t;
+  }
+  const directCookie =
+    req.cookies.get('sb-access-token')?.value ||
+    req.cookies.get('access_token')?.value;
+  if (directCookie) return directCookie;
+
+  const allCookies = req.cookies.getAll();
+  const sbCookie = allCookies.find(
+    (c) => c.name.startsWith('sb-') && (c.name.includes('auth-token') || c.name.includes('access-token'))
+  );
+  if (sbCookie) {
+    try {
+      const parsed = JSON.parse(decodeURIComponent(sbCookie.value));
+      const tokenVal = parsed?.access_token || (Array.isArray(parsed) ? parsed[0] : null);
+      if (tokenVal) return String(tokenVal);
+    } catch {
+      return sbCookie.value;
+    }
+  }
+
+  const refreshTokenCookie = req.cookies.get('refresh_token')?.value;
+  if (refreshTokenCookie && supabaseUrl && supabaseKey) {
+    try {
+      const supabase = createClient(supabaseUrl, supabaseKey);
+      const { data: refData } = await supabase.auth.refreshSession({ refresh_token: refreshTokenCookie });
+      if (refData?.session?.access_token) return refData.session.access_token;
+    } catch {}
+  }
+  return null;
+}
+
+async function resolveServerUserRole(
+  user: { id: string; email?: string; user_metadata?: any },
+  token: string
+): Promise<{ role: NormalizedRole; orgId: string | null; investorId: string | null }> {
+  const emailLower = (user.email || '').toLowerCase().trim();
+  if (emailLower === 'shadmannc0516@gmail.com') {
+    return { role: 'super-admin', orgId: null, investorId: null };
+  }
+
+  let profileRole: string | null = null;
+  let orgId: string | null = null;
+  let investorId: string | null = null;
+
+  if (supabaseUrl && (supabaseServiceKey || supabaseKey)) {
+    const dbClient = createClient(
+      supabaseUrl,
+      supabaseServiceKey || supabaseKey,
+      supabaseServiceKey
+        ? { auth: { persistSession: false, autoRefreshToken: false } }
+        : { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } }
+    );
+    const { data: byId } = await dbClient
+      .from('users')
+      .select('role, organization_id')
+      .eq('id', user.id)
+      .maybeSingle();
+    if (byId) {
+      profileRole = byId.role || null;
+      orgId = byId.organization_id || null;
+    } else if (emailLower) {
+      const { data: byEmail } = await dbClient
+        .from('users')
+        .select('role, organization_id')
+        .ilike('email', emailLower)
+        .maybeSingle();
+      if (byEmail) {
+        profileRole = byEmail.role || null;
+        orgId = byEmail.organization_id || null;
+      }
+    }
+
+    const resolvedPre = normalizeRole(profileRole) || normalizeRole(user.user_metadata?.role);
+    if (resolvedPre === 'investor') {
+      const { data: invRow } = await dbClient
+        .from('investor_profiles')
+        .select('id')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (invRow?.id) investorId = invRow.id;
+    }
+    return { role: resolvedPre, orgId, investorId };
+  }
+
+  const resolved = normalizeRole(profileRole) || normalizeRole(user.user_metadata?.role);
+  return { role: resolved, orgId, investorId };
+}
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -20,33 +157,104 @@ export async function middleware(req: NextRequest) {
   }
 
   // ---------------------------------------------------------------------------
-  // 1. PAGE ROUTE PROTECTION (Redirect unauthenticated users to /login)
+  // 1. AUTH GUEST PAGES (/login, /signup, /forgot-password) -> Redirect logged-in users
+  // ---------------------------------------------------------------------------
+  const isAuthGuestPage =
+    pathname === '/login' ||
+    pathname === '/signup' ||
+    pathname === '/forgot-password' ||
+    pathname === '/auth/forgot-password' ||
+    pathname === '/super-admin/login';
+
+  if (isAuthGuestPage) {
+    const token = await extractAccessToken(req);
+    if (token && supabaseUrl && supabaseKey) {
+      const supabase = createClient(supabaseUrl, supabaseKey);
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser(token);
+      if (!error && user) {
+        const { role: normRole, orgId, investorId } = await resolveServerUserRole(user, token);
+        return applyNoStoreHeaders(
+          NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url))
+        );
+      }
+      const cleared = NextResponse.next();
+      clearAuthCookies(cleared);
+      return cleared;
+    }
+    return res;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. PAGE ROUTE PROTECTION (Verify session & enforce server-side role guard)
   // ---------------------------------------------------------------------------
   const isSuperAdminPage = pathname.startsWith('/super-admin') && !pathname.startsWith('/super-admin/login');
+  const isIncubatorPage = pathname === '/incubator' || pathname.startsWith('/incubator/');
+  const isMentorPage = pathname === '/mentor' || pathname.startsWith('/mentor/');
+  const isInvestorPage = pathname === '/investor' || pathname.startsWith('/investor/');
+  const isStartupPage =
+    (pathname === '/startup' || pathname.startsWith('/startup/')) &&
+    !pathname.startsWith('/startup/application');
   const isProtectedUserPage =
-    pathname.startsWith('/incubator') ||
-    pathname.startsWith('/startup/dashboard') ||
-    pathname.startsWith('/mentor') ||
-    pathname.startsWith('/investor') ||
+    isIncubatorPage ||
+    isMentorPage ||
+    isStartupPage ||
+    isInvestorPage ||
     pathname.includes('/status') ||
     pathname === '/choose-role';
 
   if (isSuperAdminPage || isProtectedUserPage) {
-    const allCookies = req.cookies.getAll();
-    const hasSupabaseCookie = allCookies.some(
-      (c) => c.name.startsWith('sb-') && (c.name.endsWith('-auth-token') || c.name.includes('access-token'))
-    );
-    const hasRefreshToken = Boolean(req.cookies.get('refresh_token')?.value);
-    const hasAuthSession = hasSupabaseCookie || hasRefreshToken;
-
-    if (!hasAuthSession) {
+    const token = await extractAccessToken(req);
+    const redirectToLogin = () => {
       const redirectPath = isSuperAdminPage ? '/super-admin/login' : '/login';
       const loginUrl = new URL(redirectPath, req.url);
-      loginUrl.searchParams.set('redirect', pathname + req.nextUrl.search);
-      return NextResponse.redirect(loginUrl);
+      loginUrl.searchParams.set('next', pathname + req.nextUrl.search);
+      const r = NextResponse.redirect(loginUrl);
+      clearAuthCookies(r);
+      return applyNoStoreHeaders(r);
+    };
+
+    if (!token || !supabaseUrl || !supabaseKey) {
+      return redirectToLogin();
     }
 
-    return res;
+    const supabase = createClient(supabaseUrl, supabaseKey);
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser(token);
+
+    if (error || !user) {
+      return redirectToLogin();
+    }
+
+    const { role: normRole, orgId, investorId } = await resolveServerUserRole(user, token);
+
+    if (isSuperAdminPage && normRole !== 'super-admin') {
+      return applyNoStoreHeaders(NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url)));
+    }
+    if (isIncubatorPage && normRole !== 'incubator') {
+      return applyNoStoreHeaders(NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url)));
+    }
+    if (isMentorPage && normRole !== 'mentor') {
+      return applyNoStoreHeaders(NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url)));
+    }
+    if (isStartupPage && normRole !== 'startup') {
+      return applyNoStoreHeaders(NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url)));
+    }
+    if (isInvestorPage) {
+      if (normRole !== 'investor') {
+        return applyNoStoreHeaders(NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url)));
+      }
+      const seg = pathname.split('/')[2];
+      if (seg && seg !== 'onboarding' && investorId && seg !== investorId) {
+        return applyNoStoreHeaders(NextResponse.redirect(new URL(`/investor/${investorId}/dashboard`, req.url)));
+      }
+    }
+
+    return applyNoStoreHeaders(res);
   }
 
   // ---------------------------------------------------------------------------
@@ -144,13 +352,26 @@ export async function middleware(req: NextRequest) {
       return NextResponse.json({ error: 'Session expired or invalid' }, { status: 401 });
     }
 
-    // Role check logic for Super Admin API routes
+    // Role check logic for Super Admin, Incubator, Mentor & Investor API routes
     if (pathname.startsWith('/api/v1/super-admin')) {
-      const userRole = user.user_metadata?.role;
-      const emailLower = (user.email || '').toLowerCase().trim();
-      const isSuperAdmin = userRole === 'super-admin' || userRole === 'super_admin' || emailLower === 'shadmannc0516@gmail.com';
-      if (!isSuperAdmin) {
+      const { role: normRole } = await resolveServerUserRole(user, token);
+      if (normRole !== 'super-admin') {
         return NextResponse.json({ error: 'Forbidden: Super Admin access required' }, { status: 403 });
+      }
+    } else if (pathname.startsWith('/api/v1/incubator')) {
+      const { role: normRole } = await resolveServerUserRole(user, token);
+      if (normRole !== 'incubator' && normRole !== 'super-admin') {
+        return NextResponse.json({ error: 'Forbidden: Incubator access required' }, { status: 403 });
+      }
+    } else if (pathname.startsWith('/api/v1/mentor/') || pathname === '/api/v1/mentor') {
+      const { role: normRole } = await resolveServerUserRole(user, token);
+      if (normRole !== 'mentor' && normRole !== 'super-admin') {
+        return NextResponse.json({ error: 'Forbidden: Mentor access required' }, { status: 403 });
+      }
+    } else if (pathname.startsWith('/api/v1/investor/') || pathname === '/api/v1/investor') {
+      const { role: normRole } = await resolveServerUserRole(user, token);
+      if (normRole !== 'investor' && normRole !== 'super-admin') {
+        return NextResponse.json({ error: 'Forbidden: Investor access required' }, { status: 403 });
       }
     }
     const requestHeaders = new Headers(req.headers);
@@ -169,15 +390,22 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
+    '/login',
+    '/signup',
+    '/forgot-password',
+    '/auth/forgot-password',
+    '/super-admin/login',
     '/api/v1/:path*',
     '/incubator',
     '/incubator/:path*',
     '/dashboard',
     '/dashboard/:path*',
-    '/startup/dashboard',
-    '/startup/dashboard/:path*',
+    '/startup',
+    '/startup/:path*',
     '/mentor',
     '/mentor/:path*',
+    '/investor',
+    '/investor/:path*',
     '/super-admin',
     '/super-admin/:path*',
     '/choose-role',

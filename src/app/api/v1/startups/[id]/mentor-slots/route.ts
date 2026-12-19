@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyAuth } from '@/backend/middleware/auth';
 import { StartupService } from '@/backend/services/startupService';
 import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
+import { generateSlotsForDate, getDayShortInTimezone } from '@/shared/mentorAvailability';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +46,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           timezone,
           calendar_url,
           availability_json,
+          availability_ranges,
+          availability_overrides,
+          session_duration,
+          buffer_minutes,
+          max_sessions_per_day,
           company_background,
           user:users (
             id,
@@ -96,6 +102,34 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
       const availJson = mentor.availability_json || {};
       const weeklyGrid: Record<string, string[]> = availJson.weekly_grid || {};
+      const weeklyRanges =
+        mentor.availability_ranges && Object.keys(mentor.availability_ranges).length > 0
+          ? mentor.availability_ranges
+          : availJson.availability_ranges && Object.keys(availJson.availability_ranges).length > 0
+          ? availJson.availability_ranges
+          : Object.fromEntries(
+              Object.entries(weeklyGrid).map(([day, list]) => [
+                day,
+                {
+                  enabled: Array.isArray(list) && list.length > 0,
+                  ranges: (Array.isArray(list) ? list : []).map((t: string) =>
+                    t.includes('-')
+                      ? { start: t.split('-')[0].trim().slice(0, 5), end: t.split('-')[1].trim().slice(0, 5) }
+                      : { start: t.slice(0, 5), end: addHour(t) }
+                  ),
+                },
+              ])
+            );
+
+      const overrides = Array.isArray(mentor.availability_overrides)
+        ? mentor.availability_overrides
+        : Array.isArray(availJson.availability_overrides)
+        ? availJson.availability_overrides
+        : [];
+      const durationMin = Number(mentor.session_duration || availJson.session_duration || 45);
+      const bufferMin = Number(mentor.buffer_minutes ?? availJson.buffer_minutes ?? 15);
+      const maxPerDay = Number(mentor.max_sessions_per_day || availJson.max_sessions_per_day || 4);
+      const mentorTz = mentor.timezone || 'Asia/Kolkata';
       const vacationDate: string = availJson.vacation_date || '';
       const monthlyCap = Number(mentor.availability_hours_per_month || 10);
 
@@ -114,44 +148,30 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       if (remainingCap > 0) {
         for (let offset = 0; offset < daysParam; offset++) {
           const d = new Date(today.getTime() + offset * 86400000);
-          const dateStr = d.toISOString().split('T')[0];
+          const dateStr = d.toLocaleDateString('en-CA', { timeZone: mentorTz });
           if (dateStr < todayStr) continue;
           if (vacationDate && dateStr <= vacationDate) continue;
 
-          const dayShort = DAY_KEYS[d.getUTCDay()];
-          const dayFull = d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }).toLowerCase();
-          const rawSlots: any[] =
-            weeklyGrid[dayShort] ||
-            availJson[dayShort] ||
-            availJson[dayFull] ||
-            [];
+          const dayShort = getDayShortInTimezone(dateStr, mentorTz);
+          const daySlots = generateSlotsForDate({
+            dateStr,
+            timezone: mentorTz,
+            weeklyRanges,
+            overrides,
+            durationMin,
+            bufferMin,
+            maxPerDay,
+            bookedSessions: mentorSessions,
+          });
 
-          if (!Array.isArray(rawSlots) || rawSlots.length === 0) continue;
-
-          for (const slotItem of rawSlots) {
-            const rawStr: string = typeof slotItem === 'string' ? slotItem : slotItem?.start || '';
-            if (!rawStr) continue;
-            const startTime = rawStr.includes('-') ? rawStr.split('-')[0].trim().slice(0, 5) : rawStr.trim().slice(0, 5);
-            const endTime = rawStr.includes('-')
-              ? rawStr.split('-')[1].trim().slice(0, 5)
-              : addHour(startTime);
-
-            const isBooked = mentorSessions.some(
-              (s: any) =>
-                s.scheduled_date === dateStr &&
-                ['requested', 'scheduled'].includes((s.status || '').toLowerCase()) &&
-                String(s.start_time || '').slice(0, 5) === startTime
-            );
-
-            if (!isBooked) {
-              openSlots.push({
-                date: dateStr,
-                day: dayShort,
-                start_time: startTime,
-                end_time: endTime,
-                label: `${dayShort}, ${dateStr} · ${startTime}–${endTime}`,
-              });
-            }
+          for (const sl of daySlots) {
+            openSlots.push({
+              date: dateStr,
+              day: dayShort,
+              start_time: sl.start,
+              end_time: sl.end,
+              label: `${dayShort}, ${dateStr} · ${sl.start}–${sl.end} (${mentorTz})`,
+            });
           }
         }
       }

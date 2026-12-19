@@ -4,11 +4,12 @@ import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
 import { handleApiError } from '@/backend/middleware/errorHandler';
 import { NotificationService } from '@/backend/services/notificationService';
 import { logActivity } from '@/backend/services/activityLogger';
+import { validateDayRanges } from '@/shared/mentorAvailability';
 
 export const dynamic = 'force-dynamic';
 
 const SHARED_STARTUP_COLUMNS =
-  'id, organization_id, startup_name, sector, stage, stage_progress, milestones, logo_url, founder_name, founder_email, description, problem_statement, team_size, customer_count, tagline, website';
+  'id, organization_id, startup_name, sector, stage, status, track, stage_progress, milestones, logo_url, founder_name, founder_email, description, problem_statement, team_size, customer_count, tagline, website';
 
 function calcSessionMinutes(row: any): number {
   if (typeof row?.duration_minutes === 'number' && row.duration_minutes > 0) {
@@ -85,6 +86,19 @@ function computeStageProgress(s: any): number {
   return 20;
 }
 
+function normalizeStartupStatus(raw?: string | null): 'Active' | 'On Hold' | 'Completed' {
+  const s = String(raw || '').toLowerCase().trim();
+  if (s === 'completed' || s === 'graduated' || s === 'exited') return 'Completed';
+  if (s === 'on_hold' || s === 'on hold' || s === 'paused' || s === 'inactive' || s === 'pending') return 'On Hold';
+  return 'Active';
+}
+
+function normalizeProgramTrack(raw?: string | null): 'Pre-Incubator' | 'Incubator' {
+  const t = String(raw || '').toLowerCase();
+  if (t.includes('pre')) return 'Pre-Incubator';
+  return 'Incubator';
+}
+
 function normalizeStartup(s: any) {
   if (!s) return null;
   return {
@@ -92,6 +106,8 @@ function normalizeStartup(s: any) {
     name: s.startup_name || s.name || 'Startup',
     sector: s.sector || 'Technology',
     stage: s.stage || 'Seed',
+    status: normalizeStartupStatus(s.status),
+    program: normalizeProgramTrack(s.track),
     progress: computeStageProgress(s),
     logo: s.logo_url || null,
     founder: s.founder_name || s.founder_email || 'Founder',
@@ -136,6 +152,103 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    const detailStartupId = req.nextUrl.searchParams.get('startup_id');
+    if (detailStartupId) {
+      const [{ data: allocCheck }, { data: sessCheck }] = await Promise.all([
+        supabaseAdmin
+          .from('startup_mentors')
+          .select('id, status')
+          .eq('mentor_id', mentor.id)
+          .eq('startup_id', detailStartupId)
+          .limit(1)
+          .maybeSingle(),
+        supabaseAdmin
+          .from('mentorship_sessions')
+          .select('id')
+          .eq('mentor_id', mentor.id)
+          .eq('startup_id', detailStartupId)
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
+      if (!allocCheck && !sessCheck) {
+        return NextResponse.json({ error: 'Forbidden: Startup is not allocated to you' }, { status: 403 });
+      }
+
+      const [{ data: fullStartup, error: stErr }, { data: sessRows }, { data: docRows }] = await Promise.all([
+        supabaseAdmin.from('startups').select('*').eq('id', detailStartupId).maybeSingle(),
+        supabaseAdmin
+          .from('mentorship_sessions')
+          .select('*')
+          .eq('mentor_id', mentor.id)
+          .eq('startup_id', detailStartupId)
+          .order('scheduled_date', { ascending: false }),
+        supabaseAdmin
+          .from('startup_documents')
+          .select('*')
+          .eq('startup_id', detailStartupId)
+          .order('created_at', { ascending: false })
+          .then((r) => r, () => ({ data: [] as any[] })),
+      ]);
+
+      if (stErr || !fullStartup) {
+        return NextResponse.json({ error: 'Startup not found' }, { status: 404 });
+      }
+
+      const signDoc = async (pathOrUrl?: string | null) => {
+        if (!pathOrUrl) return null;
+        if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) return pathOrUrl;
+        for (const bucket of ['startup-documents', 'documents', 'pitch-decks']) {
+          const { data: sData } = await supabaseAdmin.storage.from(bucket).createSignedUrl(pathOrUrl, 3600);
+          if (sData?.signedUrl) return sData.signedUrl;
+        }
+        return pathOrUrl;
+      };
+
+      const rawDocs: { id: string; title: string; category: string; url: string | null }[] = [];
+      if (fullStartup.pitch_deck_url) {
+        rawDocs.push({ id: 'pitch-deck', title: 'Pitch Deck', category: 'Pitch Deck', url: await signDoc(fullStartup.pitch_deck_url) });
+      }
+      if (fullStartup.business_plan_url) {
+        rawDocs.push({ id: 'business-plan', title: 'Business Plan', category: 'Business Plan', url: await signDoc(fullStartup.business_plan_url) });
+      }
+      if (fullStartup.financials_url) {
+        rawDocs.push({ id: 'financials', title: 'Financials', category: 'Financials', url: await signDoc(fullStartup.financials_url) });
+      }
+      for (const d of docRows || []) {
+        const u = await signDoc(d.file_url || d.document_url || d.url);
+        rawDocs.push({
+          id: d.id,
+          title: d.title || d.name || d.document_type || 'Document',
+          category: d.document_type || d.category || 'Document',
+          url: u,
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        startup: {
+          ...fullStartup,
+          name: fullStartup.startup_name || fullStartup.name || 'Startup',
+          program: normalizeProgramTrack(fullStartup.track),
+          status_label: normalizeStartupStatus(fullStartup.status),
+          progress: computeStageProgress(fullStartup),
+        },
+        documents: rawDocs,
+        sessions: (sessRows || []).map((r: any) => ({
+          id: r.id,
+          title: r.session_title || 'Mentorship Session',
+          date: r.scheduled_date || '',
+          time: r.start_time ? String(r.start_time).slice(0, 5) : '',
+          status: r.status || 'scheduled',
+          notes: r.session_notes || '',
+          mentorFeedback: r.mentor_feedback || '',
+          startupRating: r.startup_rating || null,
+          startupFeedback: r.startup_feedback || null,
+        })),
+      });
+    }
+
     const [sessionsRes, allocationsRes, sharedStartupsRpcRes, notificationsRes, activityLogsRes, tasksRes] = await Promise.all([
       supabaseAdmin
         .from('mentorship_sessions')
@@ -145,7 +258,7 @@ export async function GET(req: NextRequest) {
         .order('start_time', { ascending: true }),
       supabaseAdmin
         .from('startup_mentors')
-        .select(`*, startup:startups (${SHARED_STARTUP_COLUMNS})`)
+        .select('*, startup:startups (*)')
         .eq('mentor_id', mentor.id)
         .in('status', ['pending', 'active'])
         .order('created_at', { ascending: false }),
@@ -229,12 +342,14 @@ export async function GET(req: NextRequest) {
       let displayStatus = 'Confirmed';
       if (rawStatus === 'pending' || rawStatus === 'requested') displayStatus = 'Pending';
       else if (rawStatus === 'completed') displayStatus = 'Completed';
-      else if (rawStatus === 'cancelled' || rawStatus === 'declined') displayStatus = 'Declined';
+      else if (rawStatus === 'cancelled') displayStatus = 'Cancelled';
+      else if (rawStatus === 'declined') displayStatus = 'Declined';
+      else if (rawStatus === 'rescheduled') displayStatus = 'Rescheduled';
 
       const tabCategory =
         displayStatus === 'Pending'
           ? 'Requests'
-          : displayStatus === 'Confirmed'
+          : displayStatus === 'Confirmed' || displayStatus === 'Rescheduled'
           ? 'Upcoming'
           : 'Past';
 
@@ -445,12 +560,18 @@ export async function GET(req: NextRequest) {
 
     const availJson = mentor.availability_json || {};
     const expList = Array.isArray(mentor.experience) ? mentor.experience : [];
+    const eduList = Array.isArray(mentor.education) ? mentor.education : [];
+    const certList = Array.isArray(mentor.certifications) ? mentor.certifications : [];
+    const indList = Array.isArray(mentor.industries) ? mentor.industries : [];
+    const skillList = Array.isArray(mentor.skills) ? mentor.skills : [];
+    const langList = Array.isArray(mentor.languages) ? mentor.languages : [];
     const mTypes = Array.isArray(mentor.mentorship_types) ? mentor.mentorship_types : [];
     const pricingObj =
       mentor.pricing && typeof mentor.pricing === 'object'
         ? mentor.pricing
         : { is_paid: false, rate: 0, currency: 'USD' };
     const photoUrl = mentor.photo_url || dbUser?.profile_picture_url || null;
+    const phoneVal = mentor.phone || dbUser?.phone || '';
     const weeklyGrid = availJson.weekly_grid || {};
     const availableDays = Object.keys(weeklyGrid).filter(
       (day) => Array.isArray(weeklyGrid[day]) && weeklyGrid[day].length > 0
@@ -458,13 +579,17 @@ export async function GET(req: NextRequest) {
 
     const profileFieldsComplete = [
       Boolean(fullName),
+      Boolean(phoneVal),
       Boolean(availJson.job_title),
       Boolean(photoUrl),
       Boolean(mentor.company_background),
       Boolean(mentor.bio && mentor.bio.length >= 30),
       Array.isArray(mentor.expertise_areas) && mentor.expertise_areas.length > 0,
-      expList.length > 0 || Boolean(mentor.qualifications),
+      indList.length > 0,
+      skillList.length > 0,
+      expList.length > 0 || eduList.length > 0 || Boolean(mentor.qualifications),
       mTypes.length > 0,
+      langList.length > 0,
       Boolean(mentor.linkedin_url || mentor.github_url || mentor.portfolio_url),
       Boolean(mentor.calendar_url || availJson.default_meeting_link),
     ];
@@ -475,9 +600,17 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       hasMentorProfile: true,
-      user: { ...userPayload, avatar: photoUrl },
+      user: { ...userPayload, avatar: photoUrl, phone: phoneVal },
       mentor: {
         id: mentor.id,
+        email: mentor.email || dbUser?.email || user.email || '',
+        phone: phoneVal,
+        mentor_type: mentor.mentor_type || 'General',
+        industries: indList,
+        skills: skillList,
+        education: eduList,
+        certifications: certList,
+        languages: langList,
         organization_id: mentor.organization_id,
         organization: mentor.organization || null,
         is_active: mentor.is_active,
@@ -502,6 +635,15 @@ export async function GET(req: NextRequest) {
         portfolio_url: mentor.portfolio_url || '',
         website: mentor.website || dbUser?.website || '',
         availability_json: availJson,
+        availability_ranges: mentor.availability_ranges || availJson.availability_ranges || {},
+        availability_overrides: Array.isArray(mentor.availability_overrides)
+          ? mentor.availability_overrides
+          : Array.isArray(availJson.availability_overrides)
+          ? availJson.availability_overrides
+          : [],
+        session_duration: mentor.session_duration || availJson.session_duration || 45,
+        buffer_minutes: mentor.buffer_minutes ?? availJson.buffer_minutes ?? 15,
+        max_sessions_per_day: mentor.max_sessions_per_day || availJson.max_sessions_per_day || 4,
         available_days: availableDays,
         completeness,
       },
@@ -571,30 +713,80 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (action === 'save_availability') {
+      const rangesObj = body.availability_ranges || {};
+      for (const [dayKey, dayVal] of Object.entries(rangesObj)) {
+        const dv = dayVal as any;
+        if (dv?.enabled && Array.isArray(dv?.ranges)) {
+          const errMsg = validateDayRanges(dv.ranges);
+          if (errMsg) {
+            return NextResponse.json({ error: `${dayKey}: ${errMsg}` }, { status: 400 });
+          }
+        }
+      }
+
+      const overridesArr = Array.isArray(body.availability_overrides)
+        ? body.availability_overrides
+        : (mentor.availability_json || {}).availability_overrides || [];
+      const sessionDuration = [30, 45, 60].includes(Number(body.session_duration))
+        ? Number(body.session_duration)
+        : 45;
+      const bufferMinutes = [10, 15, 30].includes(Number(body.buffer_minutes))
+        ? Number(body.buffer_minutes)
+        : 15;
+      const maxPerDay = Math.min(20, Math.max(1, Number(body.max_sessions_per_day) || 4));
+
       const mergedAvailJson = {
         ...(mentor.availability_json || {}),
         weekly_grid: body.weekly_grid || (mentor.availability_json || {}).weekly_grid || {},
+        availability_ranges: rangesObj,
+        availability_overrides: overridesArr,
+        session_duration: sessionDuration,
+        buffer_minutes: bufferMinutes,
+        max_sessions_per_day: maxPerDay,
         default_meeting_link: body.default_meeting_link ?? (mentor.availability_json || {}).default_meeting_link ?? '',
         vacation_date: body.vacation_date ?? (mentor.availability_json || {}).vacation_date ?? '',
       };
 
-      const { data, error } = await supabaseAdmin
+      const updatePayload: Record<string, any> = {
+        availability_json: mergedAvailJson,
+        availability_ranges: rangesObj,
+        availability_overrides: overridesArr,
+        session_duration: sessionDuration,
+        buffer_minutes: bufferMinutes,
+        max_sessions_per_day: maxPerDay,
+        timezone: body.timezone || mentor.timezone,
+        preferred_meeting_mode: body.preferred_meeting_mode || mentor.preferred_meeting_mode,
+        calendar_url: body.default_meeting_link ?? mentor.calendar_url,
+        is_available: body.is_available !== undefined ? Boolean(body.is_available) : mentor.is_available,
+        availability_hours_per_month:
+          body.availability_hours_per_month !== undefined
+            ? Number(body.availability_hours_per_month)
+            : mentor.availability_hours_per_month,
+        updated_at: nowIso,
+      };
+
+      let { data, error } = await supabaseAdmin
         .from('mentors')
-        .update({
-          availability_json: mergedAvailJson,
-          timezone: body.timezone || mentor.timezone,
-          preferred_meeting_mode: body.preferred_meeting_mode || mentor.preferred_meeting_mode,
-          calendar_url: body.default_meeting_link ?? mentor.calendar_url,
-          is_available: body.is_available !== undefined ? Boolean(body.is_available) : mentor.is_available,
-          availability_hours_per_month:
-            body.availability_hours_per_month !== undefined
-              ? Number(body.availability_hours_per_month)
-              : mentor.availability_hours_per_month,
-          updated_at: nowIso,
-        })
+        .update(updatePayload)
         .eq('id', mentor.id)
         .select()
         .single();
+
+      if (error && (error as any).code === '42703') {
+        delete updatePayload.availability_ranges;
+        delete updatePayload.availability_overrides;
+        delete updatePayload.session_duration;
+        delete updatePayload.buffer_minutes;
+        delete updatePayload.max_sessions_per_day;
+        const retry = await supabaseAdmin
+          .from('mentors')
+          .update(updatePayload)
+          .eq('id', mentor.id)
+          .select()
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) throw error;
       await logActivity({
         organization_id: mentor.organization_id,
@@ -621,6 +813,7 @@ export async function PATCH(req: NextRequest) {
           .update({
             ...(fullName ? { full_name: fullName, first_name: firstName, last_name: lastName } : {}),
             ...(body.photo_url !== undefined ? { profile_picture_url: body.photo_url } : {}),
+            ...(body.phone !== undefined ? { phone: body.phone } : {}),
             bio: body.bio ?? dbUser.bio,
             linkedin_url: body.linkedin_url ?? dbUser.linkedin_url,
             website: body.website ?? dbUser.website,
@@ -648,6 +841,13 @@ export async function PATCH(req: NextRequest) {
         updated_at: nowIso,
       };
       if (body.photo_url !== undefined) mentorUpdate.photo_url = body.photo_url;
+      if (body.phone !== undefined) mentorUpdate.phone = body.phone;
+      if (body.mentor_type !== undefined) mentorUpdate.mentor_type = body.mentor_type;
+      if (Array.isArray(body.industries)) mentorUpdate.industries = body.industries;
+      if (Array.isArray(body.skills)) mentorUpdate.skills = body.skills;
+      if (Array.isArray(body.education)) mentorUpdate.education = body.education;
+      if (Array.isArray(body.certifications)) mentorUpdate.certifications = body.certifications;
+      if (Array.isArray(body.languages)) mentorUpdate.languages = body.languages;
       if (Array.isArray(body.experience)) mentorUpdate.experience = body.experience;
       if (body.qualifications !== undefined) mentorUpdate.qualifications = body.qualifications;
       if (Array.isArray(body.mentorship_types)) mentorUpdate.mentorship_types = body.mentorship_types;

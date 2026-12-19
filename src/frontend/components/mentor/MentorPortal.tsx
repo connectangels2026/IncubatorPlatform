@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { MentorStartupDrawer } from './MentorStartupDrawer';
 import {
   Activity,
   Bell,
@@ -38,6 +39,14 @@ import { PublishedPoliciesView } from '@/frontend/components/policies/PublishedP
 import { useAuth } from '@/frontend/context/AuthContext';
 import { supabase } from '@/backend/lib/supabase';
 import { apiClient } from '@/services/apiClient';
+import {
+  ALL_DAYS,
+  AvailabilityOverride,
+  DayKey,
+  WeeklyRanges,
+  generateSlotsForDate,
+  validateDayRanges,
+} from '@/shared/mentorAvailability';
 
 export type MentorRouteKey =
   | 'dashboard'
@@ -300,7 +309,7 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
     () => [
       { label: 'Dashboard', href: '/mentor/dashboard', icon: LayoutDashboard },
       { label: 'Sessions', href: '/mentor/sessions', icon: CalendarIcon, count: pendingSessionCount || undefined },
-      { label: 'My Startups', href: '/mentor/startups', icon: Building2 },
+      { label: 'Startup Management', href: '/mentor/startups', icon: Building2 },
       { label: 'Availability', href: '/mentor/availability', icon: Clock },
       { label: 'Feedback', href: '/mentor/feedback', icon: MessageSquare, count: feedbackDueCount || undefined },
       { label: 'Policies', href: '/mentor/policies', icon: ShieldCheck },
@@ -395,7 +404,9 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
                 Mentor portal
               </Link>
               <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="capitalize font-semibold text-[#1A2151]">{currentRoute}</span>
+              <span className="capitalize font-semibold text-[#1A2151]">
+                {currentRoute === 'startups' ? 'Startup Management' : currentRoute}
+              </span>
             </div>
           </div>
 
@@ -616,11 +627,13 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
                 <AvailabilityView
                   mentorData={mentorData}
                   userInfo={userInfo}
+                  sessions={sessions}
                   sessionsCount={stats.sessionsThisMonth}
                   hoursUsed={stats.hoursUsedThisMonth}
                   onToggleAvailable={handleToggleAvailable}
                   onMutate={mutateMentor}
                   onRefresh={loadDashboard}
+                  onToast={showToast}
                 />
               )}
               {currentRoute === 'feedback' && (
@@ -1994,48 +2007,238 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
 /* ==========================================================================
    PAGE 3: /mentor/startups
    ========================================================================== */
-function StartupsView({ startups, sessions, onScheduleWithStartup }: any) {
-  const [searchTerm, setSearchTerm] = useState('');
-  const [stageFilter, setStageFilter] = useState('All');
-  const [selectedStartupDrawer, setSelectedStartupDrawer] = useState<any | null>(null);
+const DEMO_MENTOR_STARTUPS = [
+  {
+    id: 'demo-eduspark',
+    name: 'EduSpark',
+    founder: 'Priya Sharma',
+    program: 'Pre-Incubator',
+    sector: 'EdTech',
+    stage: 'Idea',
+    progress: 35,
+    status: 'Active',
+    bio: '[DEMO] AI-powered micro-learning and adaptive exam prep companion for K-12 students.',
+  },
+  {
+    id: 'demo-paynest',
+    name: 'PayNest',
+    founder: 'Rahul Mehta',
+    program: 'Incubator',
+    sector: 'FinTech',
+    stage: 'MVP',
+    progress: 70,
+    status: 'On Hold',
+    bio: '[DEMO] Automated B2B invoice reconciliation and instant vendor payout platform for SMBs.',
+  },
+];
 
+function StartupsView({ startups }: any) {
+  const router = useRouter();
+  const displayStartups = startups && startups.length > 0 ? startups : DEMO_MENTOR_STARTUPS;
+  const [selectedStartupId, setSelectedStartupId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('startup');
+  });
+
+  const openDrawer = (id: string) => {
+    setSelectedStartupId(id);
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', `/mentor/startups?startup=${encodeURIComponent(id)}`);
+    }
+  };
+
+  const closeDrawer = () => {
+    setSelectedStartupId(null);
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', '/mentor/startups');
+    }
+  };
+
+  useEffect(() => {
+    const onPop = () => {
+      const id = new URLSearchParams(window.location.search).get('startup');
+      setSelectedStartupId(id);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusTab, setStatusTab] = useState<'All' | 'Active' | 'On Hold' | 'Completed'>('All');
+  const [industryFilter, setIndustryFilter] = useState('All');
+  const [stageFilter, setStageFilter] = useState('All');
+  const [programFilter, setProgramFilter] = useState('All');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [page, setPage] = useState(1);
+  const pageSize = 9;
+
+  const industries = useMemo(
+    () => Array.from(new Set(displayStartups.map((s: any) => s.sector).filter(Boolean))) as string[],
+    [displayStartups]
+  );
   const stages = useMemo(
-    () => Array.from(new Set(startups.map((s: any) => s.stage).filter(Boolean))) as string[],
-    [startups]
+    () => Array.from(new Set(displayStartups.map((s: any) => s.stage).filter(Boolean))) as string[],
+    [displayStartups]
   );
 
-  const filtered = startups.filter((st: any) => {
-    const q = searchTerm.toLowerCase();
-    const matchesSearch = st.name.toLowerCase().includes(q) || st.sector.toLowerCase().includes(q);
-    const matchesStage = stageFilter === 'All' || st.stage === stageFilter;
-    return matchesSearch && matchesStage;
-  });
+  const counts = useMemo(() => {
+    return {
+      All: displayStartups.length,
+      Active: displayStartups.filter((s: any) => (s.status || 'Active') === 'Active').length,
+      'On Hold': displayStartups.filter((s: any) => s.status === 'On Hold').length,
+      Completed: displayStartups.filter((s: any) => s.status === 'Completed').length,
+    };
+  }, [displayStartups]);
+
+  const filtered = useMemo(() => {
+    const q = searchTerm.toLowerCase().trim();
+    return displayStartups.filter((st: any) => {
+      const stStatus = st.status || 'Active';
+      const stProg = st.program || 'Incubator';
+      const matchesSearch =
+        !q ||
+        (st.name || '').toLowerCase().includes(q) ||
+        (st.founder || '').toLowerCase().includes(q) ||
+        (st.sector || '').toLowerCase().includes(q);
+      const matchesTab = statusTab === 'All' || stStatus === statusTab;
+      const matchesIndustry = industryFilter === 'All' || st.sector === industryFilter;
+      const matchesStage = stageFilter === 'All' || st.stage === stageFilter;
+      const matchesProgram = programFilter === 'All' || stProg === programFilter;
+      return matchesSearch && matchesTab && matchesIndustry && matchesStage && matchesProgram;
+    });
+  }, [displayStartups, searchTerm, statusTab, industryFilter, stageFilter, programFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginated = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const statusBadgeCls = (status: string) => {
+    if (status === 'Completed') return 'bg-blue-50 text-blue-700 border-blue-200';
+    if (status === 'On Hold') return 'bg-amber-50 text-amber-700 border-amber-200';
+    return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  };
+
+  const programBadgeCls = (program: string) =>
+    program === 'Pre-Incubator'
+      ? 'bg-purple-50 text-purple-700 border-purple-200'
+      : 'bg-indigo-50 text-indigo-700 border-indigo-200';
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-[#1A2151]">My Startups</h1>
-        <p className="text-sm text-slate-500 mt-1">Portfolio startups within your incubator cohort.</p>
+        <h1 className="text-2xl font-semibold text-[#1A2151]">Startup Management</h1>
+        <p className="text-sm text-slate-500 mt-1">
+          Startups allocated to your mentorship portfolio.
+        </p>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            placeholder="Search startup name or sector..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-hidden"
-          />
+      {/* Stat Cards Row */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          { label: 'Total', value: counts.All, tone: 'text-[#1A2151]' },
+          { label: 'Active', value: counts.Active, tone: 'text-emerald-600' },
+          { label: 'On Hold', value: counts['On Hold'], tone: 'text-amber-600' },
+          { label: 'Completed', value: counts.Completed, tone: 'text-[#2563EB]' },
+        ].map((card) => (
+          <div key={card.label} className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <p className="text-xs font-medium text-slate-500">{card.label}</p>
+            <p className={`text-2xl font-bold mt-1 tabular-nums ${card.tone}`}>{card.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Status Tabs + Filters Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['All', 'Active', 'On Hold', 'Completed'] as const).map((tab) => {
+              const active = statusTab === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => {
+                    setStatusTab(tab);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-[#2563EB] text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                  }`}
+                >
+                  <span>{tab}</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                      active ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+                    }`}
+                  >
+                    {counts[tab]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                viewMode === 'grid' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
+              }`}
+            >
+              Grid
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                viewMode === 'list' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
+              }`}
+            >
+              List
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center space-x-2 w-full sm:w-auto">
-          <span className="text-xs text-slate-500 whitespace-nowrap">Stage:</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              placeholder="Search startup, founder, or industry..."
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setPage(1);
+              }}
+              className="w-full h-9 pl-9 pr-3 border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-[#2563EB]"
+            />
+          </div>
+
+          <select
+            value={industryFilter}
+            onChange={(e) => {
+              setIndustryFilter(e.target.value);
+              setPage(1);
+            }}
+            className="h-9 bg-white border border-slate-200 rounded-lg px-3 text-xs text-slate-700"
+          >
+            <option value="All">All Industries</option>
+            {industries.map((ind) => (
+              <option key={ind} value={ind}>
+                {ind}
+              </option>
+            ))}
+          </select>
+
           <select
             value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value)}
-            className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 focus:outline-hidden"
+            onChange={(e) => {
+              setStageFilter(e.target.value);
+              setPage(1);
+            }}
+            className="h-9 bg-white border border-slate-200 rounded-lg px-3 text-xs text-slate-700"
           >
             <option value="All">All Stages</option>
             {stages.map((stage) => (
@@ -2044,142 +2247,171 @@ function StartupsView({ startups, sessions, onScheduleWithStartup }: any) {
               </option>
             ))}
           </select>
+
+          <select
+            value={programFilter}
+            onChange={(e) => {
+              setProgramFilter(e.target.value);
+              setPage(1);
+            }}
+            className="h-9 bg-white border border-slate-200 rounded-lg px-3 text-xs text-slate-700"
+          >
+            <option value="All">All Programs</option>
+            <option value="Pre-Incubator">Pre-Incubator</option>
+            <option value="Incubator">Incubator</option>
+          </select>
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {/* Listing */}
+      {paginated.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
           <Building2 className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-          <p className="text-sm font-medium text-slate-700">No startups found</p>
-          <p className="text-xs text-slate-500 mt-1">No active cohort startups match your current filters.</p>
+          <p className="text-sm font-medium text-slate-700">No allocated startups found</p>
+          <p className="text-xs text-slate-500 mt-1">
+            No startups allocated to you match your current filters.
+          </p>
+        </div>
+      ) : viewMode === 'grid' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {paginated.map((st: any) => {
+            const pct = typeof st.progress === 'number' ? st.progress : 40;
+            const stStatus = st.status || 'Active';
+            const stProg = st.program || 'Incubator';
+            return (
+              <div
+                key={st.id}
+                onClick={() => openDrawer(st.id)}
+                className="bg-white border border-slate-200 hover:border-blue-300 rounded-xl p-5 transition-all shadow-2xs hover:shadow-md cursor-pointer flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center space-x-3 min-w-0">
+                      <AvatarBadge name={st.name} src={st.logo} />
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-slate-900 text-sm truncate">{st.name}</h3>
+                        <p className="text-xs text-slate-500 truncate">{st.founder || 'Founder'}</p>
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${statusBadgeCls(stStatus)}`}>
+                      {stStatus}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${programBadgeCls(stProg)}`}>
+                      {stProg}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-700">
+                      {st.sector || 'Technology'}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-[#2563EB]">
+                      {st.stage || 'Idea'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500">Progress</span>
+                    <span className="font-semibold text-slate-700 tabular-nums">{pct}%</span>
+                  </div>
+                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-[#2563EB] rounded-full" style={{ width: `${pct}%` }} />
+                  </div>
+                  <div className="pt-1 flex justify-end">
+                    <span className="text-[11px] font-semibold text-[#2563EB] inline-flex items-center gap-1">
+                      View Profile <ChevronRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map((st: any) => (
-            <div
-              key={st.id}
-              onClick={() => setSelectedStartupDrawer(st)}
-              className="bg-white border border-slate-200 hover:border-blue-300 rounded-xl p-5 transition-all shadow-2xs hover:shadow-md cursor-pointer flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center space-x-3">
-                    <AvatarBadge name={st.name} src={st.logo} />
-                    <div>
-                      <h3 className="font-semibold text-slate-900 text-base">{st.name}</h3>
-                      <p className="text-xs text-slate-500">{st.sector}</p>
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
-                    {st.stage}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 mt-4 line-clamp-2 leading-relaxed">{st.bio}</p>
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 mt-4 space-y-2 text-xs text-slate-600">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Next session:</span>
-                  <span className="font-medium text-slate-800">{st.nextSession}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Sessions held:</span>
-                  <span className="font-semibold text-slate-800">{st.sessionsHeld} sessions</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Last feedback:</span>
-                  <span className="text-slate-700">{st.lastFeedbackDate}</span>
-                </div>
-              </div>
-            </div>
-          ))}
+        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[11px]">
+              <tr>
+                <th className="py-3 px-4">Startup</th>
+                <th className="py-3 px-4">Founder</th>
+                <th className="py-3 px-4">Program</th>
+                <th className="py-3 px-4">Industry</th>
+                <th className="py-3 px-4">Stage</th>
+                <th className="py-3 px-4">Progress</th>
+                <th className="py-3 px-4">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {paginated.map((st: any) => {
+                const pct = typeof st.progress === 'number' ? st.progress : 40;
+                const stStatus = st.status || 'Active';
+                const stProg = st.program || 'Incubator';
+                return (
+                  <tr
+                    key={st.id}
+                    onClick={() => openDrawer(st.id)}
+                    className="hover:bg-slate-50 cursor-pointer transition-colors"
+                  >
+                    <td className="py-3 px-4 font-semibold text-slate-900">{st.name}</td>
+                    <td className="py-3 px-4 text-slate-600">{st.founder || 'Founder'}</td>
+                    <td className="py-3 px-4">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${programBadgeCls(stProg)}`}>
+                        {stProg}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-slate-600">{st.sector || 'Technology'}</td>
+                    <td className="py-3 px-4 text-slate-700 font-medium">{st.stage || 'Idea'}</td>
+                    <td className="py-3 px-4 w-36">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div className="h-full bg-[#2563EB] rounded-full" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="text-[11px] font-semibold text-slate-700 tabular-nums">{pct}%</span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${statusBadgeCls(stStatus)}`}>
+                        {stStatus}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
-      {selectedStartupDrawer && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end">
-          <div className="bg-white w-full max-w-xl h-full shadow-2xl flex flex-col justify-between overflow-y-auto p-6 space-y-6">
-            <div>
-              <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Startup Overview</span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedStartupDrawer(null)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="mt-4 flex items-center space-x-4">
-                <AvatarBadge name={selectedStartupDrawer.name} src={selectedStartupDrawer.logo} size="lg" />
-                <div>
-                  <h2 className="text-xl font-bold text-[#1A2151]">{selectedStartupDrawer.name}</h2>
-                  <p className="text-xs text-slate-500">
-                    {selectedStartupDrawer.sector} · {selectedStartupDrawer.stage}
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
-                <p className="text-slate-700 leading-relaxed">{selectedStartupDrawer.bio}</p>
-                <div className="border-t border-slate-200 pt-2 flex justify-between text-slate-600">
-                  <span>
-                    Founder: <strong className="text-slate-900">{selectedStartupDrawer.founder}</strong>
-                  </span>
-                  <span className="text-[#2563EB]">{selectedStartupDrawer.email}</span>
-                </div>
-              </div>
-
-              <div className="mt-6 space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Metrics Snapshot</h3>
-                <div className="grid grid-cols-3 gap-3">
-                  {Object.entries(selectedStartupDrawer.metrics || {}).map(([key, val]: any) => (
-                    <div key={key} className="p-3 bg-white border border-slate-200 rounded-lg text-center">
-                      <span className="text-[10px] text-slate-400 uppercase tracking-wider block">{key}</span>
-                      <span className="text-sm font-bold text-slate-900 mt-0.5 block">{val}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-6 space-y-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Session History</h3>
-                <div className="space-y-3 pl-2 border-l-2 border-slate-200 text-xs">
-                  {sessions
-                    .filter((s: any) => s.startupId === selectedStartupDrawer.id)
-                    .map((s: any) => (
-                      <div key={s.id} className="relative pl-4">
-                        <div className="absolute -left-[9px] top-1 w-3 h-3 rounded-full bg-[#2563EB] border-2 border-white" />
-                        <p className="font-semibold text-slate-900">{s.title}</p>
-                        <p className="text-slate-500 text-[11px]">
-                          {s.date} · {s.status}
-                        </p>
-                      </div>
-                    ))}
-                  {sessions.filter((s: any) => s.startupId === selectedStartupDrawer.id).length === 0 && (
-                    <p className="text-slate-400 pl-3">No mentorship sessions recorded yet.</p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-slate-200 pt-4 flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  const st = selectedStartupDrawer;
-                  setSelectedStartupDrawer(null);
-                  onScheduleWithStartup(st);
-                }}
-                className="px-4 py-2 text-xs font-semibold bg-[#2563EB] text-white rounded-lg hover:bg-blue-700 shadow-2xs cursor-pointer"
-              >
-                Schedule session
-              </button>
-            </div>
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between text-xs text-slate-500 pt-2">
+          <span>
+            Page {safePage} of {totalPages} ({filtered.length} startups)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+            >
+              Next
+            </button>
           </div>
         </div>
       )}
+
+      <MentorStartupDrawer startupId={selectedStartupId} onClose={closeDrawer} />
     </div>
   );
 }
@@ -2187,53 +2419,181 @@ function StartupsView({ startups, sessions, onScheduleWithStartup }: any) {
 /* ==========================================================================
    PAGE 4: /mentor/availability
    ========================================================================== */
-function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, onToggleAvailable, onMutate, onRefresh }: any) {
-  const [weeklyGrid, setWeeklyGrid] = useState<Record<string, string[]>>(
-    () => mentorData?.availability_json?.weekly_grid || EMPTY_GRID
+function buildInitialWeeklyRanges(mentorData: any): WeeklyRanges {
+  const existing = mentorData?.availability_ranges || mentorData?.availability_json?.availability_ranges;
+  const legacyGrid = mentorData?.availability_json?.weekly_grid || {};
+  const result = {} as WeeklyRanges;
+  for (const day of ALL_DAYS) {
+    if (existing?.[day] && Array.isArray(existing[day].ranges)) {
+      result[day] = {
+        enabled: Boolean(existing[day].enabled),
+        ranges: existing[day].ranges.length > 0 ? existing[day].ranges : [{ start: '10:00', end: '13:00' }],
+      };
+    } else if (Array.isArray(legacyGrid[day]) && legacyGrid[day].length > 0) {
+      result[day] = {
+        enabled: true,
+        ranges: legacyGrid[day].map((t: string) =>
+          t.includes('-')
+            ? { start: t.split('-')[0].trim().slice(0, 5), end: t.split('-')[1].trim().slice(0, 5) }
+            : { start: t.slice(0, 5), end: `${String(Math.min(23, (parseInt(t, 10) || 9) + 1)).padStart(2, '0')}:00` }
+        ),
+      };
+    } else {
+      result[day] = { enabled: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].includes(day), ranges: [{ start: '10:00', end: '13:00' }] };
+    }
+  }
+  return result;
+}
+
+function AvailabilityView({
+  mentorData,
+  userInfo,
+  sessions = [],
+  sessionsCount,
+  hoursUsed = 0,
+  onToggleAvailable,
+  onMutate,
+  onRefresh,
+  onToast,
+}: any) {
+  const [weeklyRanges, setWeeklyRanges] = useState<WeeklyRanges>(() => buildInitialWeeklyRanges(mentorData));
+  const [overrides, setOverrides] = useState<AvailabilityOverride[]>(() =>
+    Array.isArray(mentorData?.availability_overrides)
+      ? mentorData.availability_overrides
+      : Array.isArray(mentorData?.availability_json?.availability_overrides)
+      ? mentorData.availability_json.availability_overrides
+      : []
   );
+  const [sessionDuration, setSessionDuration] = useState<number>(mentorData?.session_duration || 45);
+  const [bufferMinutes, setBufferMinutes] = useState<number>(mentorData?.buffer_minutes ?? 15);
+  const [maxPerDay, setMaxPerDay] = useState<number>(mentorData?.max_sessions_per_day || 4);
   const [hoursPerMonth, setHoursPerMonth] = useState<number>(mentorData?.availability_hours_per_month || 10);
   const [timezone, setTimezone] = useState(mentorData?.timezone || 'Asia/Kolkata');
-  const [meetingMode, setMeetingMode] = useState(mentorData?.preferred_meeting_mode || 'video');
+  const [meetingMode, setMeetingMode] = useState(mentorData?.preferred_meeting_mode || 'Online');
   const [meetingLink, setMeetingLink] = useState(
     mentorData?.calendar_url || mentorData?.availability_json?.default_meeting_link || ''
   );
-  const [vacationDate, setVacationDate] = useState(mentorData?.availability_json?.vacation_date || '');
   const [saving, setSaving] = useState(false);
 
-  const toggleSlot = (day: string, time: string) => {
-    setWeeklyGrid((prev) => {
-      const daySlots = prev[day] || [];
-      const exists = daySlots.includes(time);
-      return {
-        ...prev,
-        [day]: exists ? daySlots.filter((t) => t !== time) : [...daySlots, time],
-      };
+  // Custom Availability form state
+  const [customTab, setCustomTab] = useState<'extra' | 'block' | 'holiday' | 'leave'>('extra');
+  const [ovDate, setOvDate] = useState('');
+  const [ovStart, setOvStart] = useState('10:00');
+  const [ovEnd, setOvEnd] = useState('12:00');
+  const [ovFullDayBlock, setOvFullDayBlock] = useState(true);
+  const [ovHolidayDates, setOvHolidayDates] = useState('');
+  const [ovLeaveFrom, setOvLeaveFrom] = useState('');
+  const [ovLeaveTo, setOvLeaveTo] = useState('');
+  const [ovReason, setOvReason] = useState('');
+
+  // My Bookings sub-tabs & reschedule modal
+  const [bookingTab, setBookingTab] = useState<'Upcoming' | 'Completed' | 'Cancelled' | 'Rescheduled'>('Upcoming');
+  const [rescheduleTarget, setRescheduleTarget] = useState<any | null>(null);
+  const [reschedDate, setReschedDate] = useState('');
+  const [reschedStart, setReschedStart] = useState('10:00');
+  const [reschedEnd, setReschedEnd] = useState('10:45');
+  const [bookingActionBusy, setBookingActionBusy] = useState<string | null>(null);
+
+  const dayErrors = useMemo(() => {
+    const errs: Partial<Record<DayKey, string>> = {};
+    for (const day of ALL_DAYS) {
+      if (weeklyRanges[day]?.enabled) {
+        const msg = validateDayRanges(weeklyRanges[day].ranges || []);
+        if (msg) errs[day] = msg;
+      }
+    }
+    return errs;
+  }, [weeklyRanges]);
+
+  const copyMondayToAll = () => {
+    const mon = weeklyRanges.Mon;
+    setWeeklyRanges((prev) => {
+      const next = { ...prev };
+      for (const day of ALL_DAYS) {
+        next[day] = { enabled: mon.enabled, ranges: mon.ranges.map((r) => ({ ...r })) };
+      }
+      return next;
     });
   };
 
-  const copyMondayToAll = () => {
-    const mon = weeklyGrid.Mon || [];
-    setWeeklyGrid({
-      Mon: [...mon],
-      Tue: [...mon],
-      Wed: [...mon],
-      Thu: [...mon],
-      Fri: [...mon],
-    });
+  const handleAddOverride = () => {
+    if (customTab === 'extra') {
+      if (!ovDate || !ovStart || !ovEnd || ovEnd <= ovStart) {
+        onToast?.('Select a valid date and start/end time range', 'error');
+        return;
+      }
+      setOverrides((p) => [...p, { id: `ov-${Date.now()}`, type: 'extra', date: ovDate, start: ovStart, end: ovEnd, reason: ovReason.trim() }]);
+    } else if (customTab === 'block') {
+      if (!ovDate) {
+        onToast?.('Select a date to block', 'error');
+        return;
+      }
+      if (!ovFullDayBlock && (!ovStart || !ovEnd || ovEnd <= ovStart)) {
+        onToast?.('Select a valid start and end time to block', 'error');
+        return;
+      }
+      setOverrides((p) => [
+        ...p,
+        {
+          id: `ov-${Date.now()}`,
+          type: 'block',
+          date: ovDate,
+          ...(ovFullDayBlock ? {} : { start: ovStart, end: ovEnd }),
+          reason: ovReason.trim(),
+        },
+      ]);
+    } else if (customTab === 'holiday') {
+      const dates = ovHolidayDates
+        .split(/[,\s]+/)
+        .map((d) => d.trim())
+        .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+      if (dates.length === 0) {
+        onToast?.('Enter one or more dates (YYYY-MM-DD, comma-separated)', 'error');
+        return;
+      }
+      setOverrides((p) => [...p, { id: `ov-${Date.now()}`, type: 'holiday', dates, reason: ovReason.trim() || 'Holiday' }]);
+      setOvHolidayDates('');
+    } else if (customTab === 'leave') {
+      if (!ovLeaveFrom || !ovLeaveTo || ovLeaveTo < ovLeaveFrom) {
+        onToast?.('Select a valid leave date range (To >= From)', 'error');
+        return;
+      }
+      setOverrides((p) => [...p, { id: `ov-${Date.now()}`, type: 'leave', fromDate: ovLeaveFrom, toDate: ovLeaveTo, reason: ovReason.trim() || 'Temporary Leave' }]);
+      setOvLeaveFrom('');
+      setOvLeaveTo('');
+    }
+    setOvReason('');
   };
 
   const handleSave = async () => {
+    const firstErr = Object.entries(dayErrors)[0];
+    if (firstErr) {
+      onToast?.(`${firstErr[0]}: ${firstErr[1]}`, 'error');
+      return;
+    }
+
+    const legacyGrid: Record<string, string[]> = {};
+    for (const day of ALL_DAYS) {
+      legacyGrid[day] = weeklyRanges[day]?.enabled
+        ? weeklyRanges[day].ranges.map((r) => `${r.start}-${r.end}`)
+        : [];
+    }
+
     setSaving(true);
     try {
       await onMutate(
         {
           action: 'save_availability',
-          weekly_grid: weeklyGrid,
+          weekly_grid: legacyGrid,
+          availability_ranges: weeklyRanges,
+          availability_overrides: overrides,
+          session_duration: sessionDuration,
+          buffer_minutes: bufferMinutes,
+          max_sessions_per_day: maxPerDay,
           availability_hours_per_month: hoursPerMonth,
           timezone,
           preferred_meeting_mode: meetingMode,
           default_meeting_link: meetingLink,
-          vacation_date: vacationDate,
         },
         'Availability preferences saved'
       );
@@ -2246,23 +2606,58 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
   const capacity = hoursPerMonth || mentorData?.availability_hours_per_month || 10;
   const usedHrs = Number((hoursUsed || 0).toFixed(1));
   const pct = Math.min(100, Math.round((usedHrs / Math.max(1, capacity)) * 100));
-  const activeDays = DAYS.filter((d) => (weeklyGrid[d] || []).length > 0);
-  const previewSlots = DAYS.flatMap((d) =>
-    (weeklyGrid[d] || []).slice(0, 2).map((t) => `${d} ${t}`)
-  ).slice(0, 4);
+  const activeDays = ALL_DAYS.filter((d) => weeklyRanges[d]?.enabled && (weeklyRanges[d]?.ranges || []).length > 0);
+
+  const previewSlots = useMemo(() => {
+    const out: string[] = [];
+    const today = new Date();
+    for (let offset = 0; offset < 7 && out.length < 6; offset++) {
+      const d = new Date(today.getTime() + offset * 86400000);
+      const dateStr = d.toLocaleDateString('en-CA', { timeZone: timezone || 'UTC' });
+      const daySlots = generateSlotsForDate({
+        dateStr,
+        timezone,
+        weeklyRanges,
+        overrides,
+        durationMin: sessionDuration,
+        bufferMin: bufferMinutes,
+        maxPerDay,
+        bookedSessions: sessions.map((s: any) => ({
+          scheduled_date: s.date,
+          start_time: s.startTime,
+          end_time: s.endTime || s.startTime,
+          status: s.status,
+        })),
+      });
+      for (const sl of daySlots) {
+        if (out.length >= 6) break;
+        out.push(`${dateStr.slice(5)} ${sl.start}–${sl.end}`);
+      }
+    }
+    return out;
+  }, [timezone, weeklyRanges, overrides, sessionDuration, bufferMinutes, maxPerDay, sessions]);
+
+  const filteredBookings = useMemo(() => {
+    return sessions.filter((s: any) => {
+      if (bookingTab === 'Upcoming') return s.status === 'Confirmed' || s.status === 'Pending';
+      if (bookingTab === 'Completed') return s.status === 'Completed';
+      if (bookingTab === 'Cancelled') return s.status === 'Cancelled' || s.status === 'Declined';
+      return s.status === 'Rescheduled';
+    });
+  }, [sessions, bookingTab]);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-[#1A2151]">Availability</h1>
-          <p className="text-sm text-slate-500 mt-1">Configure your weekly office hours and startup booking rules.</p>
+          <p className="text-sm text-slate-500 mt-1">Configure your weekly hours, overrides, booking rules, and sessions.</p>
         </div>
         <button
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors shadow-2xs self-start sm:self-auto inline-flex items-center gap-1.5 cursor-pointer"
+          className="bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors shadow-2xs self-start sm:self-auto inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           {saving && <Loader2 className="w-4 h-4 animate-spin" />}
           <span>Save changes</span>
@@ -2271,11 +2666,12 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white border border-slate-200 rounded-xl p-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 gap-2">
+          {/* A. Weekly Availability (Mon-Sun with multi-ranges) */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 gap-2">
               <div>
-                <h2 className="text-base font-semibold text-[#1A2151]">Weekly Time-slot Grid</h2>
-                <p className="text-xs text-slate-500">Click time slots to toggle availability for founders.</p>
+                <h2 className="text-base font-semibold text-[#1A2151]">Weekly Availability (Mon–Sun)</h2>
+                <p className="text-xs text-slate-500">Toggle days and add one or more start–end time windows.</p>
               </div>
               <button
                 type="button"
@@ -2286,50 +2682,299 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
               </button>
             </div>
 
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-center text-xs">
-                <thead>
-                  <tr className="text-slate-500 border-b border-slate-100">
-                    <th className="py-2 text-left font-medium">Time</th>
-                    {DAYS.map((day) => (
-                      <th key={day} className="py-2 font-medium">
-                        {day}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {TIME_SLOTS.map((time) => (
-                    <tr key={time}>
-                      <td className="py-3 text-left font-mono text-slate-500">{time}</td>
-                      {DAYS.map((day) => {
-                        const active = weeklyGrid[day]?.includes(time);
-                        return (
-                          <td key={day} className="py-2 px-1">
-                            <button
-                              type="button"
-                              onClick={() => toggleSlot(day, time)}
-                              className={`w-full py-2 rounded-md font-medium text-[11px] transition-colors border cursor-pointer ${
-                                active
-                                  ? 'bg-blue-50 border-blue-300 text-[#2563EB] shadow-2xs'
-                                  : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'
-                              }`}
-                            >
-                              {active ? 'Available' : '—'}
-                            </button>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="divide-y divide-slate-100 text-xs">
+              {ALL_DAYS.map((day) => {
+                const dayCfg = weeklyRanges[day] || { enabled: false, ranges: [] };
+                const err = dayErrors[day];
+                return (
+                  <div key={day} className="py-3 space-y-2">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 w-28 shrink-0 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setWeeklyRanges((p) => ({
+                              ...p,
+                              [day]: { ...dayCfg, enabled: !dayCfg.enabled },
+                            }))
+                          }
+                          className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
+                            dayCfg.enabled ? 'bg-[#2563EB]' : 'bg-slate-300'
+                          }`}
+                        >
+                          <div
+                            className={`bg-white w-4 h-4 rounded-full shadow transform transition-transform ${
+                              dayCfg.enabled ? 'translate-x-4' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                        <span className="font-semibold text-slate-800">{day}</span>
+                      </div>
+
+                      {!dayCfg.enabled ? (
+                        <span className="text-slate-400 py-1">Unavailable</span>
+                      ) : (
+                        <div className="flex-1 space-y-2">
+                          {dayCfg.ranges.map((r, idx) => (
+                            <div key={idx} className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="time"
+                                value={r.start}
+                                onChange={(e) =>
+                                  setWeeklyRanges((p) => ({
+                                    ...p,
+                                    [day]: {
+                                      ...dayCfg,
+                                      ranges: dayCfg.ranges.map((item, i) =>
+                                        i === idx ? { ...item, start: e.target.value } : item
+                                      ),
+                                    },
+                                  }))
+                                }
+                                className="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                              />
+                              <span className="text-slate-400">to</span>
+                              <input
+                                type="time"
+                                value={r.end}
+                                onChange={(e) =>
+                                  setWeeklyRanges((p) => ({
+                                    ...p,
+                                    [day]: {
+                                      ...dayCfg,
+                                      ranges: dayCfg.ranges.map((item, i) =>
+                                        i === idx ? { ...item, end: e.target.value } : item
+                                      ),
+                                    },
+                                  }))
+                                }
+                                className="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                              />
+                              {dayCfg.ranges.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setWeeklyRanges((p) => ({
+                                      ...p,
+                                      [day]: {
+                                        ...dayCfg,
+                                        ranges: dayCfg.ranges.filter((_, i) => i !== idx),
+                                      },
+                                    }))
+                                  }
+                                  className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {idx === dayCfg.ranges.length - 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setWeeklyRanges((p) => ({
+                                      ...p,
+                                      [day]: {
+                                        ...dayCfg,
+                                        ranges: [...dayCfg.ranges, { start: '14:00', end: '17:00' }],
+                                      },
+                                    }))
+                                  }
+                                  className="px-2.5 py-1.5 rounded-lg bg-blue-50 text-[#2563EB] hover:bg-blue-100 font-medium inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  <span>Add range</span>
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                          {err && <p className="text-[11px] text-rose-600 font-medium">{err}</p>}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
+          {/* B. Custom Availability */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-base font-semibold text-[#1A2151]">Custom Availability</h2>
+                <p className="text-xs text-slate-500">Block/leave entries override weekly and extra slots.</p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {([
+                  { k: 'extra', l: 'Extra Slot' },
+                  { k: 'block', l: 'Block Date/Time' },
+                  { k: 'holiday', l: 'Holidays' },
+                  { k: 'leave', l: 'Temporary Leave' },
+                ] as const).map((t) => (
+                  <button
+                    key={t.k}
+                    type="button"
+                    onClick={() => setCustomTab(t.k)}
+                    className={`px-2.5 py-1 rounded-lg font-medium cursor-pointer ${
+                      customTab === t.k ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    {t.l}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+              {(customTab === 'extra' || customTab === 'block') && (
+                <>
+                  <div className="sm:col-span-3">
+                    <label className="block text-slate-600 font-medium mb-1">Date</label>
+                    <input type="date" value={ovDate} onChange={(e) => setOvDate(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                  </div>
+                  {customTab === 'block' && (
+                    <div className="sm:col-span-2 flex items-center gap-1.5 pb-2">
+                      <input type="checkbox" checked={ovFullDayBlock} onChange={(e) => setOvFullDayBlock(e.target.checked)} className="accent-[#2563EB]" />
+                      <span>Full day</span>
+                    </div>
+                  )}
+                  {(customTab === 'extra' || !ovFullDayBlock) && (
+                    <>
+                      <div className="sm:col-span-2">
+                        <label className="block text-slate-600 font-medium mb-1">Start</label>
+                        <input type="time" value={ovStart} onChange={(e) => setOvStart(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-slate-600 font-medium mb-1">End</label>
+                        <input type="time" value={ovEnd} onChange={(e) => setOvEnd(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+
+              {customTab === 'holiday' && (
+                <div className="sm:col-span-7">
+                  <label className="block text-slate-600 font-medium mb-1">Holiday Dates (YYYY-MM-DD, comma-separated)</label>
+                  <input
+                    type="text"
+                    value={ovHolidayDates}
+                    onChange={(e) => setOvHolidayDates(e.target.value)}
+                    placeholder="2026-12-25, 2026-12-31"
+                    className="w-full p-2 border border-slate-200 rounded-lg"
+                  />
+                </div>
+              )}
+
+              {customTab === 'leave' && (
+                <>
+                  <div className="sm:col-span-3">
+                    <label className="block text-slate-600 font-medium mb-1">From Date</label>
+                    <input type="date" value={ovLeaveFrom} onChange={(e) => setOvLeaveFrom(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="block text-slate-600 font-medium mb-1">To Date</label>
+                    <input type="date" value={ovLeaveTo} onChange={(e) => setOvLeaveTo(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                  </div>
+                </>
+              )}
+
+              <div className="sm:col-span-3">
+                <label className="block text-slate-600 font-medium mb-1">Note (optional)</label>
+                <input type="text" value={ovReason} onChange={(e) => setOvReason(e.target.value)} placeholder="Reason..." className="w-full p-2 border border-slate-200 rounded-lg" />
+              </div>
+
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={handleAddOverride}
+                  className="w-full py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-medium cursor-pointer"
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+
+            {overrides.length === 0 ? (
+              <p className="text-slate-400 text-center py-3 border border-dashed border-slate-200 rounded-lg">
+                No custom availability overrides added yet.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {overrides.map((ov) => (
+                  <div key={ov.id} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
+                          ov.type === 'extra' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                        }`}
+                      >
+                        {ov.type}
+                      </span>
+                      <span className="font-medium text-slate-800">
+                        {ov.type === 'leave'
+                          ? `${ov.fromDate} → ${ov.toDate}`
+                          : ov.type === 'holiday'
+                          ? (ov.dates || []).join(', ')
+                          : `${ov.date}${ov.start && ov.end ? ` · ${ov.start}–${ov.end}` : ' (Full day)'}`}
+                      </span>
+                      {ov.reason && <span className="text-slate-500">· {ov.reason}</span>}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setOverrides((p) => p.filter((x) => x.id !== ov.id))}
+                      className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* C. Session Preferences */}
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-            <h2 className="text-base font-semibold text-[#1A2151]">Booking Preferences</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <h2 className="text-base font-semibold text-[#1A2151]">Session Preferences</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Default Duration</label>
+                <select
+                  value={sessionDuration}
+                  onChange={(e) => setSessionDuration(Number(e.target.value))}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value={30}>30 minutes</option>
+                  <option value={45}>45 minutes</option>
+                  <option value={60}>60 minutes</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Buffer Between Sessions</label>
+                <select
+                  value={bufferMinutes}
+                  onChange={(e) => setBufferMinutes(Number(e.target.value))}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value={10}>10 minutes</option>
+                  <option value={15}>15 minutes</option>
+                  <option value={30}>30 minutes</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Max Sessions / Day</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={maxPerDay}
+                  onChange={(e) => setMaxPerDay(Math.min(20, Math.max(1, Number(e.target.value) || 1)))}
+                  className="w-full p-2 border border-slate-200 rounded-lg"
+                />
+              </div>
+
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Timezone</label>
                 <select
@@ -2346,27 +2991,16 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Preferred Meeting Mode</label>
+                <label className="block font-medium text-slate-700 mb-1">Meeting Mode</label>
                 <select
                   value={meetingMode}
                   onChange={(e) => setMeetingMode(e.target.value)}
                   className="w-full p-2 border border-slate-200 rounded-lg bg-white"
                 >
-                  <option value="video">Video (Google Meet / Zoom)</option>
-                  <option value="in_person">In-Person (Incubator Hub)</option>
-                  <option value="both">Both</option>
+                  <option value="Online">Online</option>
+                  <option value="Offline">Offline</option>
+                  <option value="Both">Both</option>
                 </select>
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block font-medium text-slate-700 mb-1">Default Video Conference URL</label>
-                <input
-                  type="url"
-                  value={meetingLink}
-                  onChange={(e) => setMeetingLink(e.target.value)}
-                  placeholder="https://meet.google.com/..."
-                  className="w-full p-2 border border-slate-200 rounded-lg text-xs"
-                />
               </div>
 
               <div>
@@ -2381,12 +3015,13 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
                 />
               </div>
 
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Vacation / Pause Until</label>
+              <div className="sm:col-span-2">
+                <label className="block font-medium text-slate-700 mb-1">Default Video Conference URL</label>
                 <input
-                  type="date"
-                  value={vacationDate}
-                  onChange={(e) => setVacationDate(e.target.value)}
+                  type="url"
+                  value={meetingLink}
+                  onChange={(e) => setMeetingLink(e.target.value)}
+                  placeholder="https://meet.google.com/..."
                   className="w-full p-2 border border-slate-200 rounded-lg text-xs"
                 />
               </div>
@@ -2394,7 +3029,7 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
               <div className="flex items-center justify-between border border-slate-200 rounded-lg p-3 bg-slate-50">
                 <div>
                   <span className="font-semibold text-slate-900 block">Accepting Startups</span>
-                  <span className="text-[11px] text-slate-500">Allow new portfolio assignments</span>
+                  <span className="text-[11px] text-slate-500">Allow new bookings</span>
                 </div>
                 <button
                   type="button"
@@ -2411,6 +3046,82 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
                 </button>
               </div>
             </div>
+          </div>
+
+          {/* D. My Bookings */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <h2 className="text-base font-semibold text-[#1A2151]">My Bookings</h2>
+              <div className="flex flex-wrap gap-1.5">
+                {(['Upcoming', 'Completed', 'Cancelled', 'Rescheduled'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setBookingTab(t)}
+                    className={`px-2.5 py-1 rounded-lg font-medium cursor-pointer ${
+                      bookingTab === t ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredBookings.length === 0 ? (
+              <p className="text-slate-400 text-center py-6 border border-dashed border-slate-200 rounded-lg">
+                No {bookingTab.toLowerCase()} bookings.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {filteredBookings.map((b: any) => (
+                  <div key={b.id} className="p-3 rounded-lg border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-slate-900">{b.startupName} · {b.title}</p>
+                      <p className="text-slate-500 mt-0.5">
+                        {b.date} · {b.time || b.startTime} · {b.mode}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <StatusChip status={b.status} />
+                      {bookingTab === 'Upcoming' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={bookingActionBusy === b.id}
+                            onClick={() => {
+                              setRescheduleTarget(b);
+                              setReschedDate(b.date);
+                              setReschedStart(b.startTime || '10:00');
+                              setReschedEnd(b.endTime || '10:45');
+                            }}
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium cursor-pointer"
+                          >
+                            Reschedule
+                          </button>
+                          <button
+                            type="button"
+                            disabled={bookingActionBusy === b.id}
+                            onClick={async () => {
+                              setBookingActionBusy(b.id);
+                              await onMutate(
+                                { action: 'update_session', session_id: b.id, status: 'cancelled' },
+                                'Booking cancelled — slot is now free'
+                              );
+                              await onRefresh();
+                              setBookingActionBusy(null);
+                            }}
+                            className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -2440,9 +3151,11 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
               <span className="text-xs font-semibold uppercase tracking-wider">Founder View Preview</span>
             </div>
             <div className="p-3 border border-slate-200 rounded-lg bg-slate-50 space-y-2 text-xs">
-              <p className="font-semibold text-slate-900">Book 45m with {userInfo?.fullName || 'Mentor'}</p>
+              <p className="font-semibold text-slate-900">
+                Book {sessionDuration}m with {userInfo?.fullName || 'Mentor'} ({bufferMinutes}m buffer)
+              </p>
               <p className="text-slate-500 text-[11px]">
-                Available days: {activeDays.length > 0 ? activeDays.join(', ') : 'None selected'}
+                Available days: {activeDays.length > 0 ? activeDays.join(', ') : 'None selected'} · {timezone}
               </p>
               <div className="flex gap-1.5 flex-wrap pt-1">
                 {previewSlots.length > 0 ? (
@@ -2455,13 +3168,63 @@ function AvailabilityView({ mentorData, userInfo, sessionsCount, hoursUsed = 0, 
                     </span>
                   ))
                 ) : (
-                  <span className="text-[11px] text-slate-400">Select weekly slots to publish times.</span>
+                  <span className="text-[11px] text-slate-400">Configure weekly/custom ranges to generate slots.</span>
                 )}
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      {rescheduleTarget && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-xl shadow-xl max-w-sm w-full p-5 space-y-4 text-xs">
+            <h3 className="text-sm font-bold text-[#1A2151]">Reschedule Session</h3>
+            <div className="space-y-3">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Date</label>
+                <input type="date" value={reschedDate} onChange={(e) => setReschedDate(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Start</label>
+                  <input type="time" value={reschedStart} onChange={(e) => setReschedStart(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">End</label>
+                  <input type="time" value={reschedEnd} onChange={(e) => setReschedEnd(e.target.value)} className="w-full p-2 border border-slate-200 rounded-lg" />
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setRescheduleTarget(null)} className="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 cursor-pointer">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await onMutate(
+                    {
+                      action: 'update_session',
+                      session_id: rescheduleTarget.id,
+                      status: 'rescheduled',
+                      scheduled_date: reschedDate,
+                      start_time: reschedStart,
+                      end_time: reschedEnd,
+                    },
+                    'Session rescheduled'
+                  );
+                  setRescheduleTarget(null);
+                  await onRefresh();
+                }}
+                className="px-3.5 py-1.5 rounded-lg bg-[#2563EB] text-white font-semibold cursor-pointer"
+              >
+                Save Reschedule
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -2754,6 +3517,10 @@ const MENTORSHIP_TYPE_OPTIONS = [
   'Resume/career review',
 ];
 
+const INDUSTRY_OPTIONS = ['FinTech', 'Healthcare', 'EdTech', 'SaaS', 'E-commerce', 'AgriTech', 'CleanTech'];
+const SKILL_OPTIONS = ['Business Strategy', 'AI', 'Finance', 'Marketing', 'Sales', 'Product', 'Fundraising', 'Operations'];
+const LANGUAGE_OPTIONS = ['English', 'Hindi', 'Marathi', 'Tamil', 'Telugu', 'Kannada', 'Bengali'];
+
 function isValidHttpUrl(val: string): boolean {
   if (!val.trim()) return true;
   try {
@@ -2764,18 +3531,30 @@ function isValidHttpUrl(val: string): boolean {
   }
 }
 
+function isValidPhone(val: string): boolean {
+  if (!val.trim()) return true;
+  return /^\+?[0-9\s\-()]{7,20}$/.test(val.trim());
+}
+
 function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate, onRefresh, onToast }: any) {
   const [profileData, setProfileData] = useState({
     name: userInfo?.fullName || '',
+    phone: mentorData?.phone || userInfo?.phone || '',
     jobTitle: mentorData?.availability_json?.job_title || '',
     company: mentorData?.company_background || '',
     bio: mentorData?.bio || '',
     photoUrl: mentorData?.photo_url || userInfo?.avatar || '',
+    mentorType: (mentorData?.mentor_type || 'General') as 'General' | 'Domain-Specific',
     primaryExpertise: mentorData?.availability_json?.primary_expertise || mentorData?.expertise_areas?.[0] || 'B2B SaaS',
     smeSpecialization: mentorData?.availability_json?.sme_specialization || '',
+    industries: Array.isArray(mentorData?.industries) ? mentorData.industries : [],
+    skills: Array.isArray(mentorData?.skills) ? mentorData.skills : [],
     yearsExp: mentorData?.years_of_experience || 5,
     qualifications: mentorData?.qualifications || '',
     experience: Array.isArray(mentorData?.experience) ? mentorData.experience : [],
+    education: Array.isArray(mentorData?.education) ? mentorData.education : [],
+    certifications: Array.isArray(mentorData?.certifications) ? mentorData.certifications : [],
+    languages: Array.isArray(mentorData?.languages) ? mentorData.languages : [],
     mentorshipTypes: Array.isArray(mentorData?.mentorship_types) ? mentorData.mentorship_types : [],
     isPaid: Boolean(mentorData?.pricing?.is_paid),
     sessionRate: mentorData?.pricing?.rate ? String(mentorData.pricing.rate) : '',
@@ -2786,6 +3565,9 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
     expertiseChips: Array.isArray(mentorData?.expertise_areas) ? mentorData.expertise_areas : [],
   });
   const [newChip, setNewChip] = useState('');
+  const [customIndustry, setCustomIndustry] = useState('');
+  const [skillSearch, setSkillSearch] = useState('');
+  const [customLanguage, setCustomLanguage] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -2884,8 +3666,17 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
   };
 
   const handleSave = async () => {
+    if (!isValidPhone(profileData.phone)) {
+      onToast?.('Please enter a valid phone number (7–20 digits, optional +country code)', 'error');
+      return;
+    }
     if (!isValidHttpUrl(profileData.linkedin) || !isValidHttpUrl(profileData.github) || !isValidHttpUrl(profileData.portfolio)) {
       onToast?.('Please enter valid URLs starting with https:// or http://', 'error');
+      return;
+    }
+    const invalidCertUrl = (profileData.certifications || []).some((c: any) => c?.url && !isValidHttpUrl(String(c.url)));
+    if (invalidCertUrl) {
+      onToast?.('Certification URLs must start with https:// or http://', 'error');
       return;
     }
     const rateNum = profileData.isPaid ? Number(profileData.sessionRate) : 0;
@@ -2901,6 +3692,21 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
         company: String(r.company || '').trim(),
         years: String(r.years || '').trim(),
       }));
+    const cleanedEducation = (profileData.education || [])
+      .filter((r: any) => r?.qualification?.trim() || r?.institution?.trim())
+      .map((r: any) => ({
+        qualification: String(r.qualification || '').trim(),
+        institution: String(r.institution || '').trim(),
+        year: String(r.year || '').trim(),
+      }));
+    const cleanedCerts = (profileData.certifications || [])
+      .filter((r: any) => r?.name?.trim() || r?.issuer?.trim())
+      .map((r: any) => ({
+        name: String(r.name || '').trim(),
+        issuer: String(r.issuer || '').trim(),
+        year: String(r.year || '').trim(),
+        url: String(r.url || '').trim(),
+      }));
 
     setSaving(true);
     try {
@@ -2908,15 +3714,22 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
         {
           action: 'save_profile',
           full_name: profileData.name,
+          phone: profileData.phone.trim(),
           job_title: profileData.jobTitle,
           company_background: profileData.company,
           bio: profileData.bio,
           photo_url: profileData.photoUrl || null,
-          primary_expertise: profileData.primaryExpertise,
+          mentor_type: profileData.mentorType,
+          primary_expertise: profileData.mentorType === 'Domain-Specific' ? profileData.primaryExpertise : '',
           sme_specialization: profileData.smeSpecialization,
+          industries: profileData.industries,
+          skills: profileData.skills,
           years_of_experience: profileData.yearsExp,
           qualifications: profileData.qualifications,
           experience: cleanedExperience,
+          education: cleanedEducation,
+          certifications: cleanedCerts,
+          languages: profileData.languages,
           mentorship_types: profileData.mentorshipTypes,
           pricing: { is_paid: profileData.isPaid, rate: rateNum, currency: 'USD' },
           linkedin_url: profileData.linkedin.trim(),
@@ -2935,10 +3748,10 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
 
   const checklist = [
     { label: 'Profile Photo', done: Boolean(profileData.photoUrl) },
-    { label: 'Basic Info (Name & Title)', done: Boolean(profileData.name && profileData.jobTitle) },
-    { label: 'Domain & Expertise Tags', done: profileData.expertiseChips.length > 0 },
-    { label: 'Experience / Qualifications', done: profileData.experience.length > 0 || Boolean(profileData.qualifications.trim()) },
-    { label: 'Mentorship Types', done: profileData.mentorshipTypes.length > 0 },
+    { label: 'Basic Info (Name, Phone & Title)', done: Boolean(profileData.name && profileData.phone.trim() && profileData.jobTitle) },
+    { label: 'Industries & Skills', done: profileData.industries.length > 0 && profileData.skills.length > 0 },
+    { label: 'Experience, Education & Certs', done: profileData.experience.length > 0 || profileData.education.length > 0 || Boolean(profileData.qualifications.trim()) },
+    { label: 'Mentorship Types & Languages', done: profileData.mentorshipTypes.length > 0 && profileData.languages.length > 0 },
     { label: 'Social Links (LinkedIn / GitHub / Portfolio)', done: Boolean(profileData.linkedin || profileData.github || profileData.portfolio) },
     { label: 'Bio (>= 30 characters)', done: profileData.bio.trim().length >= 30 },
   ];
@@ -3022,6 +3835,28 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
               </div>
 
               <div>
+                <label className="block font-medium text-slate-700 mb-1">Email</label>
+                <input
+                  type="email"
+                  readOnly
+                  disabled
+                  value={mentorData?.email || userInfo?.email || ''}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-500 cursor-not-allowed"
+                />
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Phone (optional country code)</label>
+                <input
+                  type="tel"
+                  value={profileData.phone}
+                  onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
+                  placeholder="+91 98765 43210"
+                  className="w-full p-2 border border-slate-200 rounded-lg"
+                />
+              </div>
+
+              <div>
                 <label className="block font-medium text-slate-700 mb-1">Job Title</label>
                 <input
                   type="text"
@@ -3078,16 +3913,44 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
 
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
             <h2 className="text-base font-semibold text-[#1A2151]">Domain Expertise</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Primary Domain</label>
-                <input
-                  type="text"
-                  value={profileData.primaryExpertise}
-                  onChange={(e) => setProfileData({ ...profileData, primaryExpertise: e.target.value })}
-                  className="w-full p-2 border border-slate-200 rounded-lg"
-                />
+
+            <div className="text-xs space-y-2">
+              <label className="block font-medium text-slate-700">Mentor Type</label>
+              <div className="flex items-center gap-3">
+                {(['General', 'Domain-Specific'] as const).map((mt) => (
+                  <label
+                    key={mt}
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border cursor-pointer ${
+                      profileData.mentorType === mt
+                        ? 'bg-blue-50 border-blue-200 text-[#2563EB] font-medium'
+                        : 'bg-white border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="mentorType"
+                      checked={profileData.mentorType === mt}
+                      onChange={() => setProfileData({ ...profileData, mentorType: mt })}
+                      className="accent-[#2563EB]"
+                    />
+                    <span>{mt}</span>
+                  </label>
+                ))}
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              {profileData.mentorType === 'Domain-Specific' && (
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Primary Domain</label>
+                  <input
+                    type="text"
+                    value={profileData.primaryExpertise}
+                    onChange={(e) => setProfileData({ ...profileData, primaryExpertise: e.target.value })}
+                    className="w-full p-2 border border-slate-200 rounded-lg"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block font-medium text-slate-700 mb-1">SME Specialization</label>
@@ -3098,6 +3961,121 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
                   placeholder="e.g. B2B GTM & Pricing"
                   className="w-full p-2 border border-slate-200 rounded-lg"
                 />
+              </div>
+            </div>
+
+            {/* Industry Experience */}
+            <div className="text-xs space-y-2 pt-2 border-t border-slate-100">
+              <label className="block font-medium text-slate-700">Industry Experience</label>
+              <div className="flex flex-wrap gap-1.5">
+                {Array.from(new Set([...INDUSTRY_OPTIONS, ...profileData.industries])).map((ind) => {
+                  const active = profileData.industries.includes(ind);
+                  return (
+                    <button
+                      key={ind}
+                      type="button"
+                      onClick={() =>
+                        setProfileData((p) => ({
+                          ...p,
+                          industries: active ? p.industries.filter((x: string) => x !== ind) : [...p.industries, ind],
+                        }))
+                      }
+                      className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-blue-50 border-blue-200 text-[#2563EB]'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {ind}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2 pt-1 max-w-xs">
+                <input
+                  type="text"
+                  value={customIndustry}
+                  onChange={(e) => setCustomIndustry(e.target.value)}
+                  placeholder="Other industry..."
+                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const v = customIndustry.trim();
+                    if (v && !profileData.industries.includes(v)) {
+                      setProfileData((p) => ({ ...p, industries: [...p.industries, v] }));
+                      setCustomIndustry('');
+                    }
+                  }}
+                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-medium text-slate-700 cursor-pointer"
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+
+            {/* Skills (searchable, max 15) */}
+            <div className="text-xs space-y-2 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between">
+                <label className="block font-medium text-slate-700">Skills</label>
+                <span className="text-[11px] text-slate-400">{profileData.skills.length}/15</span>
+              </div>
+              <div className="flex gap-2 max-w-sm">
+                <input
+                  type="text"
+                  value={skillSearch}
+                  onChange={(e) => setSkillSearch(e.target.value)}
+                  placeholder="Search or add custom skill..."
+                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+                />
+                {skillSearch.trim() && !profileData.skills.includes(skillSearch.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const v = skillSearch.trim();
+                      if (profileData.skills.length >= 15) {
+                        onToast?.('Maximum 15 skills allowed', 'error');
+                        return;
+                      }
+                      setProfileData((p) => ({ ...p, skills: [...p.skills, v] }));
+                      setSkillSearch('');
+                    }}
+                    className="px-3 py-1.5 bg-blue-50 text-[#2563EB] hover:bg-blue-100 rounded-lg text-xs font-medium cursor-pointer"
+                  >
+                    + Add
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {Array.from(new Set([...SKILL_OPTIONS, ...profileData.skills]))
+                  .filter((s) => !skillSearch.trim() || s.toLowerCase().includes(skillSearch.toLowerCase()))
+                  .map((sk) => {
+                    const active = profileData.skills.includes(sk);
+                    return (
+                      <button
+                        key={sk}
+                        type="button"
+                        onClick={() => {
+                          if (!active && profileData.skills.length >= 15) {
+                            onToast?.('Maximum 15 skills allowed', 'error');
+                            return;
+                          }
+                          setProfileData((p) => ({
+                            ...p,
+                            skills: active ? p.skills.filter((x: string) => x !== sk) : [...p.skills, sk],
+                          }));
+                        }}
+                        className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-blue-50 border-blue-200 text-[#2563EB]'
+                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {sk}
+                      </button>
+                    );
+                  })}
               </div>
             </div>
 
@@ -3270,15 +4248,236 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
               </div>
             )}
 
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">Qualifications &amp; Education</label>
+            {/* Education (repeatable rows) */}
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="block font-medium text-slate-700">Education</label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setProfileData((p) => ({
+                      ...p,
+                      education: [...p.education, { qualification: '', institution: '', year: '' }],
+                    }))
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#2563EB] hover:bg-blue-100 font-medium inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add education</span>
+                </button>
+              </div>
+              {profileData.education.length === 0 ? (
+                <p className="text-slate-400">No education entries yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {profileData.education.map((edu: any, idx: number) => (
+                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                      <input
+                        type="text"
+                        placeholder="Qualification (e.g. MBA)"
+                        value={edu.qualification || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            education: p.education.map((r: any, i: number) =>
+                              i === idx ? { ...r, qualification: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-5 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Institution"
+                        value={edu.institution || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            education: p.education.map((r: any, i: number) =>
+                              i === idx ? { ...r, institution: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-4 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Year"
+                        value={edu.year || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            education: p.education.map((r: any, i: number) =>
+                              i === idx ? { ...r, year: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-2 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setProfileData((p) => ({
+                            ...p,
+                            education: p.education.filter((_: any, i: number) => i !== idx),
+                          }))
+                        }
+                        className="sm:col-span-1 p-2 text-slate-400 hover:text-rose-600 flex justify-center cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Certifications (repeatable rows) */}
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="block font-medium text-slate-700">Certifications</label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setProfileData((p) => ({
+                      ...p,
+                      certifications: [...p.certifications, { name: '', issuer: '', year: '', url: '' }],
+                    }))
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#2563EB] hover:bg-blue-100 font-medium inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add certification</span>
+                </button>
+              </div>
+              {profileData.certifications.length === 0 ? (
+                <p className="text-slate-400">No certifications added yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {profileData.certifications.map((cert: any, idx: number) => (
+                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                      <input
+                        type="text"
+                        placeholder="Certification name"
+                        value={cert.name || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            certifications: p.certifications.map((r: any, i: number) =>
+                              i === idx ? { ...r, name: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-4 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Issuer"
+                        value={cert.issuer || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            certifications: p.certifications.map((r: any, i: number) =>
+                              i === idx ? { ...r, issuer: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-3 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Year"
+                        value={cert.year || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            certifications: p.certifications.map((r: any, i: number) =>
+                              i === idx ? { ...r, year: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-2 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <input
+                        type="url"
+                        placeholder="URL (optional)"
+                        value={cert.url || ''}
+                        onChange={(e) =>
+                          setProfileData((p) => ({
+                            ...p,
+                            certifications: p.certifications.map((r: any, i: number) =>
+                              i === idx ? { ...r, url: e.target.value } : r
+                            ),
+                          }))
+                        }
+                        className="sm:col-span-2 p-2 border border-slate-200 rounded-lg"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setProfileData((p) => ({
+                            ...p,
+                            certifications: p.certifications.filter((_: any, i: number) => i !== idx),
+                          }))
+                        }
+                        className="sm:col-span-1 p-2 text-slate-400 hover:text-rose-600 flex justify-center cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 text-xs">
+            <h2 className="text-base font-semibold text-[#1A2151]">Languages</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {Array.from(new Set([...LANGUAGE_OPTIONS, ...profileData.languages])).map((lang) => {
+                const active = profileData.languages.includes(lang);
+                return (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() =>
+                      setProfileData((p) => ({
+                        ...p,
+                        languages: active ? p.languages.filter((x: string) => x !== lang) : [...p.languages, lang],
+                      }))
+                    }
+                    className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-blue-50 border-blue-200 text-[#2563EB]'
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {lang}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex gap-2 pt-1 max-w-xs">
               <input
                 type="text"
-                value={profileData.qualifications}
-                onChange={(e) => setProfileData({ ...profileData, qualifications: e.target.value })}
-                placeholder="e.g. MBA IIM Bangalore, B.Tech IIT Delhi"
-                className="w-full p-2 border border-slate-200 rounded-lg"
+                value={customLanguage}
+                onChange={(e) => setCustomLanguage(e.target.value)}
+                placeholder="Add language..."
+                className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
               />
+              <button
+                type="button"
+                onClick={() => {
+                  const v = customLanguage.trim();
+                  if (v && !profileData.languages.includes(v)) {
+                    setProfileData((p) => ({ ...p, languages: [...p.languages, v] }));
+                    setCustomLanguage('');
+                  }
+                }}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-medium text-slate-700 cursor-pointer"
+              >
+                Add
+              </button>
             </div>
           </div>
 
@@ -3493,7 +4692,8 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
                   </span>
                 </div>
                 <p className="text-xs text-slate-500">
-                  {[profileData.jobTitle, profileData.company].filter(Boolean).join(' · ') || 'Mentor'}
+                  {[profileData.jobTitle, profileData.company, profileData.mentorType].filter(Boolean).join(' · ') || 'Mentor'}
+                  {profileData.phone ? ` · ${profileData.phone}` : ''}
                 </p>
                 <div className="flex items-center gap-3 flex-wrap pt-1">
                   {profileData.linkedin && (
@@ -3582,26 +4782,94 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
               </div>
             </div>
 
-            {/* Experience & Qualifications */}
+            {/* Industries, Skills & Languages */}
+            {(profileData.industries.length > 0 || profileData.skills.length > 0 || profileData.languages.length > 0) && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <h4 className="font-semibold text-[#1A2151] mb-1.5">Industries</h4>
+                  <div className="flex gap-1.5 flex-wrap">
+                    {profileData.industries.length === 0 ? (
+                      <span className="text-slate-400">—</span>
+                    ) : (
+                      profileData.industries.map((ind: string) => (
+                        <span key={ind} className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-medium">
+                          {ind}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <h4 className="font-semibold text-[#1A2151] mb-1.5">Skills</h4>
+                  <div className="flex gap-1.5 flex-wrap">
+                    {profileData.skills.length === 0 ? (
+                      <span className="text-slate-400">—</span>
+                    ) : (
+                      profileData.skills.map((sk: string) => (
+                        <span key={sk} className="px-2 py-0.5 rounded-full bg-blue-50 text-[#2563EB] text-[10px] font-medium">
+                          {sk}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <h4 className="font-semibold text-[#1A2151] mb-1.5">Languages</h4>
+                  <div className="flex gap-1.5 flex-wrap">
+                    {profileData.languages.length === 0 ? (
+                      <span className="text-slate-400">—</span>
+                    ) : (
+                      profileData.languages.map((lang: string) => (
+                        <span key={lang} className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-medium">
+                          {lang}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Experience, Education & Certifications */}
             <div>
-              <h4 className="font-semibold text-[#1A2151] mb-1.5">Experience</h4>
-              {profileData.experience.length === 0 && !profileData.qualifications ? (
-                <p className="text-slate-400">No experience details added yet.</p>
+              <h4 className="font-semibold text-[#1A2151] mb-1.5">Experience, Education &amp; Certifications</h4>
+              {profileData.experience.length === 0 &&
+              profileData.education.length === 0 &&
+              profileData.certifications.length === 0 ? (
+                <p className="text-slate-400">No experience or education details added yet.</p>
               ) : (
                 <div className="space-y-1.5">
                   {profileData.experience.map((exp: any, i: number) => (
-                    <div key={i} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                    <div key={`e-${i}`} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
                       <span className="font-medium text-slate-800">
                         {[exp.role, exp.company].filter(Boolean).join(' at ')}
                       </span>
                       {exp.years && <span className="text-slate-500">{exp.years}</span>}
                     </div>
                   ))}
-                  {profileData.qualifications && (
-                    <p className="text-slate-600 pt-1">
-                      <span className="font-medium text-slate-800">Qualifications:</span> {profileData.qualifications}
-                    </p>
-                  )}
+                  {profileData.education.map((edu: any, i: number) => (
+                    <div key={`ed-${i}`} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                      <span className="font-medium text-slate-800">
+                        {[edu.qualification, edu.institution].filter(Boolean).join(' · ')}
+                      </span>
+                      {edu.year && <span className="text-slate-500">{edu.year}</span>}
+                    </div>
+                  ))}
+                  {profileData.certifications.map((cert: any, i: number) => (
+                    <div key={`c-${i}`} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                      <span className="font-medium text-slate-800">
+                        {[cert.name, cert.issuer].filter(Boolean).join(' · ')}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {cert.year && <span className="text-slate-500">{cert.year}</span>}
+                        {cert.url && (
+                          <a href={cert.url} target="_blank" rel="noreferrer" className="text-[#2563EB] hover:underline">
+                            Link
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
