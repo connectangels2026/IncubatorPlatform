@@ -420,6 +420,8 @@ export const StartupsPage: React.FC = () => {
 
   // Quick Action Modal states
   const [isMentorModalOpen, setIsMentorModalOpen] = useState(false);
+  const [isBulkMentorMode, setIsBulkMentorMode] = useState(false);
+  const [selectedBulkIds, setSelectedBulkIds] = useState<string[]>([]);
   const [isInvestorModalOpen, setIsInvestorModalOpen] = useState(false);
   const [isCoIncubatorModalOpen, setIsCoIncubatorModalOpen] = useState(false);
   const [preselectedPartnerForAction, setPreselectedPartnerForAction] = useState<any>(null);
@@ -2412,7 +2414,44 @@ export const StartupsPage: React.FC = () => {
                 onCoIncubatorClick={handleTriggerAddCoIncubator}
                 onStatusChange={handleStatusChange}
                 onAssignDashboard={(startup) => setAssignModalStartup(startup)}
+                selectedIds={selectedBulkIds}
+                onToggleSelect={(id) =>
+                  setSelectedBulkIds((prev) =>
+                    prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                  )
+                }
+                onToggleSelectAll={() => {
+                  const pageIds = displayedStartups.map((s) => s.id);
+                  const allSelected = pageIds.length > 0 && pageIds.every((id) => selectedBulkIds.includes(id));
+                  setSelectedBulkIds(allSelected ? [] : pageIds);
+                }}
               />
+            )}
+
+            {/* Sticky Bulk Action Bar */}
+            {selectedBulkIds.length > 0 && (
+              <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[95] bg-[#1A2151] text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-4 border border-white/10 text-xs">
+                <span className="font-semibold whitespace-nowrap">
+                  {selectedBulkIds.length} selected
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsBulkMentorMode(true);
+                    setIsMentorModalOpen(true);
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white font-semibold cursor-pointer transition-colors"
+                >
+                  Allocate Mentor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBulkIds([])}
+                  className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium cursor-pointer transition-colors"
+                >
+                  Clear
+                </button>
+              </div>
             )}
 
             {/* Pagination Controls */}
@@ -2513,9 +2552,44 @@ export const StartupsPage: React.FC = () => {
       {/* Action Modals */}
       <AllocateMentorModal
         isOpen={isMentorModalOpen}
-        onClose={() => setIsMentorModalOpen(false)}
-        onAllocate={handleConfirmAllocateMentor}
+        onClose={() => {
+          setIsMentorModalOpen(false);
+          setIsBulkMentorMode(false);
+        }}
+        onAllocate={async (mentor) => {
+          if (isBulkMentorMode && selectedBulkIds.length > 0) {
+            try {
+              const res = await apiClient.post("/incubator/mentors/bulk-allocate", {
+                startup_ids: selectedBulkIds,
+                mentor_id: mentor.mentor_id,
+                mentor_type: mentor.type,
+                notes: mentor.feedback || "",
+              });
+              const d = res.data || {};
+              showToast?.(
+                `Sent ${d.sent_count || 0} request(s), skipped ${d.skipped_count || 0}, failed ${d.failed_count || 0}.`,
+                "success"
+              );
+              setSelectedBulkIds([]);
+              setReloadTick((t) => t + 1);
+            } catch (err: any) {
+              showToast?.(err?.response?.data?.error || "Bulk allocation failed", "error");
+            }
+            return;
+          }
+          await handleConfirmAllocateMentor(mentor);
+        }}
         startupName={targetStartupForAction?.name || "Startup"}
+        selectedStartups={
+          isBulkMentorMode
+            ? displayedStartups
+                .filter((s) => selectedBulkIds.includes(s.id))
+                .map((s) => ({ id: s.id, name: s.name }))
+            : undefined
+        }
+        onRemoveStartup={(id) =>
+          setSelectedBulkIds((prev) => prev.filter((x) => x !== id))
+        }
       />
 
       <AllocateInvestorModal

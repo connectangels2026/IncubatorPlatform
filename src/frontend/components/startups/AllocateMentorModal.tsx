@@ -10,6 +10,8 @@ interface AllocateMentorModalProps {
   onClose: () => void;
   onAllocate: (mentor: Omit<AllocatedMentor, "id">) => Promise<void> | void;
   startupName: string;
+  selectedStartups?: { id: string; name: string }[];
+  onRemoveStartup?: (id: string) => void;
 }
 
 interface LiveMentorOption {
@@ -31,6 +33,8 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
   onClose,
   onAllocate,
   startupName,
+  selectedStartups,
+  onRemoveStartup,
 }) => {
   const [mentors, setMentors] = useState<LiveMentorOption[]>([]);
   const [loadingMentors, setLoadingMentors] = useState(false);
@@ -128,10 +132,15 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
 
   if (!isOpen) return null;
 
+  const isBulk = Array.isArray(selectedStartups) && selectedStartups.length > 0;
   const selectedMentor = mentors.find((item) => item.id === selectedMentorId);
   const selectedIsFull = selectedMentor
     ? selectedMentor.currentCount >= selectedMentor.capacity
     : false;
+  const exceedsBulkCapacity =
+    isBulk && selectedMentor
+      ? selectedMentor.currentCount + selectedStartups!.length > selectedMentor.capacity
+      : false;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -160,9 +169,15 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
       <div className="bg-white rounded-xl shadow-2xl max-w-xl w-full overflow-hidden border border-slate-100 flex flex-col max-h-[90vh]">
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
           <div>
-            <h3 className="font-semibold text-slate-800 text-base">Allocate Mentor</h3>
+            <h3 className="font-semibold text-slate-800 text-base">
+              {isBulk
+                ? `Allocate mentor to ${selectedStartups!.length} startup${selectedStartups!.length === 1 ? "" : "s"}`
+                : "Allocate Mentor"}
+            </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Send a mentorship request to an active advisor for {startupName}
+              {isBulk
+                ? "Send one pending mentorship request per selected startup"
+                : `Send a mentorship request to an active advisor for ${startupName}`}
             </p>
           </div>
           <button
@@ -175,6 +190,28 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
+          {isBulk && (
+            <div className="flex flex-wrap gap-1.5 pb-1">
+              {selectedStartups!.map((s) => (
+                <span
+                  key={s.id}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-medium border border-indigo-100"
+                >
+                  {s.name}
+                  {onRemoveStartup && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveStartup(s.id)}
+                      className="hover:text-indigo-900 cursor-pointer"
+                      aria-label={`Remove ${s.name}`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
           {/* Search + Filters */}
           <div className="space-y-2.5">
             <div className="relative">
@@ -320,6 +357,12 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
             />
           </div>
 
+          {exceedsBulkCapacity && selectedMentor && (
+            <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+              Warning: {selectedMentor.name} has {selectedMentor.capacity - selectedMentor.currentCount} slot(s) remaining, but {selectedStartups!.length} startups are selected.
+            </div>
+          )}
+
           <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
             <button
               type="button"
@@ -330,7 +373,7 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={submitting || !selectedMentor || selectedIsFull}
+              disabled={submitting || !selectedMentor || selectedIsFull || exceedsBulkCapacity}
               className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {submitting ? "Sending Request..." : "Confirm Allocation"}
