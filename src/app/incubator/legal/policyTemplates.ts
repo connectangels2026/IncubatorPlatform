@@ -3,6 +3,7 @@ export interface PolicyTemplate {
   title: string;
   description: string;
   category: 'Compliance' | 'Governance' | 'Legal & IP' | 'Financial' | 'People';
+  audience?: 'startups' | 'mentors' | 'both';
   iconName: 'shield' | 'file' | 'users' | 'lock' | 'award' | 'dollar' | 'trending' | 'userCheck' | 'heart' | 'graduation';
   body: string;
 }
@@ -13,6 +14,7 @@ export const POLICY_TEMPLATES: PolicyTemplate[] = [
     title: 'Privacy Policy',
     description: 'How founder, mentor, and applicant data is collected, stored, and protected.',
     category: 'Compliance',
+    audience: 'both',
     iconName: 'shield',
     body: `PRIVACY POLICY
 Effective Date: {{date}}
@@ -60,6 +62,7 @@ Questions regarding these terms may be sent to {{email}}.`,
     title: 'Code of Conduct',
     description: 'Expected professional standards across cohorts, events, and workspaces.',
     category: 'People',
+    audience: 'both',
     iconName: 'users',
     body: `CODE OF CONDUCT
 Effective Date: {{date}}
@@ -98,6 +101,103 @@ Obligations do not apply to information that is publicly available, independentl
 
 4. Contact
 For NDA inquiries, reach out to {{email}}.`,
+  },
+  {
+    id: 'mentor-agreement',
+    title: 'Mentor Agreement',
+    description: 'Core mentorship engagement terms, responsibilities, and advisory scope.',
+    category: 'Governance',
+    audience: 'mentors',
+    iconName: 'userCheck',
+    body: `MENTOR AGREEMENT
+Effective Date: {{date}}
+Organization: {{incubator_name}}
+
+1. Role & Scope
+Mentors provide non-binding strategic guidance to assigned startups without creating an employment or fiduciary relationship with {{incubator_name}}.
+
+2. Commitment
+Mentors agree to attend scheduled sessions, submit concise post-session reports, and notify startups promptly when rescheduling is required.
+
+3. Contact
+For questions regarding this agreement, contact {{email}}.`,
+  },
+  {
+    id: 'mentor-nda',
+    title: 'Mentor NDA',
+    description: 'Non-disclosure terms protecting startup pitch decks, metrics, and IP.',
+    category: 'Legal & IP',
+    audience: 'mentors',
+    iconName: 'lock',
+    body: `MENTOR NON-DISCLOSURE AGREEMENT (NDA)
+Effective Date: {{date}}
+Organization: {{incubator_name}}
+
+1. Confidential Information
+All non-public startup decks, financials, code, and strategy discussed in mentorship sessions remain strictly confidential.
+
+2. Use Restrictions
+Mentors will use Confidential Information solely to advise assigned startups and will not disclose or exploit it commercially.
+
+3. Contact
+Contact {{email}} for NDA inquiries.`,
+  },
+  {
+    id: 'conflict-of-interest',
+    title: 'Conflict of Interest',
+    description: 'Disclosure rules for competing ventures, investments, or paid consulting.',
+    category: 'Compliance',
+    audience: 'mentors',
+    iconName: 'shield',
+    body: `MENTOR CONFLICT OF INTEREST POLICY
+Effective Date: {{date}}
+Organization: {{incubator_name}}
+
+1. Disclosure Obligation
+Mentors must promptly disclose any direct or indirect financial, advisory, or competitive interest involving an assigned startup.
+
+2. Recusal
+If a material conflict exists, the mentor will recuse themselves from advising that startup and notify {{incubator_name}}.
+
+3. Contact
+Disclosures may be sent to {{email}}.`,
+  },
+  {
+    id: 'session-guidelines',
+    title: 'Session Guidelines',
+    description: 'Best practices for preparing, conducting, and reporting mentorship sessions.',
+    category: 'People',
+    audience: 'mentors',
+    iconName: 'graduation',
+    body: `MENTORSHIP SESSION GUIDELINES
+Effective Date: {{date}}
+Organization: {{incubator_name}}
+
+1. Preparation
+Review the startup's agenda, challenges, and prior action items before each session.
+
+2. Documentation
+Complete the post-session report (advice provided, action items, progress status) within 24 hours of session completion.
+
+3. Contact
+For scheduling support, contact {{email}}.`,
+  },
+  {
+    id: 'mentor-fee-payment',
+    title: 'Mentor Fee / Payment',
+    description: 'Honorarium, pro-bono expectations, and invoicing rules for mentors.',
+    category: 'Financial',
+    audience: 'mentors',
+    iconName: 'dollar',
+    body: `MENTOR FEE & PAYMENT POLICY
+Effective Date: {{date}}
+Organization: {{incubator_name}}
+
+1. Engagement Type
+Mentorship may be pro-bono or compensated as agreed in writing with {{incubator_name}}.
+
+2. Invoicing & Payouts
+Approved paid sessions are settled monthly against completed session reports and valid invoices submitted to {{email}}.`,
   },
   {
     id: 'ip-ownership',
