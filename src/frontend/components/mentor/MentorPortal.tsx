@@ -36,7 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import { Sidebar, NavItem } from '@/frontend/components/layouts/Sidebar';
-import { PublishedPoliciesView } from '@/frontend/components/policies/PublishedPoliciesView';
+import MentorPoliciesView from '@/frontend/components/mentor/MentorPoliciesView';
 import { useAuth } from '@/frontend/context/AuthContext';
 import { supabase } from '@/backend/lib/supabase';
 import { apiClient } from '@/services/apiClient';
@@ -647,7 +647,7 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
                   onRefresh={loadDashboard}
                 />
               )}
-              {currentRoute === 'policies' && <PublishedPoliciesView />}
+              {currentRoute === 'policies' && <MentorPoliciesView />}
               {currentRoute === 'profile' && (
                 <ProfileView
                   userInfo={userInfo}
