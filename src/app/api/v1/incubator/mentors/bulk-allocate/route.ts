@@ -80,7 +80,6 @@ export async function POST(req: NextRequest) {
         mentor_id: mentorId,
         status: 'pending',
         notes: notes || null,
-        allocated_by: user?.id || null,
       });
     }
 

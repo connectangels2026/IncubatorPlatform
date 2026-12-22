@@ -144,7 +144,7 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedMentor || selectedIsFull) return;
+    if (submitting || !selectedMentor || selectedIsFull || exceedsBulkCapacity) return;
     setSubmitting(true);
     try {
       await onAllocate({
