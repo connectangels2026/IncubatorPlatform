@@ -7,6 +7,30 @@ import { supabase } from '@/backend/lib/supabase';
 
 const DEAL_STAGES = ['Interested', 'In Talks', 'Term Sheet', 'Closed', 'Rejected'] as const;
 
+const MOCK_DEALS = [
+  {
+    id: 'mock-d1',
+    stage: 'In Talks',
+    amount: 2500000,
+    updated_at: '2026-12-15T10:00:00Z',
+    startups: { id: 'demo-eduspark', name: 'EduSpark', sector: 'EdTech', stage: 'MVP' },
+  },
+  {
+    id: 'mock-d2',
+    stage: 'Term Sheet',
+    amount: 5000000,
+    updated_at: '2026-12-18T14:30:00Z',
+    startups: { id: 'demo-paynest', name: 'PayNest', sector: 'FinTech', stage: 'Seed' },
+  },
+  {
+    id: 'mock-d3',
+    stage: 'Closed',
+    amount: 3500000,
+    updated_at: '2026-12-10T09:15:00Z',
+    startups: { id: 'demo-healiai', name: 'HealiAI', sector: 'HealthTech', stage: 'Pre-Seed' },
+  },
+];
+
 export default function InvestorDealsPage() {
   const { id } = useParams<{ id: string }>();
   const [loading, setLoading] = useState(true);
@@ -23,7 +47,9 @@ export default function InvestorDealsPage() {
           .select('id, stage, amount, updated_at, startups(id, name, sector, stage)')
           .eq('investor_id', id)
           .order('updated_at', { ascending: false });
-        if (active) setDeals(data || []);
+        if (active) setDeals(data && data.length > 0 ? data : MOCK_DEALS);
+      } catch {
+        if (active) setDeals(MOCK_DEALS);
       } finally {
         if (active) setLoading(false);
       }
