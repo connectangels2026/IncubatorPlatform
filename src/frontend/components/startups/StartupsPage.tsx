@@ -2404,6 +2404,12 @@ export const StartupsPage: React.FC = () => {
                 onCoIncubatorClick={handleTriggerAddCoIncubator}
                 onStatusChange={handleStatusChange}
                 onAssignDashboard={(startup) => setAssignModalStartup(startup)}
+                selectedIds={selectedBulkIds}
+                onToggleSelect={(id) =>
+                  setSelectedBulkIds((prev) =>
+                    prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                  )
+                }
               />
             ) : (
               <StartupList

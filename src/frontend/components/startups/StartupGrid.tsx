@@ -13,6 +13,8 @@ interface StartupGridProps {
   onCoIncubatorClick: (startup: StartupItem) => void;
   onStatusChange?: (startup: StartupItem, status: 'Pending' | 'Active' | 'Inactive' | 'Exited') => void;
   onAssignDashboard?: (startup: StartupItem) => void;
+  selectedIds?: string[];
+  onToggleSelect?: (id: string) => void;
 }
 
 export const StartupGrid: React.FC<StartupGridProps> = ({
@@ -23,6 +25,8 @@ export const StartupGrid: React.FC<StartupGridProps> = ({
   onCoIncubatorClick,
   onStatusChange,
   onAssignDashboard,
+  selectedIds = [],
+  onToggleSelect,
 }) => {
   if (startups.length === 0) {
     return (
@@ -50,6 +54,8 @@ export const StartupGrid: React.FC<StartupGridProps> = ({
           onCoIncubatorClick={onCoIncubatorClick}
           onStatusChange={onStatusChange}
           onAssignDashboard={onAssignDashboard}
+          isSelected={selectedIds.includes(startup.id)}
+          onToggleSelect={onToggleSelect}
         />
       ))}
     </div>
