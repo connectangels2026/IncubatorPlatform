@@ -51,9 +51,7 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
     async function loadMentors() {
       try {
         setLoadingMentors(true);
-        const res = await apiClient.get("/mentors", {
-          params: { status: "active", is_available: "true" },
-        });
+        const res = await apiClient.get("/mentors");
         const list = Array.isArray(res.data?.data) ? res.data.data : [];
         const mapped: LiveMentorOption[] = list.map((m: any) => {
           const u = m.user || {};
