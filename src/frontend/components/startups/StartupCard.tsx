@@ -16,6 +16,8 @@ interface StartupCardProps {
   onStatusChange?: (startup: StartupItem, status: 'Pending' | 'Active' | 'Inactive' | 'Exited') => void;
   onInviteFounder?: (startup: StartupItem) => void;
   onAssignDashboard?: (startup: StartupItem) => void;
+  isSelected?: boolean;
+  onToggleSelect?: (id: string) => void;
 }
 
 export const StartupCard: React.FC<StartupCardProps> = ({
@@ -27,6 +29,8 @@ export const StartupCard: React.FC<StartupCardProps> = ({
   onStatusChange,
   onInviteFounder,
   onAssignDashboard,
+  isSelected = false,
+  onToggleSelect,
 }) => {
   const [isInviting, setIsInviting] = useState(false);
   const [invited, setInvited] = useState(
@@ -144,7 +148,9 @@ export const StartupCard: React.FC<StartupCardProps> = ({
   return (
     <div
       onClick={() => onSelect(startup)}
-      className="group bg-white rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden relative"
+      className={`group bg-white rounded-xl border hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden relative ${
+        isSelected ? "border-indigo-500 ring-1 ring-indigo-500 bg-indigo-50/20" : "border-slate-200 hover:border-indigo-300"
+      }`}
     >
       {/* Toast */}
       {toast && (
@@ -160,6 +166,16 @@ export const StartupCard: React.FC<StartupCardProps> = ({
         {/* Top Header */}
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="flex items-center gap-3 min-w-0">
+            {onToggleSelect && (
+              <input
+                type="checkbox"
+                aria-label={`Select ${startup.name}`}
+                checked={isSelected}
+                onChange={() => onToggleSelect(startup.id)}
+                onClick={(e) => e.stopPropagation()}
+                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0"
+              />
+            )}
             <StartupLogo
               name={startup.name}
               logoUrl={(startup as any).logo_url}

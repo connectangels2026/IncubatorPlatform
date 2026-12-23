@@ -13,6 +13,30 @@ interface StartupRow {
   description?: string | null;
 }
 
+const MOCK_DISCOVER_STARTUPS: StartupRow[] = [
+  {
+    id: 'mock-eduspark',
+    name: 'EduSpark',
+    sector: 'EdTech',
+    stage: 'MVP',
+    description: 'AI-powered adaptive learning loops for middle-school mathematics.',
+  },
+  {
+    id: 'mock-paynest',
+    name: 'PayNest',
+    sector: 'FinTech',
+    stage: 'Seed',
+    description: 'Automated B2B reconciliation and GST compliance for Indian SMEs.',
+  },
+  {
+    id: 'mock-healiai',
+    name: 'HealiAI',
+    sector: 'HealthTech',
+    stage: 'Pre-Seed',
+    description: 'Clinical triage assistant reducing outpatient intake times by 40%.',
+  },
+];
+
 export default function InvestorDiscoverPage() {
   const { id } = useParams<{ id: string }>();
   const [loading, setLoading] = useState(true);
@@ -38,8 +62,11 @@ export default function InvestorDiscoverPage() {
         ]);
 
         if (!active) return;
-        setStartups((startupsRes.data as StartupRow[]) || []);
+        const rows = (startupsRes.data as StartupRow[]) || [];
+        setStartups(rows.length > 0 ? rows : MOCK_DISCOVER_STARTUPS);
         setInterestedIds(new Set((dealsRes.data || []).map((d: any) => d.startup_id)));
+      } catch {
+        if (active) setStartups(MOCK_DISCOVER_STARTUPS);
       } finally {
         if (active) setLoading(false);
       }

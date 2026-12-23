@@ -34,25 +34,44 @@ export const signUp = async (email: string, password?: string) => {
               error: null,
             };
           }
+          if (adminResult.error) {
+            return {
+              data: { user: null, session: null },
+              error: adminResult.error,
+            };
+          }
         }
       }
 
       return result;
     } catch (err: any) {
       // In case supabase.auth.signUp throws AuthRetryableFetchError
-      const adminResult = await supabaseAdmin.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-      });
+      try {
+        const adminResult = await supabaseAdmin.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: true,
+        });
 
-      if (!adminResult.error && adminResult.data?.user) {
+        if (!adminResult.error && adminResult.data?.user) {
+          return {
+            data: {
+              user: adminResult.data.user,
+              session: null,
+            },
+            error: null,
+          };
+        }
+        if (adminResult.error) {
+          return {
+            data: { user: null, session: null },
+            error: adminResult.error,
+          };
+        }
+      } catch (adminErr: any) {
         return {
-          data: {
-            user: adminResult.data.user,
-            session: null,
-          },
-          error: null,
+          data: { user: null, session: null },
+          error: adminErr || err,
         };
       }
       return {
@@ -98,7 +117,7 @@ export const resetPassword = async (email: string) => {
   const siteUrl =
     process.env.NEXT_PUBLIC_SITE_URL ||
     (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000');
-  const redirectTo = `${siteUrl}/auth/reset-password`;
+  const redirectTo = 'https://incubationplatform.netlify.app/reset-password';
 
   try {
     const result = await supabase.auth.resetPasswordForEmail(trimmedEmail, {

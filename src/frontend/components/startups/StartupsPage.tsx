@@ -420,6 +420,8 @@ export const StartupsPage: React.FC = () => {
 
   // Quick Action Modal states
   const [isMentorModalOpen, setIsMentorModalOpen] = useState(false);
+  const [isBulkMentorMode, setIsBulkMentorMode] = useState(false);
+  const [selectedBulkIds, setSelectedBulkIds] = useState<string[]>([]);
   const [isInvestorModalOpen, setIsInvestorModalOpen] = useState(false);
   const [isCoIncubatorModalOpen, setIsCoIncubatorModalOpen] = useState(false);
   const [preselectedPartnerForAction, setPreselectedPartnerForAction] = useState<any>(null);
@@ -1675,14 +1677,51 @@ export const StartupsPage: React.FC = () => {
   };
 
   // Handle Add New Startup
+  const getTodayLocalISO = () => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const normalizeIndianPhone = (raw: string) => {
+    let digits = raw.replace(/\D/g, '');
+    if (digits.startsWith('91') && digits.length > 10) digits = digits.slice(2);
+    if (digits.startsWith('0') && digits.length > 10) digits = digits.slice(1);
+    return digits.slice(0, 10);
+  };
+
   const handleOnboardSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isOnboardingLoading) return;
     setOnboardError(null);
 
-    if (!onboardForm.name.trim() || !onboardForm.founder.trim() || !onboardForm.founderEmail.trim() || !onboardForm.startupType) {
+    const cleanName = onboardForm.name.trim().replace(/\s+/g, ' ');
+    const cleanFounder = onboardForm.founder.trim().replace(/\s+/g, ' ');
+    const cleanEmail = onboardForm.founderEmail.trim().toLowerCase();
+    const cleanPhoneDigits = normalizeIndianPhone(onboardForm.founderPhone);
+    const cleanPitch = onboardForm.pitch.trim().slice(0, 300);
+
+    if (!cleanName || !cleanFounder || !cleanEmail || !onboardForm.startupType) {
       setOnboardError("Please provide Startup Name, Startup Type, Founder Name, and Email.");
       showToast("Please provide Startup Name, Startup Type, Founder Name, and Email.", 'error');
+      return;
+    }
+    if (cleanName.length < 2 || cleanName.length > 60) {
+      setOnboardError("Startup name must be between 2 and 60 characters.");
+      return;
+    }
+    if (!/^[a-zA-Z\s.'-]+$/.test(cleanFounder)) {
+      setOnboardError("Founder name may only contain letters, spaces, and .' -");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setOnboardError("Enter a valid founder email address.");
+      return;
+    }
+    if (onboardForm.founderPhone.trim() && !/^[6-9]\d{9}$/.test(cleanPhoneDigits)) {
+      setOnboardError("Enter a valid 10-digit mobile number.");
       return;
     }
     if (duplicateNameError) {
@@ -1690,12 +1729,17 @@ export const StartupsPage: React.FC = () => {
       return;
     }
 
+    const todayLocal = getTodayLocalISO();
     const registrationDate = onboardForm.useTodayAsRegistration
-      ? new Date().toISOString().split('T')[0]
+      ? todayLocal
       : onboardForm.incubationStartDate;
     if (!registrationDate || !/^\d{4}-\d{2}-\d{2}$/.test(registrationDate) || Number.isNaN(new Date(registrationDate).getTime())) {
       setOnboardError("Please select a valid incubation registration date.");
       showToast("Please select a valid incubation registration date.", 'error');
+      return;
+    }
+    if (registrationDate > todayLocal) {
+      setOnboardError("Registration date cannot be in the future.");
       return;
     }
 
@@ -1729,15 +1773,15 @@ export const StartupsPage: React.FC = () => {
           founder_name: onboardForm.founder.trim(),
           email: onboardForm.founderEmail.trim(),
           founder_email: onboardForm.founderEmail.trim(),
-          contact: onboardForm.founderPhone.trim() || null,
-          founder_phone: onboardForm.founderPhone.trim() || null,
+          contact: cleanPhoneDigits ? `+91${cleanPhoneDigits}` : null,
+          founder_phone: cleanPhoneDigits ? `+91${cleanPhoneDigits}` : null,
           sector: onboardForm.industry.trim() || null,
           industry: onboardForm.industry.trim() || null,
           stage: onboardForm.stage || 'Idea',
           track: onboardForm.startupType,
           startup_type: onboardForm.startupType,
           status: (onboardForm.status || 'Pending').toLowerCase(),
-          description: onboardForm.pitch.trim() || null,
+          description: cleanPitch || null,
           incubation_start_date: registrationDate,
           organization_id: orgId,
         },
@@ -2402,6 +2446,12 @@ export const StartupsPage: React.FC = () => {
                 onCoIncubatorClick={handleTriggerAddCoIncubator}
                 onStatusChange={handleStatusChange}
                 onAssignDashboard={(startup) => setAssignModalStartup(startup)}
+                selectedIds={selectedBulkIds}
+                onToggleSelect={(id) =>
+                  setSelectedBulkIds((prev) =>
+                    prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                  )
+                }
               />
             ) : (
               <StartupList
@@ -2412,7 +2462,44 @@ export const StartupsPage: React.FC = () => {
                 onCoIncubatorClick={handleTriggerAddCoIncubator}
                 onStatusChange={handleStatusChange}
                 onAssignDashboard={(startup) => setAssignModalStartup(startup)}
+                selectedIds={selectedBulkIds}
+                onToggleSelect={(id) =>
+                  setSelectedBulkIds((prev) =>
+                    prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                  )
+                }
+                onToggleSelectAll={() => {
+                  const pageIds = displayedStartups.map((s) => s.id);
+                  const allSelected = pageIds.length > 0 && pageIds.every((id) => selectedBulkIds.includes(id));
+                  setSelectedBulkIds(allSelected ? [] : pageIds);
+                }}
               />
+            )}
+
+            {/* Sticky Bulk Action Bar */}
+            {selectedBulkIds.length > 0 && (
+              <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[95] bg-[#1A2151] text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-4 border border-white/10 text-xs">
+                <span className="font-semibold whitespace-nowrap">
+                  {selectedBulkIds.length} selected
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsBulkMentorMode(true);
+                    setIsMentorModalOpen(true);
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white font-semibold cursor-pointer transition-colors"
+                >
+                  Allocate Mentor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBulkIds([])}
+                  className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium cursor-pointer transition-colors"
+                >
+                  Clear
+                </button>
+              </div>
             )}
 
             {/* Pagination Controls */}
@@ -2513,9 +2600,49 @@ export const StartupsPage: React.FC = () => {
       {/* Action Modals */}
       <AllocateMentorModal
         isOpen={isMentorModalOpen}
-        onClose={() => setIsMentorModalOpen(false)}
-        onAllocate={handleConfirmAllocateMentor}
+        onClose={() => {
+          setIsMentorModalOpen(false);
+          setIsBulkMentorMode(false);
+        }}
+        onAllocate={async (mentor) => {
+          if (isBulkMentorMode && selectedBulkIds.length > 0) {
+            try {
+              const res = await apiClient.post("/incubator/mentors/bulk-allocate", {
+                startup_ids: selectedBulkIds,
+                mentor_id: mentor.mentor_id,
+                mentor_type: mentor.type,
+                domain: mentor.domain,
+                notes: mentor.feedback || "",
+              });
+              const d = res.data || {};
+              const skippedReasons = Array.isArray(d.skipped) && d.skipped.length > 0
+                ? ` (${d.skipped.map((s: any) => s.startup_name).join(", ")})`
+                : "";
+              showToast?.(
+                `Sent ${d.sent_count || 0} request(s), skipped ${d.skipped_count || 0}${skippedReasons}, failed ${d.failed_count || 0}.`,
+                d.sent_count > 0 ? "success" : "error"
+              );
+              setSelectedBulkIds([]);
+              setReloadTick((t) => t + 1);
+            } catch (err: any) {
+              showToast?.(err?.response?.data?.error || "Bulk allocation failed", "error");
+              throw err;
+            }
+            return;
+          }
+          await handleConfirmAllocateMentor(mentor);
+        }}
         startupName={targetStartupForAction?.name || "Startup"}
+        selectedStartups={
+          isBulkMentorMode
+            ? displayedStartups
+                .filter((s) => selectedBulkIds.includes(s.id))
+                .map((s) => ({ id: s.id, name: s.name }))
+            : undefined
+        }
+        onRemoveStartup={(id) =>
+          setSelectedBulkIds((prev) => prev.filter((x) => x !== id))
+        }
       />
 
       <AllocateInvestorModal
@@ -2751,13 +2878,30 @@ export const StartupsPage: React.FC = () => {
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Contact / phone</label>
-                  <input
-                    type="tel"
-                    placeholder="+1 (555) 000-0000"
-                    value={onboardForm.founderPhone}
-                    onChange={(e) => setOnboardForm({ ...onboardForm, founderPhone: e.target.value })}
-                    className="w-full h-10 text-xs px-2.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
+                  <div className="flex items-center h-10 rounded-lg border border-slate-200 overflow-hidden focus-within:ring-2 focus-within:ring-indigo-500 bg-white">
+                    <span className="px-2.5 h-full inline-flex items-center bg-slate-50 border-r border-slate-200 text-xs font-medium text-slate-600 select-none">
+                      +91
+                    </span>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="9876543210"
+                      value={onboardForm.founderPhone}
+                      onChange={(e) =>
+                        setOnboardForm({ ...onboardForm, founderPhone: normalizeIndianPhone(e.target.value) })
+                      }
+                      onPaste={(e) => {
+                        e.preventDefault();
+                        const pasted = e.clipboardData.getData('text');
+                        setOnboardForm({ ...onboardForm, founderPhone: normalizeIndianPhone(pasted) });
+                      }}
+                      className="w-full h-full text-xs px-2.5 text-slate-800 focus:outline-none"
+                    />
+                  </div>
+                  {onboardForm.founderPhone && !/^[6-9]\d{9}$/.test(onboardForm.founderPhone) && (
+                    <p className="text-[11px] text-rose-600 mt-1">Enter a valid 10-digit mobile number</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">Stage</label>
@@ -2797,7 +2941,8 @@ export const StartupsPage: React.FC = () => {
                 <div className="flex items-center gap-3">
                   <input
                     type="date"
-                    value={onboardForm.useTodayAsRegistration ? new Date().toISOString().split('T')[0] : onboardForm.incubationStartDate}
+                    max={getTodayLocalISO()}
+                    value={onboardForm.useTodayAsRegistration ? getTodayLocalISO() : onboardForm.incubationStartDate}
                     onChange={(e) => setOnboardForm({ ...onboardForm, incubationStartDate: e.target.value })}
                     disabled={onboardForm.useTodayAsRegistration}
                     className="h-10 text-xs px-2.5 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-50 disabled:text-slate-500"
@@ -2818,9 +2963,13 @@ export const StartupsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs text-slate-500 mb-1">Elevator pitch / tagline</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs text-slate-500">Elevator pitch / tagline</label>
+                  <span className="text-[11px] text-slate-400 tabular-nums">{onboardForm.pitch.length}/300</span>
+                </div>
                 <textarea
                   rows={2}
+                  maxLength={300}
                   value={onboardForm.pitch}
                   onChange={(e) => setOnboardForm({ ...onboardForm, pitch: e.target.value })}
                   placeholder="One sentence description of the product and value proposition..."

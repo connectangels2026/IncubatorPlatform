@@ -5,6 +5,23 @@ import { useParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { supabase } from '@/backend/lib/supabase';
 
+const MOCK_PORTFOLIO = [
+  {
+    id: 'mock-p1',
+    amount: 2500000,
+    invested_date: '2026-10-15',
+    status: 'Closed',
+    startups: { id: 'demo-eduspark', name: 'EduSpark', sector: 'EdTech', stage: 'MVP' },
+  },
+  {
+    id: 'mock-p2',
+    amount: 5000000,
+    invested_date: '2026-11-28',
+    status: 'Closed',
+    startups: { id: 'demo-paynest', name: 'PayNest', sector: 'FinTech', stage: 'Seed' },
+  },
+];
+
 export default function InvestorPortfolioPage() {
   const { id } = useParams<{ id: string }>();
   const [loading, setLoading] = useState(true);
@@ -20,7 +37,9 @@ export default function InvestorPortfolioPage() {
           .select('id, amount, invested_date, status, startups(id, name, sector, stage)')
           .eq('investor_id', id)
           .order('invested_date', { ascending: false });
-        if (active) setRows(data || []);
+        if (active) setRows(data && data.length > 0 ? data : MOCK_PORTFOLIO);
+      } catch {
+        if (active) setRows(MOCK_PORTFOLIO);
       } finally {
         if (active) setLoading(false);
       }

@@ -61,6 +61,35 @@ export interface MentorItem {
   active: boolean;
 }
 
+function MentorAvatar({ src, name }: { src?: string | null; name: string }) {
+  const [failed, setFailed] = useState(false);
+  const cleanSrc = typeof src === 'string' ? src.trim() : '';
+  const initials = (name || 'M')
+    .trim()
+    .split(/\s+/)
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
+  if (!cleanSrc || failed) {
+    return (
+      <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-700 ring-1 ring-slate-200 flex items-center justify-center text-[11px] font-semibold shrink-0">
+        {initials}
+      </div>
+    );
+  }
+
+  return (
+    <img
+      className="w-8 h-8 rounded-full object-cover ring-1 ring-slate-200 shrink-0"
+      src={cleanSrc}
+      alt={name}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export default function MentorsHubPage() {
   const router = useRouter();
   const { logout } = useAuth();
@@ -206,8 +235,9 @@ export default function MentorsHubPage() {
       } else {
         setMentors([]);
       }
-    } catch {
+    } catch (err: any) {
       setMentors([]);
+      showToast(err?.response?.data?.error || 'Failed to load mentors.', 'error');
     } finally {
       setIsLoading(false);
     }
@@ -368,11 +398,11 @@ export default function MentorsHubPage() {
         linkedin_url: addForm.linkedin,
       });
       showToast('Mentor invitation sent successfully!', 'success');
-    } catch {
-      showToast('Mentor created in directory!', 'success');
-    } finally {
-      setMentors((prev) => [newMentorItem, ...prev]);
+      await fetchMentors();
       setIsAddModalOpen(false);
+    } catch (err: any) {
+      showToast(err?.response?.data?.error || 'Failed to add mentor.', 'error');
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -393,31 +423,11 @@ export default function MentorsHubPage() {
         linkedin_url: editForm.linkedin,
       });
       showToast('Mentor profile updated successfully!', 'success');
-    } catch {
-      showToast('Profile updated in session!', 'info');
-    } finally {
-      setMentors((prev) =>
-        prev.map((m) =>
-          m.id === editForm.id
-            ? {
-                ...m,
-                name: editForm.name,
-                role: editForm.role,
-                company: editForm.company,
-                email: editForm.email,
-                mentorType: editForm.mentorType,
-                primaryExpertise: editForm.primaryExpertise,
-                specializationDetails: editForm.specializationDetails,
-                expertise: editForm.mentorType === 'SME' && editForm.primaryExpertise
-                  ? [{ name: editForm.primaryExpertise, type: 'purple' }, ...editForm.selectedExpertise.map((name) => ({ name, type: 'blue' as const }))]
-                  : editForm.selectedExpertise.map((name) => ({ name, type: 'blue' as const })),
-                maxHoursPerMonth: editForm.maxHours,
-                linkedinUrl: editForm.linkedin,
-              }
-            : m
-        )
-      );
+      await fetchMentors();
       setIsEditModalOpen(false);
+    } catch (err: any) {
+      showToast(err?.response?.data?.error || 'Failed to update mentor profile.', 'error');
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -710,11 +720,7 @@ export default function MentorsHubPage() {
                           {/* Name & Org */}
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-3">
-                              <img
-                                className="w-8 h-8 rounded-full object-cover ring-1 ring-slate-200"
-                                src={m.avatar}
-                                alt={m.name}
-                              />
+                              <MentorAvatar src={m.avatar} name={m.name} />
                               <div>
                                 <div className="font-medium text-slate-900 flex items-center gap-1.5 flex-wrap">
                                   <span>{m.name}</span>

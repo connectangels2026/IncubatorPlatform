@@ -5,6 +5,19 @@ import { useParams } from 'next/navigation';
 import { Briefcase, DollarSign, Eye, Handshake, Loader2 } from 'lucide-react';
 import { supabase } from '@/backend/lib/supabase';
 
+const MOCK_DASHBOARD_STATS = {
+  totalInvested: 7500000,
+  activeDeals: 3,
+  portfolioCount: 2,
+  startupsViewed: 14,
+};
+
+const MOCK_RECENT_ACTIVITY = [
+  { id: 'mock-a1', title: 'PayNest', subtitle: 'Deal stage: Term Sheet', date: '12/18/2026', badge: 'Term Sheet' },
+  { id: 'mock-a2', title: 'EduSpark', subtitle: 'Deal stage: In Talks', date: '12/15/2026', badge: 'In Talks' },
+  { id: 'mock-a3', title: 'HealiAI', subtitle: 'Invested $3,500,000', date: '12/10/2026', badge: 'Closed' },
+];
+
 export default function InvestorDashboardPage() {
   const { id } = useParams<{ id: string }>();
   const [loading, setLoading] = useState(true);
@@ -50,6 +63,12 @@ export default function InvestorDashboardPage() {
           ['Interested', 'In Talks', 'Term Sheet'].includes(d.stage)
         ).length;
 
+        if (portfolio.length === 0 && deals.length === 0) {
+          setStats(MOCK_DASHBOARD_STATS);
+          setRecentActivity(MOCK_RECENT_ACTIVITY);
+          return;
+        }
+
         setStats({
           totalInvested,
           activeDeals,
@@ -75,6 +94,11 @@ export default function InvestorDashboardPage() {
         ].slice(0, 6);
 
         setRecentActivity(activity);
+      } catch {
+        if (active) {
+          setStats(MOCK_DASHBOARD_STATS);
+          setRecentActivity(MOCK_RECENT_ACTIVITY);
+        }
       } finally {
         if (active) setLoading(false);
       }

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { MentorStartupDrawer } from './MentorStartupDrawer';
+import { SessionReportModal } from './SessionReportModal';
 import {
   Activity,
   Bell,
@@ -35,7 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import { Sidebar, NavItem } from '@/frontend/components/layouts/Sidebar';
-import { PublishedPoliciesView } from '@/frontend/components/policies/PublishedPoliciesView';
+import MentorPoliciesView from '@/frontend/components/mentor/MentorPoliciesView';
 import { useAuth } from '@/frontend/context/AuthContext';
 import { supabase } from '@/backend/lib/supabase';
 import { apiClient } from '@/services/apiClient';
@@ -646,7 +647,7 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
                   onRefresh={loadDashboard}
                 />
               )}
-              {currentRoute === 'policies' && <PublishedPoliciesView />}
+              {currentRoute === 'policies' && <MentorPoliciesView />}
               {currentRoute === 'profile' && (
                 <ProfileView
                   userInfo={userInfo}
@@ -1466,12 +1467,75 @@ function DashboardView({
 /* ==========================================================================
    PAGE 2: /mentor/sessions
    ========================================================================== */
+const DEMO_SESSION_REPORTS = [
+  {
+    id: 'demo-rep-1',
+    session_id: 'demo-s1',
+    startup_id: 'demo-eduspark',
+    startup_name: 'EduSpark',
+    session_date: '2026-12-09',
+    discussion_topics: '[DEMO] Customer discovery findings and Grade 8 Math MVP scope.',
+    key_challenges: 'Retention drop-off after day 3 in early student prototypes.',
+    advice_provided: 'Focus on 5-minute adaptive loops and test with 20 pilot students first.',
+    progress_since_last: 'Completed 30 student discovery interviews.',
+    action_items: [
+      { title: 'Ship clickable prototype for Grade 8 Math', dueDate: '2026-12-22' },
+      { title: 'Share pilot feedback summary', dueDate: '2026-12-26' },
+    ],
+    next_meeting_recommendation: 'Review pilot retention metrics in 2 weeks.',
+    progress_status: 'On track',
+    status: 'submitted',
+    submitted_at: new Date().toISOString(),
+    founder_feedback: {
+      rating: 4,
+      comment: 'Super clear feedback on tightening our pilot loop!',
+      created_at: new Date().toISOString(),
+    },
+  },
+  {
+    id: 'demo-rep-2',
+    session_id: 'demo-s2',
+    startup_id: 'demo-paynest',
+    startup_name: 'PayNest',
+    session_date: '2026-12-12',
+    discussion_topics: '[DEMO] Compliance milestones and banking partner KYC timeline.',
+    key_challenges: 'Waiting on PA/PG compliance sign-off.',
+    advice_provided: 'Keep enterprise onboarding paused until KYC clears; prep sandbox demos.',
+    progress_since_last: 'Integrated Tally & Zoho Books sandbox.',
+    action_items: [{ title: 'Complete RBI compliance checklist', dueDate: '2026-12-30' }],
+    next_meeting_recommendation: 'Follow up after compliance audit.',
+    progress_status: 'Needs attention',
+    status: 'submitted',
+    submitted_at: new Date().toISOString(),
+    founder_feedback: null,
+  },
+];
+
 function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh }: any) {
-  const [activeTab, setActiveTab] = useState<'Requests' | 'Upcoming' | 'Past'>('Upcoming');
+  const [activeTab, setActiveTab] = useState<'Requests' | 'Upcoming' | 'Past' | 'Reports'>('Upcoming');
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
   const [selectedStartupFilter, setSelectedStartupFilter] = useState('All');
   const [selectedSessionDrawer, setSelectedSessionDrawer] = useState<any | null>(null);
   const [notesDraft, setNotesDraft] = useState('');
+  const [reports, setReports] = useState<any[]>(DEMO_SESSION_REPORTS);
+  const [reportModalTarget, setReportModalTarget] = useState<{ session: any; existing?: any; readOnly?: boolean } | null>(null);
+
+  useEffect(() => {
+    apiClient
+      .get('/mentor/session-reports')
+      .then((res) => {
+        if (Array.isArray(res.data?.data) && res.data.data.length > 0) {
+          setReports(
+            res.data.data.map((r: any) => ({
+              ...r,
+              startup_name: r.startups?.startup_name || r.startup_name || 'Startup',
+              session_date: r.mentorship_sessions?.scheduled_date || r.session_date || '',
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (selectedSessionDrawer) {
@@ -1484,8 +1548,9 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
       Requests: sessions.filter((s: any) => s.status === 'Pending').length,
       Upcoming: sessions.filter((s: any) => s.status === 'Confirmed').length,
       Past: sessions.filter((s: any) => s.status === 'Completed' || s.status === 'Declined').length,
+      Reports: reports.length,
     }),
-    [sessions]
+    [sessions, reports]
   );
 
   const filteredSessions = useMemo(() => {
@@ -1544,7 +1609,7 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
 
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center space-x-1 bg-slate-100 p-1 rounded-lg self-start">
-          {(['Requests', 'Upcoming', 'Past'] as const).map((tab) => (
+          {(['Requests', 'Upcoming', 'Past', 'Reports'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -1604,7 +1669,98 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
         </div>
       </div>
 
-      {viewMode === 'calendar' ? (
+      {activeTab === 'Reports' ? (
+        <div className="space-y-3">
+          {reports.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-xs text-slate-500">
+              No session reports submitted yet.
+            </div>
+          ) : (
+            reports.map((rep: any) => {
+              const submittedMs = rep.submitted_at ? new Date(rep.submitted_at).getTime() : 0;
+              const canEdit =
+                rep.status === 'draft' || (submittedMs > 0 && Date.now() - submittedMs <= 24 * 60 * 60 * 1000);
+              return (
+                <div
+                  key={rep.id}
+                  className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-sm text-[#1A2151]">{rep.startup_name || 'Startup'}</span>
+                      <span className="text-slate-400">· {rep.session_date}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                          rep.status === 'submitted'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                        }`}
+                      >
+                        {rep.status}
+                      </span>
+                      {rep.progress_status && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            rep.progress_status === 'On track'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : rep.progress_status === 'Behind'
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}
+                        >
+                          {rep.progress_status}
+                        </span>
+                      )}
+                      {rep.founder_feedback ? (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold">
+                          ★ {rep.founder_feedback.rating}/5 Founder
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-medium">
+                          Awaiting founder rating
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-slate-600 line-clamp-2">{rep.discussion_topics || 'Draft report'}</p>
+                    {rep.founder_feedback?.comment && (
+                      <p className="text-[11px] text-slate-500 italic line-clamp-1">
+                        &ldquo;{rep.founder_feedback.comment}&rdquo;
+                      </p>
+                    )}
+                    {Array.isArray(rep.action_items) && rep.action_items.length > 0 && (
+                      <p className="text-[11px] text-slate-400">
+                        {rep.action_items.length} action {rep.action_items.length === 1 ? 'item' : 'items'}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setReportModalTarget({
+                          session: {
+                            id: rep.session_id,
+                            startupId: rep.startup_id,
+                            startupName: rep.startup_name || 'Startup',
+                            date: rep.session_date || '',
+                          },
+                          existing: rep,
+                          readOnly: !canEdit,
+                        })
+                      }
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
+                    >
+                      {canEdit ? 'View / Edit' : 'View'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+
+        </div>
+      ) : viewMode === 'calendar' ? (
         <div className="bg-white border border-slate-200 rounded-xl p-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {filteredSessions.length === 0 ? (
@@ -1687,12 +1843,53 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
                         {session.status === 'Confirmed' && (
                           <button
                             type="button"
-                            onClick={() => updateSessionStatus(session.id, 'completed')}
-                            className="px-2.5 py-1 text-xs bg-[#2563EB] text-white rounded hover:bg-blue-700"
+                            onClick={async () => {
+                              await updateSessionStatus(session.id, 'completed');
+                              setReportModalTarget({
+                                session: {
+                                  id: session.id,
+                                  startupId: session.startupId,
+                                  startupName: session.startupName,
+                                  date: session.date,
+                                  discussionTopics: session.discussionTopics || session.agenda || '',
+                                  keyChallenges: session.keyChallenges || '',
+                                  progressSinceLast: session.progressSinceLast || '',
+                                },
+                              });
+                            }}
+                            className="px-2.5 py-1 text-xs bg-[#2563EB] text-white rounded hover:bg-blue-700 cursor-pointer"
                           >
                             Mark done
                           </button>
                         )}
+                        {session.status === 'Completed' && (() => {
+                          const existing = reports.find((r: any) => r.session_id === session.id);
+                          const submittedMs = existing?.submitted_at ? new Date(existing.submitted_at).getTime() : 0;
+                          const canEdit =
+                            !existing ||
+                            existing.status === 'draft' ||
+                            (submittedMs > 0 && Date.now() - submittedMs <= 24 * 60 * 60 * 1000);
+                          return (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReportModalTarget({
+                                  session: {
+                                    id: session.id,
+                                    startupId: session.startupId,
+                                    startupName: session.startupName,
+                                    date: session.date,
+                                  },
+                                  existing,
+                                  readOnly: !canEdit,
+                                })
+                              }
+                              className="px-2.5 py-1 text-xs bg-blue-50 text-[#2563EB] border border-blue-200 rounded hover:bg-blue-100 font-medium cursor-pointer"
+                            >
+                              {existing ? (canEdit ? 'Edit Report' : 'View Report') : 'Submit Report'}
+                            </button>
+                          );
+                        })()}
                         <button
                           type="button"
                           onClick={() => setSelectedSessionDrawer(session)}
@@ -1711,6 +1908,26 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
       )}
 
       {/* Session Detail Side Drawer */}
+      {reportModalTarget && (
+        <SessionReportModal
+          session={reportModalTarget.session}
+          existingReport={reportModalTarget.existing}
+          readOnly={reportModalTarget.readOnly}
+          onClose={() => setReportModalTarget(null)}
+          onSaved={(saved) => {
+            setReports((prev) => {
+              const idx = prev.findIndex((x) => x.session_id === saved.session_id);
+              if (idx >= 0) {
+                const next = [...prev];
+                next[idx] = saved;
+                return next;
+              }
+              return [saved, ...prev];
+            });
+          }}
+        />
+      )}
+
       {selectedSessionDrawer && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end">
           <div className="bg-white w-full max-w-xl h-full shadow-2xl flex flex-col justify-between overflow-y-auto p-6 space-y-6">

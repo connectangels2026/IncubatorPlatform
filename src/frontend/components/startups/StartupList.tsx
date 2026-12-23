@@ -14,6 +14,9 @@ interface StartupListProps {
   onStatusChange?: (startup: StartupItem, status: "Pending" | "Active" | "Inactive" | "Exited") => void;
   onInviteFounder?: (startup: StartupItem) => void;
   onAssignDashboard?: (startup: StartupItem) => void;
+  selectedIds?: string[];
+  onToggleSelect?: (id: string) => void;
+  onToggleSelectAll?: () => void;
 }
 
 export const StartupList: React.FC<StartupListProps> = ({
@@ -25,6 +28,9 @@ export const StartupList: React.FC<StartupListProps> = ({
   onStatusChange,
   onInviteFounder,
   onAssignDashboard,
+  selectedIds = [],
+  onToggleSelect,
+  onToggleSelectAll,
 }) => {
   const [invitingId, setInvitingId] = useState<string | null>(null);
   const [invitedIds, setInvitedIds] = useState<Record<string, boolean>>({});
@@ -150,6 +156,15 @@ export const StartupList: React.FC<StartupListProps> = ({
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium text-xs">
+                <th className="py-3 pl-4 pr-1 w-8">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all startups on page"
+                    checked={startups.length > 0 && startups.every((s) => selectedIds.includes(s.id))}
+                    onChange={() => onToggleSelectAll?.()}
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                </th>
                 <th className="py-3 px-4">Startup</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Stage</th>
@@ -170,8 +185,17 @@ export const StartupList: React.FC<StartupListProps> = ({
                   <tr
                     key={startup.id}
                     onClick={() => onSelectStartup(startup)}
-                    className="hover:bg-slate-50/60 transition-colors cursor-pointer group"
+                    className={`hover:bg-slate-50/60 transition-colors cursor-pointer group ${selectedIds.includes(startup.id) ? "bg-indigo-50/40" : ""}`}
                   >
+                    <td className="py-3.5 pl-4 pr-1 w-8" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${startup.name}`}
+                        checked={selectedIds.includes(startup.id)}
+                        onChange={() => onToggleSelect?.(startup.id)}
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                      />
+                    </td>
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 font-bold flex items-center justify-center shrink-0 border border-indigo-100 text-xs">
