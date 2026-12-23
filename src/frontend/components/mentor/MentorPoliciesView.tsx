@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Shield,
   FileText,
@@ -14,12 +14,16 @@ import {
   Clock,
   Download,
   AlertCircle,
+  Loader2,
+  RefreshCw,
 } from 'lucide-react';
+import { apiClient } from '@/services/apiClient';
 
 type PolicyStatus = 'pending' | 'accepted' | 'rejected';
 
-interface MockMentorPolicy {
+interface MentorPolicyItem {
   id: string;
+  policy_id: string;
   title: string;
   category: string;
   version: string;
@@ -28,142 +32,25 @@ interface MockMentorPolicy {
   status: PolicyStatus;
   description: string;
   body: string;
-  icon: 'shield' | 'lock' | 'users' | 'graduation' | 'file';
   signedName?: string;
   respondedDate?: string;
   rejectionReason?: string;
 }
 
-const INITIAL_POLICIES: MockMentorPolicy[] = [
-  {
-    id: 'pol-mentor-agreement',
-    title: 'Mentor Agreement',
-    category: 'Governance',
-    version: 'v1.0',
-    publishedBy: 'Incubator 1',
-    publishedDate: '2026-12-10',
-    status: 'pending',
-    icon: 'file',
-    description: 'Core mentorship engagement terms, responsibilities, and advisory scope.',
-    body: `MENTOR AGREEMENT
-Effective Date: 2026-12-10
-Organization: Incubator 1
-
-1. Role & Scope
-Mentors provide non-binding strategic guidance to assigned startups without creating an employment or fiduciary relationship with Incubator 1.
-
-2. Commitment
-Mentors agree to attend scheduled sessions, submit concise post-session reports, and notify startups promptly when rescheduling is required.
-
-3. Termination
-Either party may terminate this engagement with 14 days written notice.`,
-  },
-  {
-    id: 'pol-mentor-nda',
-    title: 'Mentor NDA',
-    category: 'Legal & IP',
-    version: 'v1.0',
-    publishedBy: 'Incubator 1',
-    publishedDate: '2026-12-12',
-    status: 'pending',
-    icon: 'lock',
-    description: 'Non-disclosure terms protecting startup pitch decks, metrics, and IP.',
-    body: `MENTOR NON-DISCLOSURE AGREEMENT (NDA)
-Effective Date: 2026-12-12
-Organization: Incubator 1
-
-1. Confidential Information
-All non-public startup decks, financials, code, and strategy discussed in mentorship sessions remain strictly confidential.
-
-2. Use Restrictions
-Mentors will use Confidential Information solely to advise assigned startups and will not disclose or exploit it commercially.`,
-  },
-  {
-    id: 'pol-code-of-conduct',
-    title: 'Code of Conduct',
-    category: 'People',
-    version: 'v1.2',
-    publishedBy: 'Incubator 1',
-    publishedDate: '2026-11-20',
-    status: 'accepted',
-    icon: 'users',
-    signedName: 'Mentor User',
-    respondedDate: '2026-11-22',
-    description: 'Expected professional standards across cohorts, events, and workspaces.',
-    body: `CODE OF CONDUCT
-Effective Date: 2026-11-20
-Organization: Incubator 1
-
-1. Purpose
-Incubator 1 is committed to fostering an inclusive, respectful, and collaborative environment for all founders, mentors, investors, and staff.
-
-2. Expected Behavior
-Treat peers professionally, give constructive feedback, respect shared workspaces, and uphold ethical business practices.`,
-  },
-  {
-    id: 'pol-session-guidelines',
-    title: 'Session Guidelines',
-    category: 'People',
-    version: 'v1.1',
-    publishedBy: 'Incubator 1',
-    publishedDate: '2026-12-01',
-    status: 'rejected',
-    icon: 'graduation',
-    rejectionReason: 'Requesting clarification on the 24-hour post-session report SLA for weekend sessions.',
-    respondedDate: '2026-12-03',
-    description: 'Best practices for preparing, conducting, and reporting mentorship sessions.',
-    body: `MENTORSHIP SESSION GUIDELINES
-Effective Date: 2026-12-01
-Organization: Incubator 1
-
-1. Preparation
-Review the startup agenda, key challenges, and prior action items before each session.
-
-2. Documentation
-Complete the post-session report (advice provided, action items, progress status) within 24 hours of session completion.`,
-  },
-  {
-    id: 'pol-privacy-policy',
-    title: 'Privacy Policy',
-    category: 'Compliance',
-    version: 'v2.0',
-    publishedBy: 'Incubator 1',
-    publishedDate: '2026-11-15',
-    status: 'accepted',
-    icon: 'shield',
-    signedName: 'Mentor User',
-    respondedDate: '2026-11-16',
-    description: 'How founder, mentor, and applicant data is collected, stored, and protected.',
-    body: `PRIVACY POLICY
-Effective Date: 2026-11-15
-Organization: Incubator 1
-
-1. Information We Collect
-Incubator 1 collects information provided during program applications, onboarding, mentor matching, and platform usage.
-
-2. Data Sharing & Security
-We do not sell personal or proprietary startup data. Access is restricted to authorized staff and vetted mentors.`,
-  },
-];
-
-function PolicyIcon({ name }: { name: MockMentorPolicy['icon'] }) {
+function PolicyIcon({ category }: { category: string }) {
   const cls = 'w-5 h-5 text-[#2563EB]';
-  switch (name) {
-    case 'shield':
-      return <Shield className={cls} />;
-    case 'lock':
-      return <Lock className={cls} />;
-    case 'users':
-      return <Users className={cls} />;
-    case 'graduation':
-      return <GraduationCap className={cls} />;
-    default:
-      return <FileText className={cls} />;
-  }
+  const c = category.toLowerCase();
+  if (c.includes('compliance')) return <Shield className={cls} />;
+  if (c.includes('legal') || c.includes('ip')) return <Lock className={cls} />;
+  if (c.includes('people')) return <Users className={cls} />;
+  if (c.includes('guideline')) return <GraduationCap className={cls} />;
+  return <FileText className={cls} />;
 }
 
 export default function MentorPoliciesView() {
-  const [policies, setPolicies] = useState<MockMentorPolicy[]>(INITIAL_POLICIES);
+  const [policies, setPolicies] = useState<MentorPolicyItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'all' | PolicyStatus>('all');
   const [search, setSearch] = useState('');
   const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(null);
@@ -171,12 +58,32 @@ export default function MentorPoliciesView() {
   const [typedName, setTypedName] = useState('');
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
 
   const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
+    setTimeout(() => setToast(null), 3500);
   };
+
+  const fetchPolicies = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await apiClient.get('/mentor/policies');
+      const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+      setPolicies(rows);
+    } catch (err: any) {
+      setLoadError(err?.response?.data?.error || 'Failed to load policies.');
+      setPolicies([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchPolicies();
+  }, [fetchPolicies]);
 
   const counts = useMemo(
     () => ({
@@ -211,32 +118,82 @@ export default function MentorPoliciesView() {
     setRejectReason('');
   };
 
-  const handleAccept = () => {
-    if (!selectedPolicy || !agreeChecked || !typedName.trim()) return;
-    const today = new Date().toISOString().split('T')[0];
-    setPolicies((prev) =>
-      prev.map((p) =>
-        p.id === selectedPolicy.id
-          ? { ...p, status: 'accepted', signedName: typedName.trim(), respondedDate: today, rejectionReason: undefined }
-          : p
-      )
-    );
-    showToast(`Accepted "${selectedPolicy.title}"`, 'success');
-    setSelectedPolicyId(null);
+  const handleAccept = async () => {
+    if (!selectedPolicy || selectedPolicy.status !== 'pending' || submitting) return;
+    if (!agreeChecked || !typedName.trim()) return;
+
+    setSubmitting(true);
+    try {
+      const res = await apiClient.patch('/mentor/policies', {
+        acceptance_id: selectedPolicy.id,
+        action: 'accept',
+        signature_name: typedName.trim(),
+      });
+      const updated = res.data?.data;
+      const respondedDate = updated?.responded_at
+        ? String(updated.responded_at).slice(0, 10)
+        : new Date().toISOString().split('T')[0];
+
+      setPolicies((prev) =>
+        prev.map((p) =>
+          p.id === selectedPolicy.id
+            ? {
+                ...p,
+                status: 'accepted',
+                signedName: updated?.signature_name || typedName.trim(),
+                respondedDate,
+                rejectionReason: undefined,
+              }
+            : p
+        )
+      );
+      showToast(`Accepted "${selectedPolicy.title}"`, 'success');
+      setSelectedPolicyId(null);
+    } catch (err: any) {
+      showToast(err?.response?.data?.error || 'Failed to accept policy.', 'error');
+      fetchPolicies();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleReject = () => {
-    if (!selectedPolicy || !rejectReason.trim()) return;
-    const today = new Date().toISOString().split('T')[0];
-    setPolicies((prev) =>
-      prev.map((p) =>
-        p.id === selectedPolicy.id
-          ? { ...p, status: 'rejected', rejectionReason: rejectReason.trim(), respondedDate: today, signedName: undefined }
-          : p
-      )
-    );
-    showToast(`Rejected "${selectedPolicy.title}"`, 'error');
-    setSelectedPolicyId(null);
+  const handleReject = async () => {
+    if (!selectedPolicy || selectedPolicy.status !== 'pending' || submitting) return;
+    if (!rejectReason.trim()) return;
+
+    setSubmitting(true);
+    try {
+      const res = await apiClient.patch('/mentor/policies', {
+        acceptance_id: selectedPolicy.id,
+        action: 'reject',
+        reason: rejectReason.trim(),
+      });
+      const updated = res.data?.data;
+      const respondedDate = updated?.responded_at
+        ? String(updated.responded_at).slice(0, 10)
+        : new Date().toISOString().split('T')[0];
+
+      setPolicies((prev) =>
+        prev.map((p) =>
+          p.id === selectedPolicy.id
+            ? {
+                ...p,
+                status: 'rejected',
+                rejectionReason: updated?.rejection_reason || rejectReason.trim(),
+                respondedDate,
+                signedName: undefined,
+              }
+            : p
+        )
+      );
+      showToast(`Rejected "${selectedPolicy.title}"`, 'success');
+      setSelectedPolicyId(null);
+    } catch (err: any) {
+      showToast(err?.response?.data?.error || 'Failed to reject policy.', 'error');
+      fetchPolicies();
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -257,6 +214,15 @@ export default function MentorPoliciesView() {
           <h1 className="text-2xl font-bold text-[#1A2151]">Policies</h1>
           <p className="text-sm text-slate-500 mt-1">Review and accept incubator policies</p>
         </div>
+        <button
+          type="button"
+          onClick={fetchPolicies}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer disabled:opacity-50 self-start sm:self-auto"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          Refresh
+        </button>
       </div>
 
       {/* Stat Cards */}
@@ -326,12 +292,43 @@ export default function MentorPoliciesView() {
         </div>
       </div>
 
-      {/* Grid */}
-      {filtered.length === 0 ? (
+      {/* Error State */}
+      {loadError && (
+        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-center justify-between gap-3 text-xs text-rose-700">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={fetchPolicies}
+            className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 font-semibold hover:bg-rose-100 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Loading Skeletons */}
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 animate-pulse">
+              <div className="flex justify-between">
+                <div className="w-10 h-10 rounded-xl bg-slate-200" />
+                <div className="w-16 h-5 rounded-full bg-slate-200" />
+              </div>
+              <div className="h-4 w-2/3 bg-slate-200 rounded" />
+              <div className="h-3 w-full bg-slate-100 rounded" />
+              <div className="h-3 w-4/5 bg-slate-100 rounded" />
+              <div className="h-8 w-full bg-slate-100 rounded-lg mt-2" />
+            </div>
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-xl p-12 text-center">
           <Shield className="w-10 h-10 text-slate-300 mx-auto mb-3" />
           <p className="text-sm font-semibold text-slate-700">No policies found</p>
-          <p className="text-xs text-slate-500 mt-1">There are no {activeTab === 'all' ? '' : activeTab} policies matching your search.</p>
+          <p className="text-xs text-slate-500 mt-1">
+            There are no {activeTab === 'all' ? '' : activeTab} policies assigned to you yet.
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -347,7 +344,7 @@ export default function MentorPoliciesView() {
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
-                      <PolicyIcon name={p.icon} />
+                      <PolicyIcon category={p.category} />
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 justify-end">
                       {isPending && (
@@ -377,7 +374,7 @@ export default function MentorPoliciesView() {
                         {p.category}
                       </span>
                       <span>{p.version}</span>
-                      <span>· {p.publishedDate}</span>
+                      {p.publishedDate && <span>· {p.publishedDate}</span>}
                     </div>
                   </div>
 
@@ -401,7 +398,7 @@ export default function MentorPoliciesView() {
       {/* Right-side Drawer */}
       {selectedPolicy && (
         <div
-          onClick={() => setSelectedPolicyId(null)}
+          onClick={() => !submitting && setSelectedPolicyId(null)}
           className="fixed inset-0 z-[90] bg-slate-900/45 backdrop-blur-xs flex justify-end"
         >
           <div
@@ -413,13 +410,15 @@ export default function MentorPoliciesView() {
               <div>
                 <h2 className="text-lg font-bold text-[#1A2151]">{selectedPolicy.title}</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {selectedPolicy.version} · Published by {selectedPolicy.publishedBy} on {selectedPolicy.publishedDate}
+                  {selectedPolicy.version} · Published by {selectedPolicy.publishedBy}
+                  {selectedPolicy.publishedDate ? ` on ${selectedPolicy.publishedDate}` : ''}
                 </p>
               </div>
               <button
                 type="button"
+                disabled={submitting}
                 onClick={() => setSelectedPolicyId(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -431,9 +430,13 @@ export default function MentorPoliciesView() {
                 <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 space-y-1">
                   <p className="font-semibold flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4" />
-                    Accepted on {selectedPolicy.respondedDate}
+                    Accepted{selectedPolicy.respondedDate ? ` on ${selectedPolicy.respondedDate}` : ''}
                   </p>
-                  <p>Signed by: <span className="font-semibold">{selectedPolicy.signedName}</span></p>
+                  {selectedPolicy.signedName && (
+                    <p>
+                      Signed by: <span className="font-semibold">{selectedPolicy.signedName}</span>
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -441,9 +444,13 @@ export default function MentorPoliciesView() {
                 <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-1">
                   <p className="font-semibold flex items-center gap-1.5">
                     <XCircle className="w-4 h-4" />
-                    Rejected on {selectedPolicy.respondedDate}
+                    Rejected{selectedPolicy.respondedDate ? ` on ${selectedPolicy.respondedDate}` : ''}
                   </p>
-                  <p>Reason: <span className="italic">{selectedPolicy.rejectionReason}</span></p>
+                  {selectedPolicy.rejectionReason && (
+                    <p>
+                      Reason: <span className="italic">{selectedPolicy.rejectionReason}</span>
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -461,6 +468,7 @@ export default function MentorPoliciesView() {
                       <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                         <input
                           type="checkbox"
+                          disabled={submitting}
                           checked={agreeChecked}
                           onChange={(e) => setAgreeChecked(e.target.checked)}
                           className="rounded border-slate-300"
@@ -469,25 +477,28 @@ export default function MentorPoliciesView() {
                       </label>
                       <input
                         type="text"
+                        disabled={submitting}
                         value={typedName}
                         onChange={(e) => setTypedName(e.target.value)}
                         placeholder="Type your full name as e-signature"
-                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-[#2563EB]"
+                        className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-[#2563EB] disabled:bg-slate-50"
                       />
                       <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
+                          disabled={submitting}
                           onClick={() => setShowRejectBox(true)}
-                          className="px-4 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold cursor-pointer"
+                          className="px-4 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold cursor-pointer disabled:opacity-50"
                         >
                           Reject
                         </button>
                         <button
                           type="button"
-                          disabled={!agreeChecked || !typedName.trim()}
+                          disabled={submitting || !agreeChecked || !typedName.trim()}
                           onClick={handleAccept}
-                          className="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                          className="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                         >
+                          {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                           Accept Policy
                         </button>
                       </div>
@@ -496,25 +507,28 @@ export default function MentorPoliciesView() {
                     <>
                       <textarea
                         rows={2}
+                        disabled={submitting}
                         value={rejectReason}
                         onChange={(e) => setRejectReason(e.target.value)}
                         placeholder="Reason for rejecting this policy (required)..."
-                        className="w-full text-xs p-2.5 rounded-lg border border-rose-200 focus:outline-none focus:border-rose-500"
+                        className="w-full text-xs p-2.5 rounded-lg border border-rose-200 focus:outline-none focus:border-rose-500 disabled:bg-slate-50"
                       />
                       <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
+                          disabled={submitting}
                           onClick={() => setShowRejectBox(false)}
-                          className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-xs font-medium cursor-pointer"
+                          className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-xs font-medium cursor-pointer disabled:opacity-50"
                         >
                           Back
                         </button>
                         <button
                           type="button"
-                          disabled={!rejectReason.trim()}
+                          disabled={submitting || !rejectReason.trim()}
                           onClick={handleReject}
-                          className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                          className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                         >
+                          {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                           Confirm Reject
                         </button>
                       </div>

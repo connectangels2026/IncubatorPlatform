@@ -2611,17 +2611,22 @@ export const StartupsPage: React.FC = () => {
                 startup_ids: selectedBulkIds,
                 mentor_id: mentor.mentor_id,
                 mentor_type: mentor.type,
+                domain: mentor.domain,
                 notes: mentor.feedback || "",
               });
               const d = res.data || {};
+              const skippedReasons = Array.isArray(d.skipped) && d.skipped.length > 0
+                ? ` (${d.skipped.map((s: any) => s.startup_name).join(", ")})`
+                : "";
               showToast?.(
-                `Sent ${d.sent_count || 0} request(s), skipped ${d.skipped_count || 0}, failed ${d.failed_count || 0}.`,
-                "success"
+                `Sent ${d.sent_count || 0} request(s), skipped ${d.skipped_count || 0}${skippedReasons}, failed ${d.failed_count || 0}.`,
+                d.sent_count > 0 ? "success" : "error"
               );
               setSelectedBulkIds([]);
               setReloadTick((t) => t + 1);
             } catch (err: any) {
               showToast?.(err?.response?.data?.error || "Bulk allocation failed", "error");
+              throw err;
             }
             return;
           }

@@ -26,6 +26,7 @@ interface LiveMentorOption {
   currentCount: number;
   capacity: number;
   availabilityHint: string;
+  matchedStartups: string[];
 }
 
 export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
@@ -44,6 +45,7 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
   const [selectedMentorId, setSelectedMentorId] = useState("");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -85,6 +87,7 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
             capacity,
             availabilityHint:
               openSlots > 0 ? `${openSlots} open slots` : "Accepting startups",
+            matchedStartups: Array.isArray(m.matched_startups) ? m.matched_startups : [],
           };
         });
         if (active) {
@@ -143,6 +146,7 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting || !selectedMentor || selectedIsFull || exceedsBulkCapacity) return;
+    setSubmitError(null);
     setSubmitting(true);
     try {
       await onAllocate({
@@ -157,6 +161,10 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
       setNotes("");
       setSearch("");
       onClose();
+    } catch (err: any) {
+      setSubmitError(
+        err?.response?.data?.error || err?.message || "Failed to allocate mentor."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -334,6 +342,11 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
                           {m.availabilityHint}
                         </span>
                       </div>
+                      {m.matchedStartups.length > 0 && (
+                        <p className="text-[11px] text-indigo-600 truncate mt-1">
+                          Assigned: {m.matchedStartups.join(", ")}
+                        </p>
+                      )}
                     </div>
                   </button>
                 );
@@ -354,6 +367,12 @@ export const AllocateMentorModal: React.FC<AllocateMentorModalProps> = ({
               className="w-full text-xs p-2.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
+
+          {submitError && (
+            <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-700">
+              {submitError}
+            </div>
+          )}
 
           {exceedsBulkCapacity && selectedMentor && (
             <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
