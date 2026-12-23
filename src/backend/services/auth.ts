@@ -117,7 +117,7 @@ export const resetPassword = async (email: string) => {
   const siteUrl =
     process.env.NEXT_PUBLIC_SITE_URL ||
     (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000');
-  const redirectTo = `${siteUrl}/auth/reset-password`;
+  const redirectTo = 'https://incubationplatform.netlify.app/reset-password';
 
   try {
     const result = await supabase.auth.resetPasswordForEmail(trimmedEmail, {

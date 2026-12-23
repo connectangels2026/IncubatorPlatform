@@ -164,6 +164,15 @@ export function MentorStartupDrawer({
     loadDetail();
   }, [loadDetail]);
 
+  useEffect(() => {
+    if (!startupId) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [startupId]);
+
   if (!startupId) return null;
 
   const handleSaveFeedback = async (e: React.FormEvent) => {
@@ -230,7 +239,7 @@ export function MentorStartupDrawer({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex justify-end animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-150"
     >
       {toast && (
         <div
@@ -244,12 +253,16 @@ export function MentorStartupDrawer({
 
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white h-full shadow-2xl flex flex-col overflow-hidden transition-all duration-200 md:rounded-l-2xl ${
-          expanded ? 'w-full' : 'w-full md:w-[60vw]'
+        role="dialog"
+        aria-modal="true"
+        className={`bg-white/85 backdrop-blur-xl border border-white/40 shadow-2xl flex flex-col overflow-hidden transition-all duration-200 animate-in zoom-in-95 fade-in ${
+          expanded
+            ? 'w-screen h-screen rounded-none'
+            : 'w-full h-[94vh] rounded-t-2xl sm:w-[95vw] sm:max-w-4xl sm:h-auto sm:max-h-[88vh] sm:rounded-2xl'
         }`}
       >
         {/* Header */}
-        <div className="shrink-0 px-6 py-4 border-b border-slate-200 bg-white space-y-3">
+        <div className="shrink-0 px-6 py-4 border-b border-slate-200/70 bg-gradient-to-r from-indigo-50/90 via-white/80 to-blue-50/90 space-y-3">
           {loading ? (
             <div className="animate-pulse flex items-center justify-between">
               <div className="flex items-center gap-3">
