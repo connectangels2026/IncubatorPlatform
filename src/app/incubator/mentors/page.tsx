@@ -206,8 +206,9 @@ export default function MentorsHubPage() {
       } else {
         setMentors([]);
       }
-    } catch {
+    } catch (err: any) {
       setMentors([]);
+      showToast(err?.response?.data?.error || 'Failed to load mentors.', 'error');
     } finally {
       setIsLoading(false);
     }
@@ -368,11 +369,11 @@ export default function MentorsHubPage() {
         linkedin_url: addForm.linkedin,
       });
       showToast('Mentor invitation sent successfully!', 'success');
-    } catch {
-      showToast('Mentor created in directory!', 'success');
-    } finally {
-      setMentors((prev) => [newMentorItem, ...prev]);
+      await fetchMentors();
       setIsAddModalOpen(false);
+    } catch (err: any) {
+      showToast(err?.response?.data?.error || 'Failed to add mentor.', 'error');
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -393,31 +394,11 @@ export default function MentorsHubPage() {
         linkedin_url: editForm.linkedin,
       });
       showToast('Mentor profile updated successfully!', 'success');
-    } catch {
-      showToast('Profile updated in session!', 'info');
-    } finally {
-      setMentors((prev) =>
-        prev.map((m) =>
-          m.id === editForm.id
-            ? {
-                ...m,
-                name: editForm.name,
-                role: editForm.role,
-                company: editForm.company,
-                email: editForm.email,
-                mentorType: editForm.mentorType,
-                primaryExpertise: editForm.primaryExpertise,
-                specializationDetails: editForm.specializationDetails,
-                expertise: editForm.mentorType === 'SME' && editForm.primaryExpertise
-                  ? [{ name: editForm.primaryExpertise, type: 'purple' }, ...editForm.selectedExpertise.map((name) => ({ name, type: 'blue' as const }))]
-                  : editForm.selectedExpertise.map((name) => ({ name, type: 'blue' as const })),
-                maxHoursPerMonth: editForm.maxHours,
-                linkedinUrl: editForm.linkedin,
-              }
-            : m
-        )
-      );
+      await fetchMentors();
       setIsEditModalOpen(false);
+    } catch (err: any) {
+      showToast(err?.response?.data?.error || 'Failed to update mentor profile.', 'error');
+    } finally {
       setIsSubmitting(false);
     }
   };

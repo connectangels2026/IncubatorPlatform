@@ -48,10 +48,20 @@ BEGIN
     SELECT 1 FROM pg_policies
     WHERE tablename = 'mentor_policy_acceptances' AND policyname = 'mentor_read_update_own_policy_acceptances'
   ) THEN
-    CREATE POLICY mentor_read_update_own_policy_acceptances ON public.mentor_policy_acceptances
-      FOR ALL TO authenticated
-      USING (mentor_id IN (SELECT id FROM public.mentors WHERE user_id = auth.uid()))
-      WITH CHECK (mentor_id IN (SELECT id FROM public.mentors WHERE user_id = auth.uid()));
+    CREATE POLICY mentor_read_own_policy_acceptances ON public.mentor_policy_acceptances
+      FOR SELECT TO authenticated
+      USING (mentor_id IN (SELECT id FROM public.mentors WHERE user_id = auth.uid()));
+
+    CREATE POLICY mentor_update_own_pending_policy_acceptances ON public.mentor_policy_acceptances
+      FOR UPDATE TO authenticated
+      USING (
+        status = 'pending' AND
+        mentor_id IN (SELECT id FROM public.mentors WHERE user_id = auth.uid())
+      )
+      WITH CHECK (
+        status IN ('accepted', 'rejected') AND
+        mentor_id IN (SELECT id FROM public.mentors WHERE user_id = auth.uid())
+      );
   END IF;
 
   IF NOT EXISTS (
