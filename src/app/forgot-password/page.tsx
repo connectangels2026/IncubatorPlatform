@@ -22,7 +22,7 @@ export default function ForgotPasswordRoute() {
     if (!cleanEmail) return;
     setLoading(true);
     try {
-      const redirectTo = `${window.location.origin}/reset-password`;
+      const redirectTo = 'https://incubationplatform.netlify.app/reset-password';
       const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
       if (error) {
         showToast(error.message || 'Unable to process request', 'error');
