@@ -94,6 +94,7 @@ function LoginForm() {
         role === 'super-admin' ||
         role === 'super_admin' ||
         (role === 'mentor' && redirectTo.startsWith('/mentor')) ||
+        (role === 'investor' && redirectTo.startsWith('/investor')) ||
         ((role === 'startup' || role === 'founder') && (redirectTo.startsWith('/startup') || redirectTo.startsWith('/programs'))) ||
         (['admin', 'incubator_admin', 'incubator'].includes(role) && redirectTo.startsWith('/incubator'));
       if (allowRedirect) {
@@ -237,7 +238,7 @@ function LoginForm() {
     if (res.success) {
       redirectingToRole.current = true;
       if ((res.user as any)?.first_login_done === false || res.redirect_to?.startsWith('/auth/reset-password')) {
-        router.push('/auth/reset-password?forced=1');
+        window.location.assign('/auth/reset-password?forced=1');
         return;
       }
       const userRole = (res.user?.role || '').toLowerCase();
@@ -263,7 +264,7 @@ function LoginForm() {
           targetDestination = redirectTo;
         }
       }
-      router.push(targetDestination);
+      window.location.assign(targetDestination);
       return;
     } else if (res.code === 'ROLE_NOT_SELECTED') {
       redirectingToRole.current = true;
