@@ -238,7 +238,7 @@ function LoginForm() {
     if (res.success) {
       redirectingToRole.current = true;
       if ((res.user as any)?.first_login_done === false || res.redirect_to?.startsWith('/auth/reset-password')) {
-        router.push('/auth/reset-password?forced=1');
+        window.location.assign('/auth/reset-password?forced=1');
         return;
       }
       const userRole = (res.user?.role || '').toLowerCase();
@@ -264,7 +264,7 @@ function LoginForm() {
           targetDestination = redirectTo;
         }
       }
-      router.push(targetDestination);
+      window.location.assign(targetDestination);
       return;
     } else if (res.code === 'ROLE_NOT_SELECTED') {
       redirectingToRole.current = true;
