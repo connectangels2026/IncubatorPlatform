@@ -94,6 +94,7 @@ function LoginForm() {
         role === 'super-admin' ||
         role === 'super_admin' ||
         (role === 'mentor' && redirectTo.startsWith('/mentor')) ||
+        (role === 'investor' && redirectTo.startsWith('/investor')) ||
         ((role === 'startup' || role === 'founder') && (redirectTo.startsWith('/startup') || redirectTo.startsWith('/programs'))) ||
         (['admin', 'incubator_admin', 'incubator'].includes(role) && redirectTo.startsWith('/incubator'));
       if (allowRedirect) {
