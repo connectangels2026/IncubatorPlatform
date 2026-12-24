@@ -305,38 +305,55 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 3. Create or update user profile in users table
-    const nameArray = founderName.split(' ');
-    const firstName = nameArray[0] || 'Founder';
-    const lastName = nameArray.slice(1).join(' ') || '';
+    // 3. Guard existing user role, or create profile for new user only
+    if (userAlreadyExisted && founderId) {
+      const { data: existingProf } = await supabaseAdmin
+        .from('users')
+        .select('id, role')
+        .eq('id', founderId)
+        .maybeSingle();
 
-    const { error: upsertErr } = await supabaseAdmin
-      .from('users')
-      .upsert({
-        id: founderId,
-        organization_id: orgId,
-        email: founderEmail,
-        first_name: firstName,
-        last_name: lastName,
-        full_name: founderName,
-        is_active: true,
-        email_verified: true,
-        role: 'founder',
-        startup_type: startupType,
-        ...(createdAuthUserId ? { first_login_done: false } : {}),
-      });
-    if (upsertErr && (upsertErr as any).code === '42703') {
-      await supabaseAdmin.from('users').upsert({
-        id: founderId,
-        organization_id: orgId,
-        email: founderEmail,
-        first_name: firstName,
-        last_name: lastName,
-        full_name: founderName,
-        is_active: true,
-        email_verified: true,
-        role: 'founder',
-      });
+      const existingRole = String(existingProf?.role || '').toLowerCase();
+      if (existingRole && !['founder', 'startup'].includes(existingRole)) {
+        return NextResponse.json(
+          { error: `Email already belongs to a ${existingRole} account. Use a different email.` },
+          { status: 409 }
+        );
+      }
+    }
+
+    if (createdAuthUserId && founderId) {
+      const nameArray = founderName.split(' ');
+      const firstName = nameArray[0] || 'Founder';
+      const lastName = nameArray.slice(1).join(' ') || '';
+
+      const { error: upsertErr } = await supabaseAdmin
+        .from('users')
+        .upsert({
+          id: founderId,
+          organization_id: orgId,
+          email: founderEmail,
+          first_name: firstName,
+          last_name: lastName,
+          full_name: founderName,
+          is_active: true,
+          email_verified: true,
+          role: 'founder',
+          first_login_done: false,
+        });
+      if (upsertErr && (upsertErr as any).code === '42703') {
+        await supabaseAdmin.from('users').upsert({
+          id: founderId,
+          organization_id: orgId,
+          email: founderEmail,
+          first_name: firstName,
+          last_name: lastName,
+          full_name: founderName,
+          is_active: true,
+          email_verified: true,
+          role: 'founder',
+        });
+      }
     }
 
     // 4. Create startup in startups table (roll back newly created auth user if insert fails)
