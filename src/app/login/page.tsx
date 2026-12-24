@@ -175,7 +175,7 @@ function LoginForm() {
         const res = await fetch('/api/v1/startups/me', { headers });
         const data = await res.json();
 
-        if (res.ok && data?.has_assigned_dashboard && data?.startup?.id) {
+        if (res.ok && data?.startup?.id) {
           // If founder has multiple startups, send to choose-startup
           try {
             const fsRes = await fetch('/api/founder/startups', { headers });

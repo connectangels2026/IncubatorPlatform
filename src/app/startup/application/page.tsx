@@ -108,7 +108,7 @@ export default function StartupApplicationPage() {
           const meData = await meRes.json();
           const app = meData?.application;
           const appStatus = String(app?.status || '').toLowerCase();
-          if (meData?.has_assigned_dashboard || (app && appStatus && appStatus !== 'draft')) {
+          if (meData?.has_assigned_dashboard || meData?.startup?.id || (app && appStatus && appStatus !== 'draft')) {
             router.replace('/startup/dashboard');
             return;
           }
