@@ -23,7 +23,29 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
   useEffect(() => {
     let active = true;
     async function checkMustChangePassword() {
-      if (!user) return;
+      if (!user || isLoading) return;
+      const u = user as any;
+      if (u.first_login_done === false) {
+        router.replace('/auth/reset-password?forced=1');
+        return;
+      }
+      if (u.must_change_password === true) {
+        setMustChangePassword(true);
+        return;
+      }
+      // Skip redundant /api/v1/auth/me call when password flags are already loaded in AuthContext
+      if (typeof u.first_login_done === 'boolean' && typeof u.must_change_password === 'boolean') {
+        return;
+      }
+      // Incubator staff who just logged in have first_login_done resolved server-side
+      const cachedRole = typeof window !== 'undefined' ? localStorage.getItem('user_role') : null;
+      const roleLower = String(u.role || u.user_metadata?.role || cachedRole || '').toLowerCase();
+      if (
+        typeof u.first_login_done === 'boolean' &&
+        (roleLower === 'admin' || roleLower === 'incubator_admin' || roleLower === 'incubator' || roleLower === 'super-admin' || roleLower === 'super_admin')
+      ) {
+        return;
+      }
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session?.access_token) return;
@@ -48,7 +70,7 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, isLoading, router]);
 
   const handleForcedPasswordUpdate = async (e: React.FormEvent) => {
     e.preventDefault();

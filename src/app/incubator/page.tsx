@@ -53,10 +53,21 @@ import { useAuth } from '@/frontend/context/AuthContext';
 import { apiClient } from '@/services/apiClient';
 import { supabase } from '@/backend/lib/supabase';
 import Logo from '@/frontend/components/ui/Logo';
+import dynamic from 'next/dynamic';
 import { Sidebar } from '@/frontend/components/layouts/Sidebar';
 import { IncubatorTopBar } from '@/frontend/components/incubator/IncubatorTopBar';
-import { OnePagersSection } from '@/frontend/components/incubator/OnePagersSection';
-import StartupDashboard from '@/frontend/components/startup-dashboard/StartupDashboard';
+
+const OnePagersSection = dynamic(
+  () => import('@/frontend/components/incubator/OnePagersSection').then((m) => m.OnePagersSection),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 flex items-center justify-center gap-2 text-xs text-slate-500">
+        Loading one-pagers...
+      </div>
+    ),
+  }
+);
 
 // --- TYPES ---
 type NavTab = 'programs' | 'pipeline' | 'mentors' | 'demodays';
@@ -91,17 +102,12 @@ export default function DashboardPage() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isHubSwitcherOpen, setIsHubSwitcherOpen] = useState(false);
   const [isCmdKOpen, setIsCmdKOpen] = useState(false);
-  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-  const [notifications, setNotifications] = useState<any[]>([]);
-  const [unreadCount, setUnreadCount] = useState<number>(0);
-  const [isLoadingNotifications, setIsLoadingNotifications] = useState<boolean>(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Profile and Hub Switcher Refs for outside click
   const profileRef = useRef<HTMLDivElement>(null);
   const hubSwitcherRef = useRef<HTMLDivElement>(null);
-  const notifRef = useRef<HTMLDivElement>(null);
 
   // Tenant & Startup Dynamic State
   const [isStartupUser, setIsStartupUser] = useState(false);
@@ -384,7 +390,6 @@ export default function DashboardPage() {
       if (e.key === 'Escape') {
         setIsCmdKOpen(false);
         setIsProfileOpen(false);
-        setIsNotificationsOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -415,107 +420,7 @@ export default function DashboardPage() {
     }
   };
 
-  // Notifications API integration
-  const fetchNotifications = async () => {
-    try {
-      setIsLoadingNotifications(true);
-      const res = await apiClient.get('/notifications?limit=30');
-      if (res.data?.success && Array.isArray(res.data?.data)) {
-        setNotifications(res.data.data);
-        const unread = typeof res.data.unread_count === 'number'
-          ? res.data.unread_count
-          : res.data.data.filter((n: any) => !n.is_read).length;
-        setUnreadCount(unread);
-      }
-    } catch (err) {
-      console.warn('Failed to load notifications:', err);
-    } finally {
-      setIsLoadingNotifications(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchNotifications();
-
-    const channel = supabase
-      .channel('dashboard-notifications-live')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'notifications' },
-        () => {
-          fetchNotifications();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [organization?.id]);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
-        setIsNotificationsOpen(false);
-      }
-    };
-    if (isNotificationsOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isNotificationsOpen]);
-
-  const handleNotificationClick = async (notif: any) => {
-    if (!notif.is_read) {
-      try {
-        await apiClient.put(`/notifications/${notif.id}/read`, { is_read: true });
-        setNotifications((prev) =>
-          prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n))
-        );
-        setUnreadCount((prev) => Math.max(0, prev - 1));
-      } catch (err) {
-        console.warn('Failed to mark notification as read:', err);
-      }
-    }
-
-    setIsNotificationsOpen(false);
-
-    // Open applications review
-    router.push('/incubator/applications');
-  };
-
-  const handleMarkAllAsRead = async () => {
-    const unread = notifications.filter((n) => !n.is_read);
-    if (unread.length === 0) return;
-
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-    setUnreadCount(0);
-
-    try {
-      await Promise.all(
-        unread.map((n) => apiClient.put(`/notifications/${n.id}/read`, { is_read: true }).catch(() => {}))
-      );
-    } catch (e) {
-      console.warn('Error marking all notifications as read:', e);
-    }
-  };
-
-  const formatTimeAgo = (dateStr: string) => {
-    if (!dateStr) return '';
-    const date = new Date(dateStr);
-    const now = new Date();
-    const diffSec = Math.floor((now.getTime() - date.getTime()) / 1000);
-    if (diffSec < 60) return 'Just now';
-    const diffMin = Math.floor(diffSec / 60);
-    if (diffMin < 60) return `${diffMin}m ago`;
-    const diffHour = Math.floor(diffMin / 60);
-    if (diffHour < 24) return `${diffHour}h ago`;
-    const diffDays = Math.floor(diffHour / 24);
-    if (diffDays < 7) return `${diffDays}d ago`;
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  };
+  // Notifications are handled by IncubatorTopBar -> NotificationBell (avoids duplicate fetch & global realtime subscription).
 
   // Filtered Startups
   const filteredStartups = startups.filter((item) => {

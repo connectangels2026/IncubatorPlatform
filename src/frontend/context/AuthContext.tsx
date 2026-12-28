@@ -239,6 +239,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
       }
 
+      // Populate localStorage before setSession so onAuthStateChange sees the cached role
+      // and avoids firing a redundant /api/v1/auth/me round-trip during login.
+      if (typeof window !== 'undefined') {
+        if (data.user?.role) {
+          localStorage.setItem('user_role', data.user.role);
+        }
+        if (data.organization?.id) {
+          localStorage.setItem('org_id', data.organization.id);
+        } else if (data.accepted_organization_id) {
+          localStorage.setItem('org_id', data.accepted_organization_id);
+        }
+        if (data.organization?.founder_name) {
+          localStorage.setItem('org_founder_name', data.organization.founder_name);
+        }
+        if (data.organization?.name) {
+          localStorage.setItem('org_name', data.organization.name);
+        }
+        if (data.organization?.subscription_tier) {
+          localStorage.setItem('org_tier', data.organization.subscription_tier);
+        }
+        if (data.organization?.billing_cycle) {
+          localStorage.setItem('org_billing_cycle', data.organization.billing_cycle);
+        }
+      }
+
       // Keep the browser Supabase client in sync with the API session so
       // protected routes and client-side queries can authenticate.
       if (data.session?.access_token && data.session?.refresh_token) {
@@ -262,30 +287,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setUser(data.user || null);
       setOrganization(data.organization || null);
-
-      // Store organization ID & founder info in localStorage for API requests
-      if (typeof window !== 'undefined') {
-        if (data.user?.role) {
-          localStorage.setItem('user_role', data.user.role);
-        }
-        if (data.organization?.id) {
-          localStorage.setItem('org_id', data.organization.id);
-        } else if (data.accepted_organization_id) {
-          localStorage.setItem('org_id', data.accepted_organization_id);
-        }
-        if (data.organization?.founder_name) {
-          localStorage.setItem('org_founder_name', data.organization.founder_name);
-        }
-        if (data.organization?.name) {
-          localStorage.setItem('org_name', data.organization.name);
-        }
-        if (data.organization?.subscription_tier) {
-          localStorage.setItem('org_tier', data.organization.subscription_tier);
-        }
-        if (data.organization?.billing_cycle) {
-          localStorage.setItem('org_billing_cycle', data.organization.billing_cycle);
-        }
-      }
 
       return {
         success: true,

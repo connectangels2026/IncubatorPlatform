@@ -118,7 +118,7 @@ export async function POST(req: Request) {
       if (userData.organization_id) {
         const { data: oData } = await supabaseAdmin
           .from('organizations')
-          .select('id, slug, name, founder_name, founder_email, is_verified, subscription_tier, billing_cycle, subscription_status')
+          .select('id, slug, name, founder_name, founder_email, is_verified, subscription_tier, billing_cycle, subscription_status, status, block_reason')
           .eq('id', userData.organization_id)
           .maybeSingle();
 
@@ -127,7 +127,7 @@ export async function POST(req: Request) {
         // Fallback: lookup incubator by auth_user_id or founder_email in a single query
         const { data: oDataFallback } = await supabaseAdmin
           .from('organizations')
-          .select('id, slug, name, founder_name, founder_email, is_verified, subscription_tier, billing_cycle, subscription_status')
+          .select('id, slug, name, founder_name, founder_email, is_verified, subscription_tier, billing_cycle, subscription_status, status, block_reason')
           .or(`auth_user_id.eq.${data.user.id},founder_email.ilike.${cleanEmail}`)
           .limit(1)
           .maybeSingle();
@@ -187,11 +187,16 @@ export async function POST(req: Request) {
       }
 
       if (checkOrgId) {
-        const { data: blockedOrg } = await supabaseAdmin
-          .from('organizations')
-          .select('status, subscription_status, block_reason')
-          .eq('id', checkOrgId)
-          .maybeSingle();
+        const blockedOrg =
+          orgData && orgData.id === checkOrgId
+            ? orgData
+            : (
+                await supabaseAdmin
+                  .from('organizations')
+                  .select('status, subscription_status, block_reason')
+                  .eq('id', checkOrgId)
+                  .maybeSingle()
+              ).data;
         const isOrgBlocked =
           blockedOrg?.status?.toLowerCase() === 'blocked' ||
           blockedOrg?.subscription_status?.toLowerCase() === 'blocked';
@@ -423,6 +428,7 @@ export async function POST(req: Request) {
       });
       response.headers.set('x-access-token', data.session.access_token);
     }
+    response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
 
     if (redirectTo === '/choose-startup') {
       response.cookies.delete('selected_startup_id');
