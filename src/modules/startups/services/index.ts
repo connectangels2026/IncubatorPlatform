@@ -371,17 +371,21 @@ export class StartupService {
       }
     }
 
-    // Query admission_status from linked applications
+    // Query admission_status and mou_signed from linked applications (single batched pass, error-safe)
     const startupIds = data.map((row) => row.id).filter(Boolean);
-    let appStatusMap: Record<string, string> = {};
+    const appStatusMap: Record<string, string> = {};
+    const appMouMap: Record<string, boolean> = {};
+    let appQueryFailed = false;
     if (startupIds.length > 0) {
-      const { data: appData } = await supabaseAdmin
+      const { data: appData, error: appErr } = await supabaseAdmin
         .from('applications')
-        .select('startup_id, applicant_email, admission_status, form_data')
+        .select('startup_id, applicant_email, admission_status, mou_signed, form_data')
         .in('startup_id', startupIds)
         .order('created_at', { ascending: false });
 
-      if (appData) {
+      if (appErr) {
+        appQueryFailed = true;
+      } else if (appData) {
         appData.forEach((a: any) => {
           const isAssigned =
             a.admission_status === 'dashboard_assigned' ||
@@ -391,17 +395,22 @@ export class StartupService {
           if (a.startup_id && !appStatusMap[a.startup_id]) {
             appStatusMap[a.startup_id] = status;
           }
+          if (a.startup_id && !(a.startup_id in appMouMap) && typeof a.mou_signed === 'boolean') {
+            appMouMap[a.startup_id] = a.mou_signed;
+          }
         });
       }
     }
     if (uniqueEmails.length > 0) {
-      const { data: emailAppData } = await supabaseAdmin
+      const { data: emailAppData, error: emailAppErr } = await supabaseAdmin
         .from('applications')
-        .select('startup_id, applicant_email, admission_status, form_data')
+        .select('startup_id, applicant_email, admission_status, mou_signed, form_data')
         .in('applicant_email', uniqueEmails)
         .order('created_at', { ascending: false });
 
-      if (emailAppData) {
+      if (emailAppErr) {
+        appQueryFailed = true;
+      } else if (emailAppData) {
         emailAppData.forEach((a: any) => {
           if (a.applicant_email) {
             const em = a.applicant_email.toLowerCase();
@@ -412,6 +421,9 @@ export class StartupService {
             const status = isAssigned ? 'dashboard_assigned' : (a.admission_status || null);
             if (!appStatusMap[em]) {
               appStatusMap[em] = status;
+            }
+            if (!(em in appMouMap) && typeof a.mou_signed === 'boolean') {
+              appMouMap[em] = a.mou_signed;
             }
           }
         });
@@ -430,6 +442,14 @@ export class StartupService {
         undefined;
       (startup as any).admission_status = resolvedAdmissionStatus;
       startup.admission_status = resolvedAdmissionStatus;
+      // Only set boolean when linked application lookup succeeded; null prevents false "missing" chip
+      (startup as any).mou_signed = appQueryFailed
+        ? null
+        : row.id in appMouMap
+          ? appMouMap[row.id]
+          : email && email in appMouMap
+            ? appMouMap[email]
+            : null;
       return startup;
     });
 
