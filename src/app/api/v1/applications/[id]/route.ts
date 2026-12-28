@@ -34,8 +34,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const { id } = await params;
     const { user, errorResponse: authError } = await verifyAuth(req);
     if (authError) return authError;
-    const { orgId, errorResponse: tenantError } = requireOrg(req);
-    if (tenantError) return tenantError;
 
     const { data: application, error } = await supabaseAdmin
       .from('applications')
@@ -48,10 +46,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: 'Application not found' }, { status: 404 });
     }
 
-    // Role check: Applicant can see only their own application
+    // Role check: Applicant can view their own application without x-org-id
     const role = user?.role?.toLowerCase() || '';
-    if (role !== 'admin' && role !== 'super-admin') {
-      if (application.applicant_email?.toLowerCase() !== user?.email?.toLowerCase()) {
+    const isOwner =
+      (user?.email && application.applicant_email?.toLowerCase() === user.email.toLowerCase()) ||
+      (user?.id && application.created_by === user.id);
+
+    if (role !== 'super-admin' && role !== 'super_admin' && !isOwner) {
+      const { errorResponse: tenantError } = requireOrg(req);
+      if (tenantError) return tenantError;
+      if (role !== 'admin' && role !== 'incubator_admin' && role !== 'incubator') {
         return NextResponse.json({ error: 'Forbidden: Applicants can only view their own application' }, { status: 403 });
       }
     }

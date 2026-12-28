@@ -115,15 +115,30 @@ export default function StartupApplicationPage() {
           const meData = await meRes.json();
           const app = meData?.application;
           const appStatus = String(app?.status || '').toLowerCase();
-          if (meData?.has_assigned_dashboard || meData?.startup?.id || (app && appStatus && appStatus !== 'draft')) {
+          const appType = String(app?.program_type || app?.application_type || '').toLowerCase();
+          const isIncubatorApp = appType.includes('incubator') && !appType.includes('pre');
+          const hasOrgOrAssigned =
+            Boolean(meData?.has_assigned_dashboard) &&
+            (Boolean(meData?.startup?.organization_id) ||
+              app?.admission_status === 'dashboard_assigned' ||
+              app?.form_data?.dashboard_access_granted === true ||
+              appStatus === 'accepted' ||
+              appStatus === 'admitted');
+
+          if (hasOrgOrAssigned) {
             if (typeof window === 'undefined' || window.location.pathname !== '/startup/dashboard') {
               router.replace('/startup/dashboard');
             }
             return;
           }
           if (app && appStatus === 'draft') {
-            const pType = String(app.program_type || app.application_type || '').toLowerCase();
-            router.replace(pType.includes('incubator') && !pType.includes('pre') ? '/programs/incubator' : '/programs/preincubator');
+            router.replace(isIncubatorApp ? '/programs/incubator' : '/programs/preincubator');
+            return;
+          }
+          if (app && appStatus && appStatus !== 'draft') {
+            router.replace(
+              `/programs/${isIncubatorApp ? 'incubator' : 'preincubator'}/status${app.id ? `?id=${app.id}` : ''}`
+            );
             return;
           }
         }
@@ -168,7 +183,13 @@ export default function StartupApplicationPage() {
     );
   }
 
-  const handleFormSelect = (type: 'pre-incubator' | 'incubator') => {
+  const handleFormSelect = async (type: 'pre-incubator' | 'incubator') => {
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('selected_program_type', type);
+      }
+      await supabase.auth.updateUser({ data: { selected_program: type } }).catch(() => {});
+    } catch {}
     if (type === 'pre-incubator') {
       router.push('/programs/preincubator');
     } else {

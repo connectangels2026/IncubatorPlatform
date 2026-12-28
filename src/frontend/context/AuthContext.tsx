@@ -331,37 +331,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       // Sync browser Supabase session cleanly
-      try {
-        if (data.session?.access_token && data.session?.refresh_token) {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('access_token', data.session.access_token);
-          }
-          const { data: setSessData } = await supabase.auth.setSession({
-            access_token: data.session.access_token,
-            refresh_token: data.session.refresh_token,
-          });
-          if (setSessData?.session) {
-            setSession(setSessData.session);
-            setUser(setSessData.user);
-          }
-        } else {
-          const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
-            email: email,
-            password: password,
-          });
-          if (signInError) {
-            console.warn('Auto sign-in after signup failed:', signInError);
-          } else if (signInData.session) {
-            if (typeof window !== 'undefined') {
-              localStorage.setItem('access_token', signInData.session.access_token);
-            }
-            setSession(signInData.session);
-            setUser(signInData.user);
-          }
+      if (data.session?.access_token && data.session?.refresh_token) {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('access_token', data.session.access_token);
         }
-      } catch (signInErr) {
-        console.warn('Error during auto sign-in:', signInErr);
+        const { data: setSessData, error: setSessError } = await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+        if (setSessError || !setSessData?.session) {
+          return {
+            success: false,
+            error: 'Account created, but session could not be initialized. Please sign in.',
+          };
+        }
+        setSession(setSessData.session);
+        setUser(setSessData.user);
+        return { success: true };
       }
+
+      if (data.requires_email_verification) {
+        const msg =
+          data.message ||
+          'Account created! Please check your email to confirm your account, then sign in.';
+        setError(msg);
+        return { success: false, error: msg };
+      }
+
+      const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+        email: email,
+        password: password,
+      });
+      if (signInError || !signInData?.session) {
+        const errLower = (signInError?.message || '').toLowerCase();
+        const msg =
+          errLower.includes('confirm') || errLower.includes('verified')
+            ? 'Account created! Please check your email to confirm your account, then sign in.'
+            : signInError?.message || 'Account created, but auto sign-in failed. Please sign in.';
+        setError(msg);
+        return { success: false, error: msg };
+      }
+
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('access_token', signInData.session.access_token);
+      }
+      setSession(signInData.session);
+      setUser(signInData.user);
 
       return { success: true };
     } catch (err: any) {

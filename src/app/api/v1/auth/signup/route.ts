@@ -199,6 +199,7 @@ export async function POST(req: Request) {
     const nameArray = founder_name.trim().split(' ');
     const firstName = nameArray[0] || 'User';
     const lastName = nameArray.slice(1).join(' ') || '';
+    const isEmailConfirmed = Boolean(authUser.email_confirmed_at);
 
     let { data: userData, error: userError } = await supabaseAdmin
       .from('users')
@@ -210,7 +211,7 @@ export async function POST(req: Request) {
         last_name: lastName,
         full_name: founder_name.trim(),
         is_active: true,
-        email_verified: true,
+        email_verified: isEmailConfirmed,
         role: null,
         first_login_done: true,
       })
@@ -221,13 +222,14 @@ export async function POST(req: Request) {
       const retry = await supabaseAdmin
         .from('users')
         .insert({
+          id: authUser.id,
           organization_id: null,
           email: trimmedEmail,
           first_name: firstName,
           last_name: lastName,
           full_name: founder_name.trim(),
           is_active: true,
-          email_verified: true,
+          email_verified: isEmailConfirmed,
           role: null,
         })
         .select()
@@ -252,25 +254,32 @@ export async function POST(req: Request) {
 
     // Establish authenticated session + auth cookies immediately for protected routes
     let activeSession = null;
-    try {
-      const anonClient = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL || '',
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
-        { auth: { persistSession: false, autoRefreshToken: false } }
-      );
-      const { data: signInData } = await anonClient.auth.signInWithPassword({
-        email: trimmedEmail,
-        password,
-      });
-      if (signInData?.session) {
-        activeSession = signInData.session;
-      }
-    } catch {}
+    if (isEmailConfirmed) {
+      try {
+        const anonClient = createClient(
+          process.env.NEXT_PUBLIC_SUPABASE_URL || '',
+          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
+          { auth: { persistSession: false, autoRefreshToken: false } }
+        );
+        const { data: signInData } = await anonClient.auth.signInWithPassword({
+          email: trimmedEmail,
+          password,
+        });
+        if (signInData?.session) {
+          activeSession = signInData.session;
+        }
+      } catch {}
+    }
+
+    const requiresEmailVerification = !activeSession && !isEmailConfirmed;
 
     const response = NextResponse.json(
       {
         success: true,
-        message: 'Signup successful.',
+        message: requiresEmailVerification
+          ? 'Account created. Please check your email to confirm your account before continuing.'
+          : 'Signup successful.',
+        requires_email_verification: requiresEmailVerification,
         user_id: userData.id,
         email: trimmedEmail,
         founder_name: founder_name.trim(),
