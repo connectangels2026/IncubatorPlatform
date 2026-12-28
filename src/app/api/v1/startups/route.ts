@@ -176,7 +176,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 0. If a startup ID is provided, update it; otherwise reject duplicate startup names in this org
+    // 0. If a startup ID is provided, update it; otherwise run dup-name + user lookup in parallel
     const targetStartupId = body.id || body.startup_id;
     let existingStartupRecord: any = null;
     if (targetStartupId) {
@@ -188,21 +188,32 @@ export async function POST(req: NextRequest) {
       if (byId) existingStartupRecord = byId;
     }
 
-    if (!existingStartupRecord && resolvedName) {
-      const { data: byName } = await supabaseAdmin
-        .from('startups')
-        .select('id')
-        .eq('organization_id', orgId)
-        .ilike('startup_name', resolvedName)
-        .is('deleted_at', null)
-        .limit(1)
-        .maybeSingle();
-      if (byName) {
+    let publicUser: { id: string; email: string; role: string | null } | null = null;
+    if (!existingStartupRecord) {
+      const [dupRes, userRes] = await Promise.all([
+        supabaseAdmin
+          .from('startups')
+          .select('id')
+          .eq('organization_id', orgId)
+          .ilike('startup_name', resolvedName)
+          .is('deleted_at', null)
+          .limit(1)
+          .maybeSingle(),
+        supabaseAdmin
+          .from('users')
+          .select('id, email, role')
+          .ilike('email', founderEmail)
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
+      if (dupRes.data) {
         return NextResponse.json(
           { error: 'Startup already exists, choose a different name' },
           { status: 409 }
         );
       }
+      publicUser = (userRes.data as any) || null;
     }
 
     if (existingStartupRecord) {
@@ -228,33 +239,12 @@ export async function POST(req: NextRequest) {
       }, { status: 200 });
     }
 
-    // 1. Look up auth user by lowercased and trimmed email first
-    let founderId: string | null = null;
+    // 1. Resolve existing user from parallel public.users lookup (avoid slow auth.admin.listUsers on hot path)
+    let founderId: string | null = publicUser?.id || null;
+    let existingRole = String(publicUser?.role || '').toLowerCase();
     let tempPasswordForEmail: string | null = null;
     let createdAuthUserId: string | null = null;
-    let userAlreadyExisted = false;
-
-    const { data: userList } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    const existingAuthUser = userList?.users?.find(
-      (u) => (u.email || '').trim().toLowerCase() === founderEmail
-    );
-
-    if (existingAuthUser) {
-      founderId = existingAuthUser.id;
-      userAlreadyExisted = true;
-    } else {
-      const { data: publicUser } = await supabaseAdmin
-        .from('users')
-        .select('id, email')
-        .ilike('email', founderEmail)
-        .limit(1)
-        .maybeSingle();
-
-      if (publicUser?.id) {
-        founderId = publicUser.id;
-        userAlreadyExisted = true;
-      }
-    }
+    let userAlreadyExisted = Boolean(founderId);
 
     if (!founderId) {
       // 2. User doesn't exist: create founder in Supabase Auth via Admin API
@@ -282,6 +272,7 @@ export async function POST(req: NextRequest) {
           errMsg.includes('duplicate') ||
           (adminCreateResult.error as any).status === 422
         ) {
+          // Rare fallback: auth user exists without matching public.users row
           const { data: retryList } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
           const found = retryList?.users?.find(
             (u) => (u.email || '').trim().toLowerCase() === founderEmail
@@ -289,6 +280,7 @@ export async function POST(req: NextRequest) {
           if (found) {
             founderId = found.id;
             userAlreadyExisted = true;
+            existingRole = String(found.user_metadata?.role || '').toLowerCase();
           }
         }
 
@@ -306,20 +298,11 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Guard existing user role, or create profile for new user only
-    if (userAlreadyExisted && founderId) {
-      const { data: existingProf } = await supabaseAdmin
-        .from('users')
-        .select('id, role')
-        .eq('id', founderId)
-        .maybeSingle();
-
-      const existingRole = String(existingProf?.role || '').toLowerCase();
-      if (existingRole && !['founder', 'startup'].includes(existingRole)) {
-        return NextResponse.json(
-          { error: `Email already belongs to a ${existingRole} account. Use a different email.` },
-          { status: 409 }
-        );
-      }
+    if (userAlreadyExisted && existingRole && !['founder', 'startup'].includes(existingRole)) {
+      return NextResponse.json(
+        { error: `Email already belongs to a ${existingRole} account. Use a different email.` },
+        { status: 409 }
+      );
     }
 
     if (createdAuthUserId && founderId) {

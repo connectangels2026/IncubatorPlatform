@@ -98,6 +98,13 @@ export default function StartupApplicationPage() {
           const meRes = await fetch('/api/v1/startups/me', {
             headers: session.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
           });
+          if (meRes.status === 403 || meRes.status === 404) {
+            if (isMounted) {
+              setCheckError(null);
+              setChecking(false);
+            }
+            return;
+          }
           if (!meRes.ok) {
             if (isMounted) {
               setCheckError('Unable to verify your application status. Please retry.');
@@ -109,7 +116,9 @@ export default function StartupApplicationPage() {
           const app = meData?.application;
           const appStatus = String(app?.status || '').toLowerCase();
           if (meData?.has_assigned_dashboard || meData?.startup?.id || (app && appStatus && appStatus !== 'draft')) {
-            router.replace('/startup/dashboard');
+            if (typeof window === 'undefined' || window.location.pathname !== '/startup/dashboard') {
+              router.replace('/startup/dashboard');
+            }
             return;
           }
           if (app && appStatus === 'draft') {

@@ -160,12 +160,21 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
               router.push('/auth/choose-role');
               return;
             }
-            if (role === 'startup') {
-              if (typeof window !== 'undefined' && (window.location.pathname.startsWith('/programs') || window.location.pathname === '/startup/application')) {
+            if (role === 'startup' || role === 'founder') {
+              if (
+                typeof window !== 'undefined' &&
+                (window.location.pathname.startsWith('/programs') ||
+                  window.location.pathname.startsWith('/startup/') ||
+                  window.location.pathname === '/choose-startup')
+              ) {
                 if (isMounted) setIsCheckingApplication(false);
                 return;
               }
-              router.push('/startup/application');
+              if (typeof window !== 'undefined' && window.location.pathname !== '/startup/application') {
+                router.replace('/startup/application');
+              } else if (isMounted) {
+                setIsCheckingApplication(false);
+              }
               return;
             }
             if (role === 'mentor') {
