@@ -166,7 +166,10 @@ export default function StartupDashboard({
             : (Array.isArray(rawStartup.milestones) && rawStartup.milestones.length > 0
                 ? Math.round((rawStartup.milestones.filter((m: any) => m.completed).length / rawStartup.milestones.length) * 100)
                 : null),
-        track: rawStartup.track || null,
+        track:
+          ['software', 'hardware', 'both'].includes(String(rawStartup.product_type || '').toLowerCase())
+            ? String(rawStartup.product_type).toLowerCase()
+            : rawStartup.track || null,
         incubatorName: rawStartup.organization?.name || 'Incubator Hub',
         logo_url: rawStartup.logo_url || null,
         logo_color: rawStartup.logo_color || null,
@@ -283,7 +286,7 @@ export default function StartupDashboard({
     );
   }
 
-  if (!readOnly && !rawStartup?.track) {
+  if (!readOnly && !rawStartup?.track && !rawStartup?.product_type) {
     return (
       <div className="min-h-screen w-full bg-[#F8FAFC] flex flex-col justify-center items-center px-4 py-12">
         <div className="w-full max-w-3xl space-y-8">
@@ -434,9 +437,11 @@ export default function StartupDashboard({
               <Rocket className="w-3 h-3 text-indigo-500" />
               <span>{profile.batch}</span>
             </span>
-            <span className="hidden sm:inline-block text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">
-              {profile.track === 'both' ? 'DeepTech' : `${profile.track} Track`}
-            </span>
+            {profile.track && (
+              <span className="hidden sm:inline-block text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0 capitalize">
+                {profile.track === 'both' ? 'DeepTech' : `${profile.track} Track`}
+              </span>
+            )}
             {hasMultipleStartups && !readOnly && (
               <Link
                 href="/choose-startup"

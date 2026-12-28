@@ -176,6 +176,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const productType = String(body.product_type || '').trim().toLowerCase();
+    if (!['software', 'hardware', 'both'].includes(productType)) {
+      return NextResponse.json(
+        { error: 'Validation Error: product_type (software, hardware, or both) is required' },
+        { status: 400 }
+      );
+    }
+
     // 0. If a startup ID is provided, update it; otherwise run dup-name + user lookup in parallel
     const targetStartupId = body.id || body.startup_id;
     let existingStartupRecord: any = null;
@@ -260,6 +268,7 @@ export async function POST(req: NextRequest) {
           name: founderName,
           role: 'founder',
           startup_type: startupType,
+          product_type: productType,
           first_login_done: false,
         },
       });
@@ -355,6 +364,7 @@ export async function POST(req: NextRequest) {
         status: (body.status || 'pending').toLowerCase(),
         is_active: body.status ? body.status.toLowerCase() === 'active' : false,
         track: startupType,
+        product_type: productType,
         sector: body.sector || body.industry || null,
         industry: body.sector || body.industry || null,
         description: body.description || null,

@@ -496,6 +496,7 @@ export class StartupService {
       status: (data.status || 'pending').toLowerCase(),
       is_active: data.status ? data.status.toLowerCase() === 'active' : false,
       track: (data as any).track || null,
+      product_type: (data as any).product_type || null,
       website: (data as any).website || null,
       founded_date: (data as any).founded_date || null,
       incubation_start_date: (() => {
@@ -548,6 +549,9 @@ export class StartupService {
       }
       if (error.message?.includes("'track'")) {
         delete insertPayload.track;
+      }
+      if (error.message?.includes("'product_type'")) {
+        delete insertPayload.product_type;
       }
       if (error.message?.includes("'is_active'")) {
         delete insertPayload.is_active;
