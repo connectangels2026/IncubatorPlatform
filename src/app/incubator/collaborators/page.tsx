@@ -1,6 +1,13 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useAuth } from '@/frontend/context/AuthContext';
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  useIncubatorCachedFetch,
+  useIncubatorHydrated,
+} from '@/frontend/lib/incubatorCache';
 import ProtectedRoute from '@/frontend/components/ProtectedRoute';
 import { DashboardLayout } from '@/frontend/components/layouts/DashboardLayout';
 import Link from 'next/link';
@@ -77,7 +84,20 @@ const defaultCollaborators: Collaborator[] = [
 ];
 
 export default function CollaboratorsPage() {
-  const [collaborators, setCollaborators] = useState<Collaborator[]>(defaultCollaborators);
+  const { user, organization } = useAuth();
+  const cacheUserId = user?.id;
+  const cacheOrgId =
+    organization?.id ||
+    (user as any)?.organization_id ||
+    (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null) ||
+    '';
+  const hydrated = useIncubatorHydrated();
+  const cachedRows = hydrated && cacheUserId && cacheOrgId
+    ? readIncubatorCache<Collaborator[]>(makeIncubatorCacheKey(cacheUserId, cacheOrgId, 'collaborators'))
+    : null;
+  const [collaborators, setCollaborators] = useState<Collaborator[]>(
+    cachedRows?.data || defaultCollaborators
+  );
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -90,28 +110,24 @@ export default function CollaboratorsPage() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
 
-  useEffect(() => {
-    async function fetchCollaborators() {
-      try {
-        const orgId = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
-        const res = await fetch('/api/v1/collaborators', {
-          headers: {
-            Authorization: 'Bearer mock-admin',
-            ...(orgId ? { 'x-org-id': orgId } : {}),
-          },
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (json.data && json.data.length > 0) {
-            setCollaborators(json.data);
-          }
-        }
-      } catch (err) {
-        // Fallback to default mock list
-      }
-    }
-    fetchCollaborators();
-  }, []);
+  useIncubatorCachedFetch<Collaborator[]>({
+    userId: cacheUserId,
+    orgId: cacheOrgId,
+    resource: 'collaborators',
+    fetcher: async () => {
+      const orgId = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
+      const res = await fetch('/api/v1/collaborators', {
+        headers: {
+          Authorization: 'Bearer mock-admin',
+          ...(orgId ? { 'x-org-id': orgId } : {}),
+        },
+      });
+      if (!res.ok) throw new Error('Failed to load collaborators');
+      const json = await res.json();
+      return Array.isArray(json.data) && json.data.length > 0 ? json.data : defaultCollaborators;
+    },
+    onData: (rows) => setCollaborators(rows),
+  });
 
   const handleAddCollaborator = async (e: React.FormEvent) => {
     e.preventDefault();

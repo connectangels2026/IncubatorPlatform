@@ -1,6 +1,14 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  writeIncubatorCache,
+  removeIncubatorCachesByResource,
+  useIncubatorChange,
+  useIncubatorHydrated,
+} from "@/frontend/lib/incubatorCache";
 import { getMissingFundingCompliance, normalizeEntityType, FUNDING_COMPLIANCE_THRESHOLD } from "@/shared/compliance";
 import {
   Search,
@@ -414,7 +422,15 @@ export const StartupsPage: React.FC = () => {
         year: selectedYear,
       })
     : "";
-  const initialCachedEntry = initialCacheKey ? startupsCacheMap.get(initialCacheKey) || null : null;
+  const hydrated = useIncubatorHydrated();
+  const initialCachedEntry = hydrated && initialCacheKey
+    ? startupsCacheMap.get(initialCacheKey) ||
+      (userId
+        ? readIncubatorCache<StartupsMemoryCache>(
+            makeIncubatorCacheKey(userId, initialResolvedOrgId, 'startups', initialCacheKey)
+          )?.data || null
+        : null)
+    : null;
   const initialStatsKey = initialResolvedOrgId ? `${initialResolvedOrgId}_${selectedQuarter}_${selectedYear}` : "";
   const initialCachedStats = initialStatsKey ? statsCacheMap.get(initialStatsKey) || null : null;
 
@@ -463,6 +479,15 @@ export const StartupsPage: React.FC = () => {
     key: initialCachedEntry ? initialCacheKey : "",
     time: initialCachedEntry?.timestamp || 0,
   });
+  const [liveTick, setLiveTick] = useState(0);
+  const lastLiveTickRef = React.useRef(0);
+  const lastSurveysLiveTickRef = React.useRef(0);
+  const lastStatsLiveTickRef = React.useRef(0);
+  useIncubatorChange(
+    organization?.id || userOrgId,
+    ['startups', 'stats', 'applications', 'notifications'],
+    () => setLiveTick((t) => t + 1)
+  );
 
   const [serverTotalCount, setServerTotalCount] = useState<number>(() => initialCachedEntry?.totalCount || 0);
   const [overallTotal, setOverallTotal] = useState<number>(() => initialCachedEntry?.overallTotal || 0);
@@ -809,10 +834,28 @@ export const StartupsPage: React.FC = () => {
         startupsCacheMap.clear();
         statsCacheMap.clear();
         surveysMemoryCache = null;
+        removeIncubatorCachesByResource(userId, orgId, ['startups', 'stats', 'surveys']);
       }
 
-      // Only fetch when range/filters change, on explicit mutation, or on full page reload
-      const cached = !isExplicitReload ? startupsCacheMap.get(currentKey) : undefined;
+      const isLiveRefresh = liveTick !== lastLiveTickRef.current;
+      if (isLiveRefresh) {
+        lastLiveTickRef.current = liveTick;
+        startupsCacheMap.delete(currentKey);
+        statsCacheMap.clear();
+        surveysMemoryCache = null;
+      }
+
+      // Only fetch when range/filters change, on explicit mutation, or on background live sync
+      let cached = !isExplicitReload && !isLiveRefresh ? startupsCacheMap.get(currentKey) : undefined;
+      if (!cached && !isExplicitReload && !isLiveRefresh && userId) {
+        const stored = readIncubatorCache<StartupsMemoryCache>(
+          makeIncubatorCacheKey(userId, orgId, 'startups', currentKey)
+        );
+        if (stored?.data) {
+          cached = stored.data;
+          startupsCacheMap.set(currentKey, cached);
+        }
+      }
       if (cached) {
         if (lastFetchedRef.current.key !== currentKey) {
           setStartups(cached.startups);
@@ -827,7 +870,7 @@ export const StartupsPage: React.FC = () => {
         return;
       }
 
-      setLoading(true);
+      if (!startups.length) setLoading(true);
 
       try {
         const res = await apiClient.get("/startups", {
@@ -978,7 +1021,7 @@ export const StartupsPage: React.FC = () => {
         // Save into per-key memory cache to allow instant rendering when navigating between pages
         const fetchedAt = Date.now();
         lastFetchedRef.current = { key: currentKey, time: fetchedAt };
-        startupsCacheMap.set(currentKey, {
+        const cacheEntry: StartupsMemoryCache = {
           key: currentKey,
           startups: mergedList,
           coIncubatedStartups: coMapped,
@@ -987,7 +1030,14 @@ export const StartupsPage: React.FC = () => {
           statusCounts: countsResult,
           dashboardsAssignedCount: assignedResult,
           timestamp: fetchedAt,
-        });
+        };
+        startupsCacheMap.set(currentKey, cacheEntry);
+        if (userId) {
+          writeIncubatorCache(
+            makeIncubatorCacheKey(userId, orgId, 'startups', currentKey),
+            cacheEntry
+          );
+        }
       } catch (e) {
         console.warn("Error fetching startups", e);
         if (startups.length === 0) {
@@ -998,35 +1048,60 @@ export const StartupsPage: React.FC = () => {
       }
     };
     loadStartups();
-  }, [organization?.id, userOrgId, userId, page, limit, debouncedSearch, selectedIndustry, selectedStage, selectedDashboard, selectedMerch, selectedEntityType, selectedCompliance, sectionFilter, selectedQuarter, selectedYear, reloadTick]);
+  }, [organization?.id, userOrgId, userId, page, limit, debouncedSearch, selectedIndustry, selectedStage, selectedDashboard, selectedMerch, selectedEntityType, selectedCompliance, sectionFilter, selectedQuarter, selectedYear, reloadTick, liveTick]);
 
   useEffect(() => {
     const orgId = organization?.id || userOrgId || getClientOrgIdFallback();
     if (!orgId) return;
+    const surveysCacheKey = userId
+      ? makeIncubatorCacheKey(userId, orgId, 'surveys')
+      : '';
+    const storedSurveys = surveysCacheKey
+      ? readIncubatorCache<{ orgId: string; data: Record<string, any> }>(surveysCacheKey)
+      : null;
     if (surveysMemoryCache && surveysMemoryCache.orgId === orgId) {
       setLatestSurveyByStartup(surveysMemoryCache.data);
-      return;
+    } else if (storedSurveys && storedSurveys.data?.orgId === orgId) {
+      surveysMemoryCache = storedSurveys.data;
+      setLatestSurveyByStartup(storedSurveys.data.data);
     }
+    const isFreshSurveys =
+      surveysMemoryCache && surveysMemoryCache.orgId === orgId && Date.now() - (storedSurveys?.ts || 0) < 60000;
+    const isLiveSurveys = liveTick !== lastSurveysLiveTickRef.current;
+    if (isLiveSurveys) lastSurveysLiveTickRef.current = liveTick;
+    if (surveysMemoryCache && surveysMemoryCache.orgId === orgId && isFreshSurveys && !isLiveSurveys) return;
     apiClient
       .get("/incubator/surveys/summary")
       .then((res) => {
         if (res.data?.latestByStartup && typeof res.data.latestByStartup === "object") {
           surveysMemoryCache = { orgId, data: res.data.latestByStartup };
           setLatestSurveyByStartup(res.data.latestByStartup);
+          if (surveysCacheKey) writeIncubatorCache(surveysCacheKey, surveysMemoryCache);
         }
       })
       .catch(() => {});
-  }, [organization?.id, userOrgId, reloadTick]);
+  }, [organization?.id, userOrgId, reloadTick, liveTick]);
 
   // Fetch aggregate stat cards from server (ignores status/industry/stage/merch/search/pagination; only Q/year applies)
   useEffect(() => {
     const orgId = organization?.id || userOrgId || getClientOrgIdFallback();
     if (!orgId) return;
     const statsKey = `${orgId}_${selectedQuarter}_${selectedYear}`;
+    const statsCacheStorageKey = userId
+      ? makeIncubatorCacheKey(userId, orgId, 'stats', statsKey)
+      : '';
+    const storedStats = statsCacheStorageKey
+      ? readIncubatorCache<any>(statsCacheStorageKey)
+      : null;
     if (statsCacheMap.has(statsKey)) {
       setServerStats(statsCacheMap.get(statsKey));
-      return;
+    } else if (storedStats?.data) {
+      statsCacheMap.set(statsKey, storedStats.data);
+      setServerStats(storedStats.data);
     }
+    const isLiveStats = liveTick !== lastStatsLiveTickRef.current;
+    if (isLiveStats) lastStatsLiveTickRef.current = liveTick;
+    if (statsCacheMap.has(statsKey) && Date.now() - (storedStats?.ts || 0) < 60000 && !isLiveStats) return;
     apiClient
       .get("/incubator/startups/stats", {
         params: {
@@ -1038,10 +1113,11 @@ export const StartupsPage: React.FC = () => {
         if (res.data?.data) {
           statsCacheMap.set(statsKey, res.data.data);
           setServerStats(res.data.data);
+          if (statsCacheStorageKey) writeIncubatorCache(statsCacheStorageKey, res.data.data);
         }
       })
       .catch(() => {});
-  }, [organization?.id, userOrgId, selectedQuarter, selectedYear, reloadTick]);
+  }, [organization?.id, userOrgId, selectedQuarter, selectedYear, reloadTick, liveTick]);
 
   // Filtered & Sorted startups
   const filteredStartups = useMemo(() => {
@@ -1183,6 +1259,7 @@ export const StartupsPage: React.FC = () => {
       startupsCacheMap.clear();
       statsCacheMap.clear();
       surveysMemoryCache = null;
+      removeIncubatorCachesByResource(userId, orgId, ['startups', 'stats', 'surveys']);
       lastFetchedRef.current = { key: '', time: 0 };
       setReloadTick((t) => t + 1);
       showToast(`${label} set for ${updated} startups.`);
@@ -2037,6 +2114,7 @@ export const StartupsPage: React.FC = () => {
       startupsCacheMap.clear();
       statsCacheMap.clear();
       surveysMemoryCache = null;
+      removeIncubatorCachesByResource(userId, orgId, ['startups', 'stats', 'surveys']);
       lastFetchedRef.current = { key: "", time: 0 };
 
       setOnboardForm({

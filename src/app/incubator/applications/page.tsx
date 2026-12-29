@@ -1,8 +1,14 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  useIncubatorCachedFetch,
+  useIncubatorHydrated,
+} from '@/frontend/lib/incubatorCache';
 import {
   Search,
   Download,
@@ -373,9 +379,28 @@ export default function ApplicationsPage() {
   const [currentOrgId, setCurrentOrgId] = useState<string>('');
   const [currentOrgName, setCurrentOrgName] = useState<string>('');
 
-  // Applications Data State
-  const [applications, setApplications] = useState<ApplicationItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Applications Data State (restored instantly from browser cache when available)
+  const initialOrgId =
+    organization?.id ||
+    (user as any)?.organization_id ||
+    (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null) ||
+    '';
+  const hydrated = useIncubatorHydrated();
+  const cachedApplicationsPayload = useMemo(
+    () =>
+      hydrated && user?.id && initialOrgId
+        ? readIncubatorCache<{
+            applications: ApplicationItem[];
+            currentOrgId: string;
+            currentOrgName: string;
+          }>(makeIncubatorCacheKey(user.id, initialOrgId, 'applications'))
+        : null,
+    [hydrated, user?.id, initialOrgId]
+  );
+  const [applications, setApplications] = useState<ApplicationItem[]>(
+    cachedApplicationsPayload?.data?.applications || []
+  );
+  const [isLoading, setIsLoading] = useState(!cachedApplicationsPayload);
   const [error, setError] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -464,103 +489,93 @@ export default function ApplicationsPage() {
     };
   };
 
-  // Fetch applications from database with real-time sync (scoped strictly to current user's incubator)
-  const fetchApplications = async (overrideOrgId?: string) => {
-    setIsLoading(true);
+  // Fetch applications scoped strictly to the current user's incubator (cached locally, synced in background)
+  const resolveOrgAndLoadApplications = async () => {
     setError(null);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token ? `Bearer ${session.access_token}` : '';
-      const orgId =
-        overrideOrgId ||
-        currentOrgId ||
+      const userEmail = (session?.user?.email || user?.email || '').toLowerCase();
+      const cachedOrgId =
         (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null) ||
+        currentOrgId ||
         organization?.id ||
         (user as any)?.organization_id ||
-        '32678e97-d281-4de9-b9e8-ec1b711b1648';
+        '';
 
-      if (orgId && typeof window !== 'undefined') {
-        localStorage.setItem('org_id', orgId);
-      }
-      
-      const endpoint = `/api/v1/applications?org_id=${orgId}&limit=100`;
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = token;
-      if (orgId) headers['x-org-id'] = orgId;
+      let resolvedId = cachedOrgId;
+      let resolvedName = currentOrgName || organization?.name || '';
 
-      const res = await fetch(endpoint, { headers });
-      const json = await res.json();
-      const dbData = json?.data || [];
-
-      if (Array.isArray(dbData)) {
-        if (dbData.length > 0) {
-          const mappedItems = dbData.map(mapDbRecordToApplicationItem);
-          setApplications(mappedItems);
-        } else {
-          setApplications([]);
-        }
-      }
-    } catch (err: any) {
-      console.warn('Applications fetch failed:', err?.message);
-      setApplications([]);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    const initUserIncubator = async () => {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const userEmail = (session?.user?.email || user?.email || '').toLowerCase();
-
-        const res = await fetch('/api/v1/incubators');
-        const json = await res.json();
-        const data = json.data || [];
-
-        const cachedOrgId = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
-
-        // Match strictly to this user's incubator
+        const orgRes = await fetch('/api/v1/incubators', {
+          headers: token ? { Authorization: token } : {},
+        });
+        const orgJson = await orgRes.json();
+        const data: any[] = orgJson.data || [];
         const matched =
-          (cachedOrgId ? data.find((o: any) => o.id === cachedOrgId) : null) ||
+          (resolvedId ? data.find((o: any) => o.id === resolvedId) : null) ||
           (organization?.id ? data.find((o: any) => o.id === organization.id) : null) ||
-          ((user as any)?.organization_id ? data.find((o: any) => o.id === (user as any).organization_id) : null) ||
+          ((user as any)?.organization_id
+            ? data.find((o: any) => o.id === (user as any).organization_id)
+            : null) ||
           (userEmail ? data.find((o: any) => o.founder_email?.toLowerCase() === userEmail) : null) ||
           data.find((o: any) => o.id === '1d96fade-187a-427c-9f92-c120345cad08') ||
           data[0];
-
         if (matched) {
-          setCurrentOrgId(matched.id);
-          setCurrentOrgName(matched.name);
-          if (typeof window !== 'undefined') localStorage.setItem('org_id', matched.id);
-          fetchApplications(matched.id);
-        } else {
-          fetchApplications(cachedOrgId || '1d96fade-187a-427c-9f92-c120345cad08');
+          resolvedId = matched.id;
+          resolvedName = matched.name;
         }
       } catch {
-        const cached = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
-        fetchApplications(cached || '1d96fade-187a-427c-9f92-c120345cad08');
+        // Keep cached org id if org directory is unreachable
       }
-    };
 
-    initUserIncubator();
+      if (!resolvedId) resolvedId = '32678e97-d281-4de9-b9e8-ec1b711b1648';
+      if (typeof window !== 'undefined') localStorage.setItem('org_id', resolvedId);
 
-    // Subscribe to Supabase real-time database changes on applications table
-    const channel = supabase
-      .channel('realtime-applications-page')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'applications' },
-        () => {
-          fetchApplications();
-        }
-      )
-      .subscribe();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = token;
+      headers['x-org-id'] = resolvedId;
 
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [user]);
+      const res = await fetch(`/api/v1/applications?org_id=${resolvedId}&limit=100`, { headers });
+      const json = await res.json();
+      const dbData = json?.data || [];
+      return {
+        applications: (Array.isArray(dbData) ? dbData : []).map(mapDbRecordToApplicationItem),
+        currentOrgId: resolvedId,
+        currentOrgName: resolvedName,
+      };
+    } catch (err: any) {
+      console.warn('Applications fetch failed:', err?.message);
+      return {
+        applications: [] as ApplicationItem[],
+        currentOrgId: currentOrgId || cachedApplicationsPayload?.data?.currentOrgId || '',
+        currentOrgName: currentOrgName || cachedApplicationsPayload?.data?.currentOrgName || '',
+      };
+    }
+  };
+
+  const applyApplicationsPayload = (payload: {
+    applications: ApplicationItem[];
+    currentOrgId: string;
+    currentOrgName: string;
+  }) => {
+    setApplications(payload.applications);
+    if (payload.currentOrgId) setCurrentOrgId(payload.currentOrgId);
+    if (payload.currentOrgName) setCurrentOrgName(payload.currentOrgName);
+    setIsLoading(false);
+  };
+
+  const applicationsSync = useIncubatorCachedFetch({
+    userId: user?.id,
+    orgId: initialOrgId,
+    resource: 'applications',
+    fetcher: resolveOrgAndLoadApplications,
+    onData: applyApplicationsPayload,
+  });
+
+  const fetchApplications = useCallback(() => {
+    applicationsSync.refresh();
+  }, [applicationsSync.refresh]);
 
   // Filtering & Sorting State
   const [searchTerm, setSearchTerm] = useState('');

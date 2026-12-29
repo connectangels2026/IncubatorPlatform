@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/backend/lib/supabase';
 import { signIn, signUp as apiSignUp, signOut as apiSignOut, refreshToken as apiRefreshToken } from '@/backend/services/auth';
 import type { User, Session } from '@supabase/supabase-js';
+import { clearAllIncubatorCaches } from '@/frontend/lib/incubatorCache';
+import { clearTokens as clearLegacyTokens } from '@/frontend/lib/apiClient';
 
 export interface Organization {
   id: string;
@@ -413,10 +415,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       'last_applicant_email',
       'last_application_id',
       'incubator_notification_prefs',
+      'founder_startups_count',
+      'selected_startup_id',
+      'selected_startup_name',
     ];
     for (const key of authKeys) {
       localStorage.removeItem(key);
     }
+    clearLegacyTokens();
+    clearAllIncubatorCaches();
 
     // Supabase also persists session blobs under sb-<project-ref>-* keys.
     for (let i = localStorage.length - 1; i >= 0; i--) {
