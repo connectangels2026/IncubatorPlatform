@@ -556,6 +556,25 @@ export class StartupService {
       return current;
     }
 
+    // Server-side guard: mandatory profile fields present in payload cannot be saved blank
+    const MANDATORY_PROFILE_FIELDS: Record<string, string> = {
+      startup_name: 'Startup Name',
+      sector: 'Industry Sector',
+      founded_date: 'Founded Date',
+      tagline: 'Elevator Tagline',
+      problem_statement: 'Problem Statement',
+      solution_description: 'Solution Description',
+      founder_name: 'Founder Name',
+      founder_email: 'Founder Email',
+      founder_phone: 'Founder Phone',
+    };
+    const missingMandatory = Object.entries(MANDATORY_PROFILE_FIELDS)
+      .filter(([key]) => key in cleanPayload && (cleanPayload[key] === null || cleanPayload[key] === undefined || String(cleanPayload[key]).trim() === ''))
+      .map(([, label]) => label);
+    if (missingMandatory.length > 0) {
+      throw new Error(`Required fields missing: ${missingMandatory.join(', ')}`);
+    }
+
     const effectiveFunding = Number(
       cleanPayload.funding_raised !== undefined ? cleanPayload.funding_raised : current.funding_raised || 0
     );
