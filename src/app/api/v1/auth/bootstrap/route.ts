@@ -43,8 +43,9 @@ export async function GET(req: NextRequest) {
       emailLower
         ? supabaseAdmin
             .from('applications')
-            .select('id, application_type, status')
+            .select('id, application_type, status, admission_status, form_data')
             .ilike('applicant_email', emailLower)
+            .is('deleted_at', null)
             .order('created_at', { ascending: false })
             .limit(1)
             .maybeSingle()
@@ -60,6 +61,7 @@ export async function GET(req: NextRequest) {
 
     let redirectTo = '/auth/choose-role';
 
+    const orgStartups = startups.filter((s: any) => Boolean(s.organization_id));
     if (!firstLoginDone) {
       redirectTo = '/auth/reset-password?forced=1';
     } else if (emailLower === 'shadmannc0516@gmail.com' || role === 'super-admin' || role === 'super_admin') {
@@ -70,17 +72,25 @@ export async function GET(req: NextRequest) {
       redirectTo = mentorRes.data?.id ? '/mentor/dashboard' : '/mentor/application-form';
     } else if (role === 'investor') {
       redirectTo = investorRes.data?.id ? `/investor/${investorRes.data.id}/dashboard` : '/investor/onboarding';
-    } else if (startups.length >= 2) {
+    } else if (orgStartups.length >= 2) {
       redirectTo = '/choose-startup';
-    } else if (startups.length === 1) {
+    } else if (orgStartups.length === 1) {
       redirectTo = '/startup/dashboard';
     } else if (latestApp) {
       const st = String(latestApp.status || '').toLowerCase();
-      if (st === 'draft') {
-        const t = String(latestApp.application_type || '').toLowerCase();
-        redirectTo = t.includes('incubator') && !t.includes('pre') ? '/programs/incubator' : '/programs/preincubator';
-      } else {
+      const t = String(latestApp.application_type || '').toLowerCase();
+      const isIncubatorApp = t.includes('incubator') && !t.includes('pre');
+      const isAdmittedOrAssigned =
+        latestApp.admission_status === 'dashboard_assigned' ||
+        latestApp.form_data?.dashboard_access_granted === true ||
+        st === 'admitted' ||
+        st === 'accepted';
+      if (isAdmittedOrAssigned) {
         redirectTo = '/startup/dashboard';
+      } else if (st === 'draft') {
+        redirectTo = isIncubatorApp ? '/programs/incubator' : '/programs/preincubator';
+      } else {
+        redirectTo = `/programs/${isIncubatorApp ? 'incubator' : 'preincubator'}/status?id=${latestApp.id}`;
       }
     } else if (role === 'startup' || role === 'founder') {
       redirectTo = '/startup/application';

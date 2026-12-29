@@ -22,7 +22,10 @@ interface ShareRecord {
 }
 
 export const OnePagersSection: React.FC = () => {
+  const PAGE_SIZE = 12;
   const [startups, setStartups] = useState<OnePagerStartupData[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [sharesByStartup, setSharesByStartup] = useState<Record<string, ShareRecord>>({});
   const [surveysByStartup, setSurveysByStartup] = useState<Record<string, OnePagerSurveyData>>({});
   const [loading, setLoading] = useState(true);
@@ -42,19 +45,29 @@ export const OnePagersSection: React.FC = () => {
     (async () => {
       setLoading(true);
       try {
-        const [stRes, metaRes] = await Promise.all([
-          apiClient.get('/startups', { params: { limit: 100 } }),
-          apiClient.get('/incubator/one-pager-shares').catch(() => null),
-        ]);
-        if (active) {
-          setStartups(Array.isArray(stRes.data?.data) ? stRes.data.data : []);
-          if (metaRes?.data?.success) {
+        const stRes = await apiClient.get('/startups', { params: { page, limit: PAGE_SIZE } });
+        const list: OnePagerStartupData[] = Array.isArray(stRes.data?.data) ? stRes.data.data : [];
+        if (!active) return;
+        setStartups(list);
+        setTotal(typeof stRes.data?.total === 'number' ? stRes.data.total : list.length);
+        if (list.length > 0) {
+          const ids = list.map((s) => s.id).filter(Boolean).join(',');
+          const metaRes = await apiClient
+            .get('/incubator/one-pager-shares', { params: ids ? { startup_ids: ids } : undefined })
+            .catch(() => null);
+          if (active && metaRes?.data?.success) {
             setSharesByStartup(metaRes.data.shares || {});
             setSurveysByStartup(metaRes.data.latestSurveys || {});
           }
+        } else {
+          setSharesByStartup({});
+          setSurveysByStartup({});
         }
       } catch {
-        if (active) setStartups([]);
+        if (active) {
+          setStartups([]);
+          setTotal(0);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -62,7 +75,7 @@ export const OnePagersSection: React.FC = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [page]);
 
   const handleSendReminders = async () => {
     if (sendingReminders) return;
@@ -275,6 +288,30 @@ export const OnePagersSection: React.FC = () => {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {total > PAGE_SIZE && (
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <button
+            type="button"
+            disabled={page <= 1 || loading}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 disabled:opacity-50 cursor-pointer"
+          >
+            Previous
+          </button>
+          <span className="text-xs text-slate-500">
+            Page {page} of {Math.ceil(total / PAGE_SIZE)}
+          </span>
+          <button
+            type="button"
+            disabled={page >= Math.ceil(total / PAGE_SIZE) || loading}
+            onClick={() => setPage((p) => p + 1)}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 disabled:opacity-50 cursor-pointer"
+          >
+            Next
+          </button>
         </div>
       )}
 

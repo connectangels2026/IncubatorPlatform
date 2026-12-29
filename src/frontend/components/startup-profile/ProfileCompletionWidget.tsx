@@ -76,10 +76,10 @@ export const ProfileCompletionWidget: React.FC<ProfileCompletionWidgetProps> = (
       : { stroke: '#F59E0B', bg: 'bg-amber-50 text-amber-700 border-amber-200', label: 'Needs Attention' };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col md:flex-row items-center justify-between gap-6">
+    <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4 sm:gap-6 min-w-0">
       {/* Left: Circular Meter + Score */}
-      <div className="flex items-center gap-5 shrink-0">
-        <div className="relative w-24 h-24 flex items-center justify-center">
+      <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 w-full md:w-auto min-w-0">
+        <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
           <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
             {/* Background track */}
             <circle
@@ -111,14 +111,14 @@ export const ProfileCompletionWidget: React.FC<ProfileCompletionWidgetProps> = (
           </div>
         </div>
 
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
+        <div className="space-y-1 text-center sm:text-left min-w-0 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
             <h3 className="font-semibold text-slate-900 text-sm">Startup profile completeness</h3>
-            <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${colorScheme.bg}`}>
+            <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border shrink-0 ${colorScheme.bg}`}>
               {colorScheme.label}
             </span>
           </div>
-          <p className="text-xs text-slate-500 max-w-sm">
+          <p className="text-xs text-slate-500 max-w-sm mx-auto sm:mx-0">
             Complete your profile to increase visibility to accelerator mentors and potential co-incubators.
           </p>
           <div className="text-xs font-semibold text-slate-700 pt-0.5">
@@ -129,10 +129,10 @@ export const ProfileCompletionWidget: React.FC<ProfileCompletionWidgetProps> = (
 
       {/* Right: Missing Fields Checklist Chips */}
       {missingFields.length > 0 ? (
-        <div className="flex-1 w-full md:w-auto md:border-l md:border-slate-100 md:pl-6 space-y-2">
-          <div className="flex items-center justify-between">
+        <div className="flex-1 w-full min-w-0 md:w-auto border-t md:border-t-0 md:border-l border-slate-100 pt-4 md:pt-0 md:pl-6 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-1">
             <span className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
-              <AlertCircle className="w-3.5 h-3.5 text-amber-500" />
+              <AlertCircle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
               Missing information ({missingFields.length})
             </span>
             <span className="text-[11px] text-slate-400">Click a chip to edit</span>

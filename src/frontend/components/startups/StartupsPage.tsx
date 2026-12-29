@@ -579,6 +579,7 @@ export const StartupsPage: React.FC = () => {
     industry: "",
     stage: "Idea",
     startupType: "" as "" | "pre-incubator" | "incubator",
+    productType: "" as "" | "software" | "hardware" | "both",
     status: "Pending" as "Pending" | "Active" | "Inactive" | "Exited",
     funding: "$0",
     cohort: "",
@@ -912,6 +913,9 @@ export const StartupsPage: React.FC = () => {
                 registration_type: item.registration_type || '',
                 registration_certificate_url: item.registration_certificate_url || '',
                 business_plan_url: item.business_plan_url || '',
+                pitch_deck_url: item.pitch_deck_url || '',
+                logo_url: item.logo_url || '',
+                mou_signed: typeof item.mou_signed === 'boolean' ? item.mou_signed : null,
                 funding_raised: Number(item.funding_raised || 0),
                 entity_type: item.entity_type || null,
                 reg_doc_url: item.reg_doc_url || null,
@@ -1889,9 +1893,9 @@ export const StartupsPage: React.FC = () => {
     const cleanPhoneDigits = normalizeIndianPhone(onboardForm.founderPhone);
     const cleanPitch = onboardForm.pitch.trim().slice(0, 300);
 
-    if (!cleanName || !cleanFounder || !cleanEmail || !onboardForm.startupType) {
-      setOnboardError("Please provide Startup Name, Startup Type, Founder Name, and Email.");
-      showToast("Please provide Startup Name, Startup Type, Founder Name, and Email.", 'error');
+    if (!cleanName || !cleanFounder || !cleanEmail || !onboardForm.startupType || !onboardForm.productType) {
+      setOnboardError("Please provide Startup Name, Startup Type, Product Type, Founder Name, and Email.");
+      showToast("Please provide Startup Name, Startup Type, Product Type, Founder Name, and Email.", 'error');
       return;
     }
     if (cleanName.length < 2 || cleanName.length > 60) {
@@ -1966,6 +1970,7 @@ export const StartupsPage: React.FC = () => {
           stage: onboardForm.stage || 'Idea',
           track: onboardForm.startupType,
           startup_type: onboardForm.startupType,
+          product_type: onboardForm.productType,
           status: (onboardForm.status || 'Pending').toLowerCase(),
           description: cleanPitch || null,
           incubation_start_date: registrationDate,
@@ -2042,6 +2047,7 @@ export const StartupsPage: React.FC = () => {
         industry: "",
         stage: "Idea",
         startupType: "",
+        productType: "",
         status: "Pending",
         funding: "$0",
         cohort: "",
@@ -3018,24 +3024,47 @@ export const StartupsPage: React.FC = () => {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">Industry sector</label>
-                <select
-                  value={onboardForm.industry}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, industry: e.target.value })}
-                  className="w-full h-10 text-sm px-3 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="">Select sector (Optional)</option>
-                  <option value="Tech">Technology / AI</option>
-                  <option value="FinTech">FinTech</option>
-                  <option value="HealthTech">HealthTech</option>
-                  <option value="CleanTech">CleanTech</option>
-                  <option value="AgriTech">AgriTech</option>
-                  <option value="SaaS">B2B SaaS</option>
-                  {onboardForm.industry && !["Tech", "FinTech", "HealthTech", "CleanTech", "AgriTech", "SaaS"].includes(onboardForm.industry) && (
-                    <option value={onboardForm.industry}>{onboardForm.industry}</option>
-                  )}
-                </select>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Product type *</label>
+                  <select
+                    required
+                    value={onboardForm.productType}
+                    onChange={(e) =>
+                      setOnboardForm({
+                        ...onboardForm,
+                        productType: e.target.value as "" | "software" | "hardware" | "both",
+                      })
+                    }
+                    className="w-full h-10 text-sm px-3 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="" disabled>
+                      Select product type
+                    </option>
+                    <option value="software">Software</option>
+                    <option value="hardware">Hardware</option>
+                    <option value="both">Both</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Industry sector</label>
+                  <select
+                    value={onboardForm.industry}
+                    onChange={(e) => setOnboardForm({ ...onboardForm, industry: e.target.value })}
+                    className="w-full h-10 text-sm px-3 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="">Select sector (Optional)</option>
+                    <option value="Tech">Technology / AI</option>
+                    <option value="FinTech">FinTech</option>
+                    <option value="HealthTech">HealthTech</option>
+                    <option value="CleanTech">CleanTech</option>
+                    <option value="AgriTech">AgriTech</option>
+                    <option value="SaaS">B2B SaaS</option>
+                    {onboardForm.industry && !["Tech", "FinTech", "HealthTech", "CleanTech", "AgriTech", "SaaS"].includes(onboardForm.industry) && (
+                      <option value={onboardForm.industry}>{onboardForm.industry}</option>
+                    )}
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

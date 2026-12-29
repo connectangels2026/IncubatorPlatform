@@ -12,40 +12,39 @@ export async function GET(req: NextRequest) {
     let userProfile: any = null;
 
     if (user?.id) {
-      // 1. Check organization by auth_user_id
-      const { data: org } = await supabaseAdmin
-        .from('organizations')
-        .select('id, slug, name, founder_name, founder_email, is_verified, logo_url, subscription_tier, billing_cycle, subscription_status')
-        .eq('auth_user_id', user.id)
-        .maybeSingle();
+      const cleanEmail = (user.email || '').trim().toLowerCase();
+      const isValidUUID = (val?: string) =>
+        Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
 
-      orgData = org;
-
-      // 2. Query public.users table for profile (robust match by id or email)
-      if (user.email || user.id) {
-        const cleanEmail = (user.email || '').trim().toLowerCase();
-        let uRec: any = null;
-
-        const isValidUUID = (val?: string) =>
-          Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
-
-        if (isValidUUID(user.id)) {
-          const { data: byId, error: byIdErr } = await supabaseAdmin
-            .from('users')
-            .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password, first_login_done')
-            .eq('id', user.id)
-            .maybeSingle();
-          if (byId) uRec = byId;
-          else if (byIdErr && (byIdErr as any).code === '42703') {
-            const { data: fallbackById } = await supabaseAdmin
+      // Run organization and user profile lookups in parallel
+      const [orgRes, uByIdRes] = await Promise.all([
+        supabaseAdmin
+          .from('organizations')
+          .select('id, slug, name, founder_name, founder_email, is_verified, logo_url, subscription_tier, billing_cycle, subscription_status')
+          .eq('auth_user_id', user.id)
+          .maybeSingle(),
+        isValidUUID(user.id)
+          ? supabaseAdmin
               .from('users')
-              .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password')
+              .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password, first_login_done')
               .eq('id', user.id)
-              .maybeSingle();
-            if (fallbackById) uRec = fallbackById;
-          }
-        }
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+      ]);
 
+      orgData = orgRes.data;
+      let uRec: any = uByIdRes.data;
+
+      if (!uRec && uByIdRes.error && (uByIdRes.error as any).code === '42703' && isValidUUID(user.id)) {
+        const { data: fallbackById } = await supabaseAdmin
+          .from('users')
+          .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password')
+          .eq('id', user.id)
+          .maybeSingle();
+        if (fallbackById) uRec = fallbackById;
+      }
+
+      if (user.email || user.id) {
         if (!uRec && cleanEmail) {
           const { data: byEmail, error: byEmailErr } = await supabaseAdmin
             .from('users')
@@ -115,7 +114,10 @@ export async function GET(req: NextRequest) {
         },
         organization: orgData,
       },
-      { status: 200 }
+      {
+        status: 200,
+        headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate' },
+      }
     );
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });

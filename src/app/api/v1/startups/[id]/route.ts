@@ -155,7 +155,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       organization_id: user?.organization_id || effectiveOrgId,
       role: isStaff && (!user?.role || !user.role.toLowerCase().includes('admin')) ? 'incubator' : user?.role,
     };
-    const updated = await UnifiedStartupService.updateStartup(id, body, userWithOrg);
+    const updated = await UnifiedStartupService.updateStartup(id, body, userWithOrg, startup);
     return NextResponse.json({ success: true, data: updated, startup: updated });
   } catch (error) {
     return handleApiError(error);

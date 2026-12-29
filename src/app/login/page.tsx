@@ -70,7 +70,7 @@ function LoginForm() {
             (['admin', 'incubator_admin', 'incubator'].includes(role) && redirectTo.startsWith('/incubator'));
           if (allowRedirect) target = redirectTo;
         }
-        window.location.assign(target);
+        router.replace(target);
         return;
       }
     } catch {}
@@ -87,52 +87,58 @@ function LoginForm() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    redirectingToRole.current = true;
     setIsLoading(true);
     setError(null);
-    const res = await login(email, password);
+    try {
+      const res = await login(email, password);
 
-    if (res.success) {
-      redirectingToRole.current = true;
-      if ((res.user as any)?.first_login_done === false || res.redirect_to?.startsWith('/auth/reset-password')) {
-        window.location.assign('/auth/reset-password?forced=1');
-        return;
-      }
-      const userRole = (res.user?.role || '').toLowerCase();
-      const isStaffOrAdmin =
-        userRole === 'admin' ||
-        userRole === 'incubator' ||
-        userRole === 'incubator_admin' ||
-        userRole === 'super-admin' ||
-        userRole === 'super_admin' ||
-        userRole === 'organization';
-
-      let targetDestination = res.redirect_to || '/programs/preincubator/status';
-      if (redirectTo && redirectTo.startsWith('/')) {
-        const isAllowedForRole =
+      if (res.success) {
+        if ((res.user as any)?.first_login_done === false || res.redirect_to?.startsWith('/auth/reset-password')) {
+          router.replace('/auth/reset-password?forced=1');
+          return;
+        }
+        const userRole = (res.user?.role || '').toLowerCase();
+        const isStaffOrAdmin =
+          userRole === 'admin' ||
+          userRole === 'incubator' ||
+          userRole === 'incubator_admin' ||
           userRole === 'super-admin' ||
           userRole === 'super_admin' ||
-          (isStaffOrAdmin && redirectTo.startsWith('/incubator')) ||
-          (userRole === 'mentor' && redirectTo.startsWith('/mentor')) ||
-          (userRole === 'investor' && redirectTo.startsWith('/investor')) ||
-          ((userRole === 'startup' || userRole === 'founder') &&
-            (redirectTo.startsWith('/startup') || redirectTo.startsWith('/programs') || redirectTo.startsWith('/choose-startup')));
-        if (isAllowedForRole) {
-          targetDestination = redirectTo;
+          userRole === 'organization';
+
+        let targetDestination = res.redirect_to || '/programs/preincubator/status';
+        if (redirectTo && redirectTo.startsWith('/')) {
+          const isAllowedForRole =
+            userRole === 'super-admin' ||
+            userRole === 'super_admin' ||
+            (isStaffOrAdmin && redirectTo.startsWith('/incubator')) ||
+            (userRole === 'mentor' && redirectTo.startsWith('/mentor')) ||
+            (userRole === 'investor' && redirectTo.startsWith('/investor')) ||
+            ((userRole === 'startup' || userRole === 'founder') &&
+              (redirectTo.startsWith('/startup') || redirectTo.startsWith('/programs') || redirectTo.startsWith('/choose-startup')));
+          if (isAllowedForRole) {
+            targetDestination = redirectTo;
+          }
         }
+        router.replace(targetDestination);
+        return;
+      } else if (res.code === 'ROLE_NOT_SELECTED') {
+        setIsLoading(false);
+        router.replace(res.next_step || '/auth/choose-role');
+        return;
+      } else if (res.error?.includes('verify')) {
+        setError(res.error || 'Please verify your email before logging in');
+      } else {
+        setError(res.error || 'Invalid credentials');
       }
-      window.location.assign(targetDestination);
-      return;
-    } else if (res.code === 'ROLE_NOT_SELECTED') {
-      redirectingToRole.current = true;
+      redirectingToRole.current = false;
+    } catch (err: any) {
+      redirectingToRole.current = false;
+      setError(err?.message || 'Invalid credentials');
+    } finally {
       setIsLoading(false);
-      window.location.replace(res.next_step || '/auth/choose-role');
-      return;
-    } else if (res.error?.includes('verify')) {
-      setError(res.error || 'Please verify your email before logging in');
-    } else {
-      setError(res.error || 'Invalid credentials');
     }
-    setIsLoading(false);
   };
 
   const handleGoogleLogin = async () => {
