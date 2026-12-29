@@ -66,6 +66,7 @@ export interface MentorItem {
   matchedStartups: string[];
   maxHoursPerMonth?: number;
   monthlyTargetHours?: number;
+  weeklyTargetHours?: number;
   bio?: string;
   timezone?: string;
   sessionDuration?: number;
@@ -261,6 +262,7 @@ export default function MentorsHubPage() {
             matchedStartups: matchedList,
             maxHoursPerMonth: item.monthly_target_hours ?? item.max_hours_per_month ?? item.availability_hours_per_month ?? 0,
             monthlyTargetHours: typeof item.monthly_target_hours === 'number' ? item.monthly_target_hours : undefined,
+            weeklyTargetHours: typeof item.weekly_target_hours === 'number' ? item.weekly_target_hours : undefined,
             bio: item.bio || '',
             timezone: item.timezone || 'Asia/Kolkata',
             sessionDuration: item.session_duration,

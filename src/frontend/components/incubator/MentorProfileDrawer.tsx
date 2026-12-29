@@ -24,6 +24,7 @@ export interface MentorDrawerData {
   sessionDuration?: number;
   bufferMinutes?: number;
   monthlyTargetHours?: number;
+  weeklyTargetHours?: number;
   weeklyRanges?: Partial<Record<DayKey, DayAvailability>>;
   upcomingSessions?: Array<{ id: string; date: string; startTime: string; endTime?: string; title?: string; status: string }>;
   matchedStartups: string[];
@@ -200,9 +201,9 @@ export const MentorProfileDrawer: React.FC<MentorProfileDrawerProps> = ({ mentor
                   {mentor.timezone || 'Asia/Kolkata'}
                 </span>
               </div>
-              {(mentor.monthlyTargetHours !== undefined || mentor.sessionDuration) && (
+              {(mentor.weeklyTargetHours !== undefined || mentor.sessionDuration) && (
                 <p className="text-[11px] text-slate-500">
-                  {mentor.monthlyTargetHours ?? 0} hrs target/month
+                  {mentor.weeklyTargetHours ?? 0} hrs target/week
                   {mentor.sessionDuration ? ` · ${mentor.sessionDuration}m slots` : ''}
                   {mentor.bufferMinutes !== undefined ? ` · ${mentor.bufferMinutes}m buffer` : ''}
                 </p>

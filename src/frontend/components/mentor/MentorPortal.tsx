@@ -46,9 +46,9 @@ import {
   DEFAULT_TIMEZONE,
   DayKey,
   WeeklyRanges,
-  computeMonthlyTargetHours,
+  computeWeeklyTargetHours,
   generateSlotsForDate,
-  getNowPartsInTimezone,
+  getCurrentWeekDates,
   validateDayRanges,
 } from '@/shared/mentorAvailability';
 
@@ -632,8 +632,8 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
                   mentorData={mentorData}
                   userInfo={userInfo}
                   sessions={sessions}
-                  sessionsCount={stats.sessionsThisMonth}
-                  hoursUsed={stats.hoursUsedThisMonth}
+                  sessionsCount={stats.sessionsThisWeek}
+                  hoursUsed={stats.hoursUsedThisWeek}
                   onToggleAvailable={handleToggleAvailable}
                   onMutate={mutateMentor}
                   onRefresh={loadDashboard}
@@ -2810,7 +2810,6 @@ function AvailabilityView({
           session_duration: sessionDuration,
           buffer_minutes: bufferMinutes,
           max_sessions_per_day: maxPerDay,
-          availability_hours_per_month: monthlyTargetHours,
           timezone,
           preferred_meeting_mode: meetingMode,
           default_meeting_link: meetingLink,
@@ -2823,47 +2822,45 @@ function AvailabilityView({
     }
   };
 
-  const { year: curYear, month: curMonth, monthPrefix } = useMemo(
-    () => getNowPartsInTimezone(timezone || DEFAULT_TIMEZONE),
+  const { weekDates, weekStart, weekEnd } = useMemo(
+    () => getCurrentWeekDates(timezone || DEFAULT_TIMEZONE),
     [timezone]
   );
 
-  const monthlyTargetHours = useMemo(
+  const weeklyTargetHours = useMemo(
     () =>
-      computeMonthlyTargetHours({
-        year: curYear,
-        month: curMonth,
+      computeWeeklyTargetHours({
         timezone: timezone || DEFAULT_TIMEZONE,
+        weekDates,
         weeklyRanges,
         overrides,
       }),
-    [curYear, curMonth, timezone, weeklyRanges, overrides]
+    [timezone, weekDates, weeklyRanges, overrides]
   );
 
-  const monthlyBookings = useMemo(
+  const weeklyBookings = useMemo(
     () =>
-      sessions.filter(
-        (s: any) =>
-          String(s.date || '').startsWith(monthPrefix) &&
-          !['Cancelled', 'Declined'].includes(s.status)
-      ),
-    [sessions, monthPrefix]
+      sessions.filter((s: any) => {
+        const d = String(s.date || '').slice(0, 10);
+        return d >= weekStart && d <= weekEnd && !['cancelled', 'declined'].includes(String(s.status || '').toLowerCase());
+      }),
+    [sessions, weekStart, weekEnd]
   );
 
-  const monthlySessionsCount = monthlyBookings.length;
+  const weeklySessionsCount = weeklyBookings.length;
   const usedHrs = useMemo(
     () =>
       Number(
         (
-          monthlyBookings.reduce((acc: number, s: any) => acc + (Number(s.durationMinutes) || 60), 0) /
+          weeklyBookings.reduce((acc: number, s: any) => acc + (Number(s.durationMinutes) || 60), 0) /
           60
         ).toFixed(1)
       ),
-    [monthlyBookings]
+    [weeklyBookings]
   );
-  const remainingHrs = Math.max(0, Number((monthlyTargetHours - usedHrs).toFixed(1)));
+  const remainingHrs = Math.max(0, Number((weeklyTargetHours - usedHrs).toFixed(1)));
   const pct =
-    monthlyTargetHours > 0 ? Math.min(100, Math.round((usedHrs / monthlyTargetHours) * 100)) : 0;
+    weeklyTargetHours > 0 ? Math.min(100, Math.round((usedHrs / weeklyTargetHours) * 100)) : 0;
   const activeDays = ALL_DAYS.filter((d) => weeklyRanges[d]?.enabled && (weeklyRanges[d]?.ranges || []).length > 0);
 
   const previewSlots = useMemo(() => {
@@ -3262,9 +3259,9 @@ function AvailabilityView({
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Monthly Target (Auto)</label>
+                <label className="block font-medium text-slate-700 mb-1">Weekly Target (Auto)</label>
                 <div className="w-full p-2 border border-slate-200 rounded-lg text-xs bg-slate-50 text-slate-700 font-semibold">
-                  {monthlyTargetHours} hrs
+                  {weeklyTargetHours} hrs
                 </div>
               </div>
 
@@ -3380,14 +3377,14 @@ function AvailabilityView({
 
         <div className="space-y-6">
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-            <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">Target Monthly Hours</h3>
+            <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">Target weekly hours</h3>
             <div className="flex items-end justify-between">
               <div>
                 <span className="text-2xl font-bold text-[#1A2151]">
-                  {usedHrs} / {monthlyTargetHours} hrs
+                  {usedHrs} / {weeklyTargetHours} hrs
                 </span>
                 <span className="text-xs text-slate-500 ml-1">
-                  ({monthlySessionsCount} {monthlySessionsCount === 1 ? 'session' : 'sessions'})
+                  ({weeklySessionsCount} {weeklySessionsCount === 1 ? 'session' : 'sessions'})
                 </span>
               </div>
               <span className="text-xs font-semibold text-[#2563EB]">{pct}%</span>
@@ -3396,9 +3393,9 @@ function AvailabilityView({
               <div className="bg-[#2563EB] h-full rounded-full transition-all" style={{ width: `${pct}%` }} />
             </div>
             <p className="text-[11px] text-slate-500">
-              {monthlyTargetHours > 0
-                ? `${remainingHrs} hours remaining in monthly capacity.`
-                : 'Set weekly hours or overrides to calculate your monthly target.'}
+              {weeklyTargetHours > 0
+                ? `${remainingHrs} ${remainingHrs === 1 ? 'hour' : 'hours'} remaining this week.`
+                : 'Set weekly hours or overrides to calculate your weekly target.'}
             </p>
           </div>
 

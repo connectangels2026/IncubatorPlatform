@@ -236,20 +236,41 @@ function subtractBlockedRanges(
   return current;
 }
 
-export function computeMonthlyTargetHours(params: {
-  year: number;
-  month: number; // 1-12
-  timezone?: string;
-  weeklyRanges: Partial<Record<string, DayAvailability>>;
-  overrides: AvailabilityOverride[];
-}): number {
-  const { year, month, timezone = DEFAULT_TIMEZONE, weeklyRanges, overrides = [] } = params;
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+export function getCurrentWeekDates(
+  timezone: string = DEFAULT_TIMEZONE,
+  referenceDateIso?: string
+): { weekDates: string[]; weekStart: string; weekEnd: string } {
+  const tz = timezone || DEFAULT_TIMEZONE;
+  const anchorIso = referenceDateIso || getNowPartsInTimezone(tz).todayIso;
+  const [y, m, d] = anchorIso.split('-').map(Number);
+  const anchor = new Date(Date.UTC(y, (m || 1) - 1, d || 1, 12, 0, 0));
+  const dow = anchor.getUTCDay(); // 0=Sun..6=Sat
+  const diffToMonday = dow === 0 ? -6 : 1 - dow;
+  const weekDates: string[] = [];
+
+  for (let offset = 0; offset < 7; offset++) {
+    const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + diffToMonday + offset, 12, 0, 0));
+    weekDates.push(
+      `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`
+    );
+  }
+
+  return {
+    weekDates,
+    weekStart: weekDates[0],
+    weekEnd: weekDates[6],
+  };
+}
+
+function computeTargetHoursForDates(
+  dates: string[],
+  timezone: string,
+  weeklyRanges: Partial<Record<string, DayAvailability>>,
+  overrides: AvailabilityOverride[]
+): number {
   let totalMinutes = 0;
 
-  for (let day = 1; day <= daysInMonth; day++) {
-    const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-
+  for (const dateStr of dates) {
     const isBlockedFullDay = overrides.some((ov) => {
       if (ov.type === 'leave' && ov.fromDate && ov.toDate) {
         return dateStr >= ov.fromDate && dateStr <= ov.toDate;
@@ -290,6 +311,34 @@ export function computeMonthlyTargetHours(params: {
   }
 
   return Number((totalMinutes / 60).toFixed(1));
+}
+
+export function computeWeeklyTargetHours(params: {
+  timezone?: string;
+  weekDates?: string[];
+  referenceDateIso?: string;
+  weeklyRanges: Partial<Record<string, DayAvailability>>;
+  overrides: AvailabilityOverride[];
+}): number {
+  const { timezone = DEFAULT_TIMEZONE, weekDates, referenceDateIso, weeklyRanges, overrides = [] } = params;
+  const dates = weekDates ?? getCurrentWeekDates(timezone, referenceDateIso).weekDates;
+  return computeTargetHoursForDates(dates, timezone, weeklyRanges, overrides);
+}
+
+export function computeMonthlyTargetHours(params: {
+  year: number;
+  month: number; // 1-12
+  timezone?: string;
+  weeklyRanges: Partial<Record<string, DayAvailability>>;
+  overrides: AvailabilityOverride[];
+}): number {
+  const { year, month, timezone = DEFAULT_TIMEZONE, weeklyRanges, overrides = [] } = params;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const dates: string[] = [];
+  for (let day = 1; day <= daysInMonth; day++) {
+    dates.push(`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
+  }
+  return computeTargetHoursForDates(dates, timezone, weeklyRanges, overrides);
 }
 
 export function getOpenSlotsThisWeek(params: {

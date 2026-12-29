@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
 import {
   DEFAULT_TIMEZONE,
   computeMonthlyTargetHours,
+  computeWeeklyTargetHours,
   getNowPartsInTimezone,
   getOpenSlotsThisWeek,
   normalizeWeeklyRanges,
@@ -200,6 +201,11 @@ export async function GET(req: NextRequest) {
         weeklyRanges,
         overrides,
       });
+      const weeklyTargetHours = computeWeeklyTargetHours({
+        timezone: tz,
+        weeklyRanges,
+        overrides,
+      });
 
       const openSlotsCount =
         m.is_available && m.is_active
@@ -259,6 +265,7 @@ export async function GET(req: NextRequest) {
         completed_hours: Number((completedMin / 60).toFixed(1)),
         open_slots_count: openSlotsCount,
         monthly_target_hours: monthlyTargetHours,
+        weekly_target_hours: weeklyTargetHours,
         weekly_ranges: weeklyRanges,
         session_duration: durationMin,
         buffer_minutes: bufferMin,

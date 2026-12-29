@@ -4,7 +4,14 @@ import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
 import { handleApiError } from '@/backend/middleware/errorHandler';
 import { NotificationService } from '@/backend/services/notificationService';
 import { logActivity } from '@/backend/services/activityLogger';
-import { DEFAULT_TIMEZONE, getNowPartsInTimezone, validateDayRanges } from '@/shared/mentorAvailability';
+import {
+  DEFAULT_TIMEZONE,
+  computeWeeklyTargetHours,
+  getCurrentWeekDates,
+  getNowPartsInTimezone,
+  normalizeWeeklyRanges,
+  validateDayRanges,
+} from '@/shared/mentorAvailability';
 
 export const dynamic = 'force-dynamic';
 
@@ -509,6 +516,29 @@ export async function GET(req: NextRequest) {
         monthlyNonDeclined.reduce((acc: number, s: any) => acc + (Number(s.durationMinutes) || 60), 0) / 60
       ).toFixed(1)
     );
+    const mentorTz = mentor.timezone || DEFAULT_TIMEZONE;
+    const { weekDates, weekStart, weekEnd } = getCurrentWeekDates(mentorTz);
+    const weeklyNonDeclined = sessions.filter((s: any) => {
+      const d = String(s.date || '').slice(0, 10);
+      return d >= weekStart && d <= weekEnd && !['cancelled', 'declined'].includes(String(s.status || '').toLowerCase());
+    });
+    const sessionsThisWeek = weeklyNonDeclined.length;
+    const hoursUsedThisWeek = Number(
+      (
+        weeklyNonDeclined.reduce((acc: number, s: any) => acc + (Number(s.durationMinutes) || 60), 0) / 60
+      ).toFixed(1)
+    );
+    const weeklyOverrides = Array.isArray(mentor.availability_overrides)
+      ? mentor.availability_overrides
+      : Array.isArray(availJson.availability_overrides)
+      ? availJson.availability_overrides
+      : [];
+    const weeklyTargetHours = computeWeeklyTargetHours({
+      timezone: mentorTz,
+      weekDates,
+      weeklyRanges: normalizeWeeklyRanges(mentor),
+      overrides: weeklyOverrides,
+    });
     const upcoming7Days = sessions.filter(
       (s: any) => s.status === 'Confirmed' && s.timestamp >= now && s.timestamp <= sevenDaysAhead
     ).length;
@@ -658,6 +688,11 @@ export async function GET(req: NextRequest) {
         tasksAwaitingReview,
         sessionsThisMonth,
         hoursUsedThisMonth,
+        sessionsThisWeek,
+        hoursUsedThisWeek,
+        weeklyTargetHours,
+        weekStart,
+        weekEnd,
         upcoming7Days,
         avgRating,
         ratingCount: ratings.length,
@@ -800,7 +835,12 @@ export async function PATCH(req: NextRequest) {
         description: 'Mentor updated weekly availability schedule',
         details: { timezone: data.timezone, hours_per_month: data.availability_hours_per_month },
       });
-      return NextResponse.json({ success: true, data });
+      const weeklyTargetHours = computeWeeklyTargetHours({
+        timezone: data.timezone || DEFAULT_TIMEZONE,
+        weeklyRanges: normalizeWeeklyRanges(data),
+        overrides: overridesArr,
+      });
+      return NextResponse.json({ success: true, data: { ...data, weekly_target_hours: weeklyTargetHours } });
     }
 
     if (action === 'save_profile') {
