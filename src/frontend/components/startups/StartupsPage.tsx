@@ -750,6 +750,9 @@ export const StartupsPage: React.FC = () => {
                 allocatedMentors: item.allocatedMentors || [],
                 allocatedInvestors: item.allocatedInvestors || [],
                 coIncubators: item.coIncubators || [],
+                mentor_count: item.mentor_count === null || typeof item.mentor_count === "number" ? item.mentor_count : undefined,
+                investor_count: item.investor_count === null || typeof item.investor_count === "number" ? item.investor_count : undefined,
+                co_incubation_count: item.co_incubation_count === null || typeof item.co_incubation_count === "number" ? item.co_incubation_count : undefined,
                 is_registered: Boolean(item.is_registered),
                 legally_registered: Boolean(item.legally_registered),
                 registration_type: item.registration_type || '',
@@ -1025,6 +1028,12 @@ export const StartupsPage: React.FC = () => {
     showToast(`Saved updates for ${updatedStartup.name}`);
   };
 
+  const refreshStartupsList = () => {
+    lastFetchedRef.current = { key: "", time: 0 };
+    startupsMemoryCache = null;
+    setReloadTick((t) => t + 1);
+  };
+
   // Handlers: Mentors with Backend Integration
   const handleTriggerAllocateMentor = (startup: StartupItem) => {
     setTargetStartupForAction(startup);
@@ -1049,7 +1058,14 @@ export const StartupsPage: React.FC = () => {
       setStartups((prev) =>
         prev.map((s) =>
           s.id === targetStartupForAction.id
-            ? { ...s, allocatedMentors: [createdMentor, ...(s.allocatedMentors || [])] }
+            ? {
+                ...s,
+                allocatedMentors: [createdMentor, ...(s.allocatedMentors || [])],
+                mentor_count:
+                  String(createdMentor.status || "").toLowerCase() === "active" && typeof s.mentor_count === "number"
+                    ? s.mentor_count + 1
+                    : s.mentor_count,
+              }
             : s
         )
       );
@@ -1060,6 +1076,7 @@ export const StartupsPage: React.FC = () => {
             : prev
         );
       }
+      refreshStartupsList();
       showToast(`Mentor invitation sent to ${mentorData.name} for ${targetStartupForAction.name}`);
     } catch (err: any) {
       showToast(err?.response?.data?.error || "Failed to allocate mentor");
@@ -1069,16 +1086,23 @@ export const StartupsPage: React.FC = () => {
 
   const handleRemoveMentor = async (startupId: string, mentorId: string) => {
     // Optimistic remove
-    const updated = startups.map((s) => {
-      if (s.id === startupId) {
-        return {
-          ...s,
-          allocatedMentors: (s.allocatedMentors || []).filter((m) => m.id !== mentorId),
-        };
-      }
-      return s;
-    });
-    setStartups(updated);
+    setStartups((prev) =>
+      prev.map((s) => {
+        if (s.id === startupId) {
+          const target = (s.allocatedMentors || []).find((m) => m.id === mentorId);
+          const wasActive = String(target?.status || "").toLowerCase() === "active";
+          return {
+            ...s,
+            allocatedMentors: (s.allocatedMentors || []).filter((m) => m.id !== mentorId),
+            mentor_count:
+              wasActive && typeof s.mentor_count === "number"
+                ? Math.max(0, s.mentor_count - 1)
+                : s.mentor_count,
+          };
+        }
+        return s;
+      })
+    );
     if (selectedStartup && selectedStartup.id === startupId) {
       setSelectedStartup({
         ...selectedStartup,
@@ -1091,6 +1115,8 @@ export const StartupsPage: React.FC = () => {
       await apiClient.delete(`/startups/${startupId}/mentors/${mentorId}`);
     } catch (err: any) {
       console.warn("API mentor delete warning:", err?.message);
+    } finally {
+      refreshStartupsList();
     }
   };
 
@@ -1137,6 +1163,7 @@ export const StartupsPage: React.FC = () => {
       if (res.data?.data?.id) {
         updateLocal(res.data.data.id);
       }
+      refreshStartupsList();
     } catch (err: any) {
       console.warn("API investor post warning:", err?.message);
     }
@@ -1197,6 +1224,7 @@ export const StartupsPage: React.FC = () => {
 
     try {
       await apiClient.delete(`/startups/${startupId}/investors/${investorId}`);
+      refreshStartupsList();
     } catch (err: any) {
       console.warn("API investor delete warning:", err?.message);
     }
@@ -1294,16 +1322,23 @@ export const StartupsPage: React.FC = () => {
   };
 
   const handleRemoveCoIncubator = async (startupId: string, partnerId: string) => {
-    const updated = startups.map((s) => {
-      if (s.id === startupId) {
-        return {
-          ...s,
-          coIncubators: (s.coIncubators || []).filter((p) => p.id !== partnerId),
-        };
-      }
-      return s;
-    });
-    setStartups(updated);
+    setStartups((prev) =>
+      prev.map((s) => {
+        if (s.id === startupId) {
+          const target = (s.coIncubators || []).find((p) => p.id === partnerId);
+          const wasActive = String(target?.status || "").toLowerCase() === "active";
+          return {
+            ...s,
+            coIncubators: (s.coIncubators || []).filter((p) => p.id !== partnerId),
+            co_incubation_count:
+              wasActive && typeof s.co_incubation_count === "number"
+                ? Math.max(0, s.co_incubation_count - 1)
+                : s.co_incubation_count,
+          };
+        }
+        return s;
+      })
+    );
     if (selectedStartup && selectedStartup.id === startupId) {
       setSelectedStartup({
         ...selectedStartup,
@@ -1316,6 +1351,8 @@ export const StartupsPage: React.FC = () => {
       await apiClient.delete(`/co-incubations/${partnerId}`);
     } catch (err: any) {
       console.warn("API co-incubation delete warning:", err?.message);
+    } finally {
+      refreshStartupsList();
     }
   };
 
@@ -1465,6 +1502,9 @@ export const StartupsPage: React.FC = () => {
                 allocatedMentors: item.allocatedMentors?.length ? item.allocatedMentors : (existing?.allocatedMentors || []),
                 allocatedInvestors: item.allocatedInvestors?.length ? item.allocatedInvestors : (existing?.allocatedInvestors || []),
                 coIncubators: item.coIncubators?.length ? item.coIncubators : (existing?.coIncubators || []),
+                mentor_count: item.mentor_count === null || typeof item.mentor_count === "number" ? item.mentor_count : existing?.mentor_count,
+                investor_count: item.investor_count === null || typeof item.investor_count === "number" ? item.investor_count : existing?.investor_count,
+                co_incubation_count: item.co_incubation_count === null || typeof item.co_incubation_count === "number" ? item.co_incubation_count : existing?.co_incubation_count,
                 has_tshirt: item.has_tshirt !== undefined ? Boolean(item.has_tshirt) : Boolean(existing?.has_tshirt),
                 has_waistcoat: item.has_waistcoat !== undefined ? Boolean(item.has_waistcoat) : Boolean(existing?.has_waistcoat),
               } as StartupItem;
@@ -2629,7 +2669,7 @@ export const StartupsPage: React.FC = () => {
                 d.sent_count > 0 ? "success" : "error"
               );
               setSelectedBulkIds([]);
-              setReloadTick((t) => t + 1);
+              refreshStartupsList();
             } catch (err: any) {
               showToast?.(err?.response?.data?.error || "Bulk allocation failed", "error");
               throw err;
@@ -2667,12 +2707,27 @@ export const StartupsPage: React.FC = () => {
         onAdd={(created) => {
           if (targetStartupForAction) {
             showToast(`Co-incubation request sent for ${targetStartupForAction.name}`);
+            setStartups((prev) =>
+              prev.map((s) =>
+                s.id === targetStartupForAction.id
+                  ? {
+                      ...s,
+                      coIncubators: [created, ...(s.coIncubators || [])],
+                      co_incubation_count:
+                        String(created?.status || "").toLowerCase() === "active" && typeof s.co_incubation_count === "number"
+                          ? s.co_incubation_count + 1
+                          : s.co_incubation_count,
+                    }
+                  : s
+              )
+            );
             if (selectedStartup && selectedStartup.id === targetStartupForAction.id) {
               setSelectedStartup({
                 ...selectedStartup,
                 coIncubators: [created, ...(selectedStartup.coIncubators || [])],
               });
             }
+            refreshStartupsList();
           }
         }}
         startupName={targetStartupForAction?.name || "Startup"}

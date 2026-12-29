@@ -174,6 +174,9 @@ export interface StartupItem {
   allocatedMentors?: AllocatedMentor[];
   allocatedInvestors?: AllocatedInvestor[];
   coIncubators?: CoIncubatorItem[];
+  mentor_count?: number | null;
+  investor_count?: number | null;
+  co_incubation_count?: number | null;
   organization_id?: string;
   activity_logs?: Array<{
     id?: string;

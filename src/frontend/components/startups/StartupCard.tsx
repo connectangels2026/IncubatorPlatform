@@ -366,15 +366,15 @@ export const StartupCard: React.FC<StartupCardProps> = ({
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1 text-[11px]" title="Allocated Mentors">
               <UserCheck className="w-3.5 h-3.5 text-indigo-500" />
-              <span>{startup.allocatedMentors?.length || 0}</span>
+              <span>{startup.mentor_count === null ? "–" : typeof startup.mentor_count === "number" ? startup.mentor_count : (startup.allocatedMentors?.length || 0)}</span>
             </span>
             <span className="inline-flex items-center gap-1 text-[11px]" title="Allocated Investors">
               <TrendingUp className="w-3.5 h-3.5 text-teal-500" />
-              <span>{startup.allocatedInvestors?.length || 0}</span>
+              <span>{startup.investor_count === null ? "–" : typeof startup.investor_count === "number" ? startup.investor_count : (startup.allocatedInvestors?.length || 0)}</span>
             </span>
             <span className="inline-flex items-center gap-1 text-[11px]" title="Co-Incubators">
               <Handshake className="w-3.5 h-3.5 text-amber-500" />
-              <span>{startup.coIncubators?.length || 0}</span>
+              <span>{startup.co_incubation_count === null ? "–" : typeof startup.co_incubation_count === "number" ? startup.co_incubation_count : (startup.coIncubators?.length || 0)}</span>
             </span>
           </div>
           {getHealthBadge(startup.healthScore)}

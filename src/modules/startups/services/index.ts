@@ -376,12 +376,45 @@ export class StartupService {
     const appStatusMap: Record<string, string> = {};
     const appMouMap: Record<string, boolean> = {};
     let appQueryFailed = false;
+    const [appsByStartupRes, mentorsCountRes, dealsCountRes, portfolioCountRes, coIncCountRes] =
+      startupIds.length > 0
+        ? await Promise.all([
+            supabaseAdmin
+              .from('applications')
+              .select('startup_id, applicant_email, admission_status, mou_signed, form_data')
+              .in('startup_id', startupIds)
+              .order('created_at', { ascending: false }),
+            supabaseAdmin
+              .from('startup_mentors')
+              .select('startup_id, mentor_id')
+              .in('startup_id', startupIds)
+              .eq('status', 'active'),
+            supabaseAdmin
+              .from('investor_deals')
+              .select('startup_id, investor_id')
+              .in('startup_id', startupIds)
+              .neq('stage', 'Rejected'),
+            supabaseAdmin
+              .from('investor_portfolio')
+              .select('startup_id, investor_id')
+              .in('startup_id', startupIds)
+              .ilike('status', 'active'),
+            supabaseAdmin
+              .from('co_incubations')
+              .select('startup_id, co_incubator_id')
+              .in('startup_id', startupIds)
+              .eq('status', 'active'),
+          ])
+        : [
+            { data: [], error: null },
+            { data: [], error: null },
+            { data: [], error: null },
+            { data: [], error: null },
+            { data: [], error: null },
+          ];
+
     if (startupIds.length > 0) {
-      const { data: appData, error: appErr } = await supabaseAdmin
-        .from('applications')
-        .select('startup_id, applicant_email, admission_status, mou_signed, form_data')
-        .in('startup_id', startupIds)
-        .order('created_at', { ascending: false });
+      const { data: appData, error: appErr } = appsByStartupRes;
 
       if (appErr) {
         appQueryFailed = true;
@@ -400,6 +433,39 @@ export class StartupService {
           }
         });
       }
+    }
+
+    const mentorSets = new Map<string, Set<string>>();
+    if (!mentorsCountRes.error && mentorsCountRes.data) {
+      mentorsCountRes.data.forEach((r: any) => {
+        if (!r.startup_id || !r.mentor_id) return;
+        let set = mentorSets.get(r.startup_id);
+        if (!set) { set = new Set<string>(); mentorSets.set(r.startup_id, set); }
+        set.add(String(r.mentor_id));
+      });
+    }
+
+    const investorCountFailed = Boolean(dealsCountRes.error || portfolioCountRes.error);
+    const investorSets = new Map<string, Set<string>>();
+    if (!investorCountFailed) {
+      const addInv = (r: any) => {
+        if (!r.startup_id || !r.investor_id) return;
+        let set = investorSets.get(r.startup_id);
+        if (!set) { set = new Set<string>(); investorSets.set(r.startup_id, set); }
+        set.add(String(r.investor_id));
+      };
+      (dealsCountRes.data || []).forEach(addInv);
+      (portfolioCountRes.data || []).forEach(addInv);
+    }
+
+    const coIncSets = new Map<string, Set<string>>();
+    if (!coIncCountRes.error && coIncCountRes.data) {
+      coIncCountRes.data.forEach((r: any) => {
+        if (!r.startup_id || !r.co_incubator_id) return;
+        let set = coIncSets.get(r.startup_id);
+        if (!set) { set = new Set<string>(); coIncSets.set(r.startup_id, set); }
+        set.add(String(r.co_incubator_id));
+      });
     }
     if (uniqueEmails.length > 0) {
       const { data: emailAppData, error: emailAppErr } = await supabaseAdmin
@@ -450,6 +516,9 @@ export class StartupService {
           : email && email in appMouMap
             ? appMouMap[email]
             : null;
+      (startup as any).mentor_count = mentorsCountRes.error ? null : (mentorSets.get(row.id)?.size ?? 0);
+      (startup as any).investor_count = investorCountFailed ? null : (investorSets.get(row.id)?.size ?? 0);
+      (startup as any).co_incubation_count = coIncCountRes.error ? null : (coIncSets.get(row.id)?.size ?? 0);
       return startup;
     });
 

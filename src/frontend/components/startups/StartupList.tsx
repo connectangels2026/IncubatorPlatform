@@ -253,19 +253,19 @@ export const StartupList: React.FC<StartupListProps> = ({
                     <td className="py-3.5 px-4 text-center">
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-medium">
                         <UserCheck className="w-3 h-3" />
-                        {startup.allocatedMentors?.length || 0}
+                        {startup.mentor_count === null ? "–" : typeof startup.mentor_count === "number" ? startup.mentor_count : (startup.allocatedMentors?.length || 0)}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-center">
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 text-[11px] font-medium">
                         <TrendingUp className="w-3 h-3" />
-                        {startup.allocatedInvestors?.length || 0}
+                        {startup.investor_count === null ? "–" : typeof startup.investor_count === "number" ? startup.investor_count : (startup.allocatedInvestors?.length || 0)}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-center">
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-medium">
                         <Handshake className="w-3 h-3" />
-                        {startup.coIncubators?.length || 0}
+                        {startup.co_incubation_count === null ? "–" : typeof startup.co_incubation_count === "number" ? startup.co_incubation_count : (startup.coIncubators?.length || 0)}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
