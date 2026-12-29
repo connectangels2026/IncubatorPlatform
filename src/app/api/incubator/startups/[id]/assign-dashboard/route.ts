@@ -74,7 +74,7 @@ export async function POST(
       linkedApp = appByEmail;
     }
 
-    if (linkedApp?.admission_status === 'dashboard_assigned') {
+    if (startup.admission_status === 'dashboard_assigned' || linkedApp?.admission_status === 'dashboard_assigned') {
       return NextResponse.json(
         { success: false, error: 'Dashboard access is already assigned to this startup.' },
         { status: 400 }
@@ -134,17 +134,33 @@ export async function POST(
       }
     }
 
-    // 5. Ensure startup status is active
-    const { data: updatedStartup, error: stErr } = await supabaseAdmin
+    // 5. Ensure startup status is active and sync admission_status
+    let { data: updatedStartup, error: stErr } = await supabaseAdmin
       .from('startups')
       .update({
         status: 'active',
         is_active: true,
+        admission_status: 'dashboard_assigned',
         updated_at: nowIso,
       })
       .eq('id', startup.id)
       .select('*')
       .maybeSingle();
+
+    if (stErr && (stErr as any).code === '42703') {
+      const retry = await supabaseAdmin
+        .from('startups')
+        .update({
+          status: 'active',
+          is_active: true,
+          updated_at: nowIso,
+        })
+        .eq('id', startup.id)
+        .select('*')
+        .maybeSingle();
+      updatedStartup = retry.data;
+      stErr = retry.error;
+    }
 
     if (stErr) {
       console.warn('Warning updating startup status:', stErr);

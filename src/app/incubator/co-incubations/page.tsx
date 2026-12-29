@@ -1,6 +1,13 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
+import { useAuth } from '@/frontend/context/AuthContext';
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  useIncubatorCachedFetch,
+  useIncubatorHydrated,
+} from '@/frontend/lib/incubatorCache';
 import ProtectedRoute from '@/frontend/components/ProtectedRoute';
 import { DashboardLayout } from '@/frontend/components/layouts/DashboardLayout';
 import Link from 'next/link';
@@ -96,8 +103,28 @@ interface PartnerGroup {
 }
 
 export default function CoIncubationsPage() {
-  const [coincubations, setCoincubations] = useState<CoIncubationRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { user, organization } = useAuth();
+  const cacheUserId = user?.id;
+  const cacheOrgId =
+    organization?.id ||
+    (user as any)?.organization_id ||
+    (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null) ||
+    '';
+  type CoIncubationsPayload = {
+    coincubations: CoIncubationRecord[];
+    mouByCollabId: Record<string, any>;
+  };
+  const hydrated = useIncubatorHydrated();
+  const cachedPayload =
+    hydrated && cacheUserId && cacheOrgId
+      ? readIncubatorCache<CoIncubationsPayload>(
+          makeIncubatorCacheKey(cacheUserId, cacheOrgId, 'co-incubations')
+        )
+      : null;
+  const [coincubations, setCoincubations] = useState<CoIncubationRecord[]>(
+    cachedPayload?.data?.coincubations || []
+  );
+  const [loading, setLoading] = useState(!cachedPayload);
   const [activeTab, setActiveTab] = useState<'partners' | 'requests' | 'startups'>('partners');
   const [requestSubTab, setRequestSubTab] = useState<'incoming' | 'sent'>('incoming');
   const [search, setSearch] = useState('');
@@ -111,37 +138,38 @@ export default function CoIncubationsPage() {
   const [selectedPartnerStartup, setSelectedPartnerStartup] = useState<any>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [loadingProfileId, setLoadingProfileId] = useState<string | null>(null);
-  const [mouByCollabId, setMouByCollabId] = useState<Record<string, any>>({});
+  const [mouByCollabId, setMouByCollabId] = useState<Record<string, any>>(
+    cachedPayload?.data?.mouByCollabId || {}
+  );
   const [uploadingMouId, setUploadingMouId] = useState<string | null>(null);
 
   // Current incubator org id
   const currentOrgId = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
 
-  const loadData = async () => {
-    try {
-      setLoading(true);
+  const coincubationsSync = useIncubatorCachedFetch<CoIncubationsPayload>({
+    userId: cacheUserId,
+    orgId: cacheOrgId,
+    resource: 'co-incubations',
+    fetcher: async () => {
       const [res, mouRes] = await Promise.all([
         apiClient.get('/co-incubations', { params: { view: 'all' } }),
         apiClient.get('/mous').catch(() => null),
       ]);
-      setCoincubations(res.data?.data || []);
       const mouRows = Array.isArray(mouRes?.data?.data) ? mouRes.data.data : [];
       const map: Record<string, any> = {};
       for (const m of mouRows) {
         if (m.collab_id && !map[m.collab_id]) map[m.collab_id] = m;
       }
-      setMouByCollabId(map);
-    } catch (err) {
-      console.error('Failed to load co-incubations:', err);
-      setCoincubations([]);
-    } finally {
+      return { coincubations: res.data?.data || [], mouByCollabId: map };
+    },
+    onData: (payload) => {
+      setCoincubations(payload.coincubations);
+      setMouByCollabId(payload.mouByCollabId);
       setLoading(false);
-    }
-  };
+    },
+  });
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  const loadData = () => coincubationsSync.refresh();
 
   // Partition requests: Incoming (partner requests OR home approval requests from own startups) vs Sent
   const incomingRequests = useMemo(() => {

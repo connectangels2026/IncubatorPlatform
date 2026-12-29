@@ -164,6 +164,7 @@ export class StartupService {
     }
 
     const isAssignedRow = (s: any) =>
+      s?.admission_status === 'dashboard_assigned' ||
       assignedIds.has(s?.id) ||
       Boolean(s?.founder_email && assignedEmails.has(s.founder_email.toLowerCase()));
 
@@ -500,8 +501,12 @@ export class StartupService {
       const startup = mapRowToStartup(row);
       const email = (row.founder_email || '').toLowerCase();
       (startup as any).founder_registered = !!userStatusMap[email];
-      const isAssigned = assignedIds.has(row.id) || (email && assignedEmails.has(email));
+      const isAssigned =
+        row.admission_status === 'dashboard_assigned' ||
+        assignedIds.has(row.id) ||
+        (email && assignedEmails.has(email));
       const resolvedAdmissionStatus =
+        row.admission_status ||
         appStatusMap[row.id] ||
         (email ? appStatusMap[email] : null) ||
         (isAssigned ? 'dashboard_assigned' : null) ||

@@ -1,6 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  useIncubatorCachedFetch,
+  useIncubatorHydrated,
+} from '@/frontend/lib/incubatorCache';
 import ProtectedRoute from '@/frontend/components/ProtectedRoute';
 import { DashboardLayout } from '@/frontend/components/layouts/DashboardLayout';
 import { Modal } from '@/frontend/components/ui/Modal';
@@ -167,12 +173,36 @@ function getTemplateIcon(iconName: PolicyTemplate['iconName']) {
 
 function LegalPageContent() {
   const { organization, user } = useAuth();
+  const getOrgId = () =>
+    organization?.id ||
+    (user as any)?.organization_id ||
+    (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null) ||
+    '';
+
   const [activeTab, setActiveTab] = useState<LegalTab>('mou');
-  const [docs, setDocs] = useState<LegalDocument[]>([]);
-  const [startups, setStartups] = useState<StartupOption[]>([]);
-  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+
+  const cacheUserId = user?.id;
+  const cacheOrgId = getOrgId();
+  const docsVariant = `${activeTab || 'mou'}_${statusFilter || 'all'}_${(searchQuery || '').trim()}`;
+  const hydrated = useIncubatorHydrated();
+  const cachedDocs =
+    hydrated && cacheUserId && cacheOrgId
+      ? readIncubatorCache<LegalDocument[]>(
+          makeIncubatorCacheKey(cacheUserId, cacheOrgId, 'legal', docsVariant)
+        )
+      : null;
+  const cachedStartups =
+    hydrated && cacheUserId && cacheOrgId
+      ? readIncubatorCache<StartupOption[]>(
+          makeIncubatorCacheKey(cacheUserId, cacheOrgId, 'legal-startups')
+        )
+      : null;
+
+  const [docs, setDocs] = useState<LegalDocument[]>(cachedDocs?.data || []);
+  const [startups, setStartups] = useState<StartupOption[]>(cachedStartups?.data || []);
+  const [loading, setLoading] = useState(!cachedDocs);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
@@ -205,77 +235,61 @@ function LegalPageContent() {
   const [tmClass, setTmClass] = useState('');
   const [logoFile, setLogoFile] = useState<File | null>(null);
 
-  const getOrgId = () =>
-    organization?.id ||
-    (user as any)?.organization_id ||
-    (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null);
-
   const startupMap = useMemo(() => {
     const m = new Map<string, string>();
     startups.forEach((s) => m.set(s.id, s.name));
     return m;
   }, [startups]);
 
-  const fetchStartupsList = useCallback(async () => {
-    const orgId = getOrgId();
-    if (!orgId) return;
-    try {
+  const startupsSync = useIncubatorCachedFetch<StartupOption[]>({
+    userId: cacheUserId,
+    orgId: cacheOrgId,
+    resource: 'legal-startups',
+    enabled: Boolean(cacheOrgId),
+    fetcher: async () => {
       const res = await apiClient.get('/startups', {
-        headers: { 'x-org-id': orgId },
-        params: { org_id: orgId, page: 1, limit: 200 },
+        headers: { 'x-org-id': cacheOrgId },
+        params: { org_id: cacheOrgId, page: 1, limit: 200 },
       });
       const list = Array.isArray(res.data?.data) ? res.data.data : [];
-      setStartups(
-        list.map((s: any) => ({
-          id: s.id,
-          name: s.startup_name || s.name || 'Startup',
-        }))
-      );
-    } catch {
-      // Ignore quietly
-    }
-  }, [organization?.id, (user as any)?.organization_id]);
+      return list.map((s: any) => ({
+        id: s.id,
+        name: s.startup_name || s.name || 'Startup',
+      }));
+    },
+    onData: (rows) => setStartups(rows),
+  });
 
-  const fetchDocs = useCallback(async () => {
-    const orgId = getOrgId();
-    if (!orgId) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
+  const docsSync = useIncubatorCachedFetch<LegalDocument[]>({
+    userId: cacheUserId,
+    orgId: cacheOrgId,
+    resource: 'legal',
+    variant: docsVariant,
+    enabled: Boolean(cacheOrgId),
+    fetcher: async () => {
       const isFeePendingFilter = activeTab === 'copyright' && statusFilter === 'Fee pending';
       const res = await apiClient.get('/incubator/legal', {
-        headers: { 'x-org-id': orgId },
+        headers: { 'x-org-id': cacheOrgId },
         params: {
-          org_id: orgId,
+          org_id: cacheOrgId,
           type: activeTab,
           status: statusFilter !== 'all' && !isFeePendingFilter ? statusFilter : undefined,
           search: searchQuery.trim() || undefined,
         },
       });
       const rows = Array.isArray(res.data?.data) ? res.data.data : [];
-      setDocs(
-        isFeePendingFilter
-          ? rows.filter((d: LegalDocument) => parseCopyrightMeta(d.party_name).feeStatus === 'Pending')
-          : rows
-      );
-    } catch (err) {
-      console.error('Failed to fetch legal documents:', err);
-      setDocs([]);
-    } finally {
+      return isFeePendingFilter
+        ? rows.filter((d: LegalDocument) => parseCopyrightMeta(d.party_name).feeStatus === 'Pending')
+        : rows;
+    },
+    onData: (rows) => {
+      setDocs(rows);
       setLoading(false);
-    }
-  }, [activeTab, organization?.id, (user as any)?.organization_id, statusFilter, searchQuery]);
+    },
+  });
 
-  useEffect(() => {
-    fetchStartupsList();
-  }, [fetchStartupsList]);
-
-  useEffect(() => {
-    const t = setTimeout(() => fetchDocs(), 200);
-    return () => clearTimeout(t);
-  }, [fetchDocs]);
+  const fetchStartupsList = useCallback(() => startupsSync.refresh(), [startupsSync.refresh]);
+  const fetchDocs = useCallback(() => docsSync.refresh(), [docsSync.refresh]);
 
   const handleTabChange = (tab: LegalTab) => {
     setActiveTab(tab);

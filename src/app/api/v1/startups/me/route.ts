@@ -325,13 +325,10 @@ export async function GET(req: NextRequest) {
       orgData = org;
     }
 
-    const appStatus = String(linkedApp?.status || '').toLowerCase();
-    const isAppDashboardGranted =
+    const hasAssignedDashboard =
+      startup?.admission_status === 'dashboard_assigned' ||
       linkedApp?.admission_status === 'dashboard_assigned' ||
-      linkedApp?.form_data?.dashboard_access_granted === true ||
-      appStatus === 'admitted' ||
-      appStatus === 'accepted';
-    const hasAssignedDashboard = Boolean(startup?.organization_id) || isAppDashboardGranted;
+      linkedApp?.form_data?.dashboard_access_granted === true;
 
     return NextResponse.json(
       {

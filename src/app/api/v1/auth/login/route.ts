@@ -292,11 +292,11 @@ export async function POST(req: Request) {
         .maybeSingle();
       redirectTo = existingMentor ? '/mentor/dashboard' : '/mentor/application-form';
     } else {
-      // Check if founder email has multiple accounts / startups
+      // Check if founder email has dashboard-assigned startups
       const [allStartupsRes, assignedAppsRes] = await Promise.all([
         supabaseAdmin
           .from('startups')
-          .select('id, organization_id, track, status, is_active, founder_id, founder_email')
+          .select('id, organization_id, admission_status, track, status, is_active, founder_id, founder_email')
           .or(`founder_id.eq.${data.user.id},founder_email.ilike.${cleanEmail}`)
           .is('deleted_at', null)
           .order('created_at', { ascending: false }),
@@ -307,17 +307,27 @@ export async function POST(req: Request) {
           .or('admission_status.eq.dashboard_assigned,form_data->>dashboard_access_granted.eq.true'),
       ]);
 
-      const allStartups = allStartupsRes.data || [];
+      let allStartups: any[] = allStartupsRes.data || [];
+      if (allStartupsRes.error && (allStartupsRes.error as any).code === '42703') {
+        const retryStartups = await supabaseAdmin
+          .from('startups')
+          .select('id, organization_id, track, status, is_active, founder_id, founder_email')
+          .or(`founder_id.eq.${data.user.id},founder_email.ilike.${cleanEmail}`)
+          .is('deleted_at', null)
+          .order('created_at', { ascending: false });
+        allStartups = retryStartups.data || [];
+      }
+
       const assignedAppIds = new Set((assignedAppsRes.data || []).map((a: any) => a.startup_id).filter(Boolean));
-      const orgOrAssignedStartups = allStartups.filter(
-        (s: any) => Boolean(s.organization_id) || assignedAppIds.has(s.id)
+      const assignedStartups = allStartups.filter(
+        (s: any) => s.admission_status === 'dashboard_assigned' || assignedAppIds.has(s.id)
       );
 
-      if (orgOrAssignedStartups.length >= 2) {
+      if (assignedStartups.length >= 2) {
         redirectTo = '/choose-startup';
-      } else if (orgOrAssignedStartups.length === 1) {
+      } else if (assignedStartups.length === 1) {
         redirectTo = '/startup/dashboard';
-        acceptedOrgId = orgOrAssignedStartups[0].organization_id || null;
+        acceptedOrgId = assignedStartups[0].organization_id || null;
       } else {
         const { data: latestApp } = await supabaseAdmin
           .from('applications')
@@ -332,13 +342,11 @@ export async function POST(req: Request) {
           const appStatus = String(latestApp.status || '').toLowerCase();
           const appType = String(latestApp.application_type || '').toLowerCase();
           const isIncubatorApp = appType.includes('incubator') && !appType.includes('pre');
-          const isAdmittedOrAssigned =
+          const isDashboardAssigned =
             latestApp.admission_status === 'dashboard_assigned' ||
-            latestApp.form_data?.dashboard_access_granted === true ||
-            appStatus === 'admitted' ||
-            appStatus === 'accepted';
+            latestApp.form_data?.dashboard_access_granted === true;
 
-          if (isAdmittedOrAssigned) {
+          if (isDashboardAssigned) {
             redirectTo = '/startup/dashboard';
             acceptedOrgId = latestApp.organization_id || null;
           } else if (appStatus === 'draft') {
@@ -347,7 +355,9 @@ export async function POST(req: Request) {
             redirectTo = `/programs/${isIncubatorApp ? 'incubator' : 'preincubator'}/status?id=${latestApp.id}`;
           }
         } else {
-          redirectTo = '/startup/application';
+          const firstTrack = String(allStartups[0]?.track || '').toLowerCase();
+          const isInc = firstTrack.includes('incubator') && !firstTrack.includes('pre');
+          redirectTo = `/programs/${isInc ? 'incubator' : 'preincubator'}/status`;
         }
       }
     }

@@ -1,6 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  useIncubatorCachedFetch,
+  useIncubatorHydrated,
+} from '@/frontend/lib/incubatorCache';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -29,7 +35,9 @@ import ProtectedRoute from '@/frontend/components/ProtectedRoute';
 import { useAuth } from '@/frontend/context/AuthContext';
 import { Sidebar } from '@/frontend/components/layouts/Sidebar';
 import { IncubatorTopBar } from '@/frontend/components/incubator/IncubatorTopBar';
+import { MentorProfileDrawer } from '@/frontend/components/incubator/MentorProfileDrawer';
 import { apiClient } from '@/services/apiClient';
+import { DayAvailability, DayKey } from '@/shared/mentorAvailability';
 
 export interface MentorExpertise {
   name: string;
@@ -57,6 +65,14 @@ export interface MentorItem {
   matchedCount: number;
   matchedStartups: string[];
   maxHoursPerMonth?: number;
+  monthlyTargetHours?: number;
+  bio?: string;
+  timezone?: string;
+  sessionDuration?: number;
+  bufferMinutes?: number;
+  weeklyRanges?: Partial<Record<DayKey, DayAvailability>>;
+  upcomingSessions?: Array<{ id: string; date: string; startTime: string; endTime?: string; title?: string; status: string }>;
+  reviews?: Array<{ rating: number; comment?: string; date?: string }>;
   linkedinUrl?: string;
   active: boolean;
 }
@@ -92,24 +108,42 @@ function MentorAvatar({ src, name }: { src?: string | null; name: string }) {
 
 export default function MentorsHubPage() {
   const router = useRouter();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
 
   // Layout State
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'info' | 'error' } | null>(null);
 
+  const cacheUserId = (user as any)?.id;
+  const cacheOrgId =
+    (user as any)?.organization_id ||
+    (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null) ||
+    '';
+  const hydrated = useIncubatorHydrated();
+  const cachedMentorsPayload = useMemo(
+    () =>
+      hydrated && cacheUserId && cacheOrgId
+        ? readIncubatorCache<{ mentors: MentorItem[]; orgStats: any }>(
+            makeIncubatorCacheKey(cacheUserId, cacheOrgId, 'mentors_v2')
+          )
+        : null,
+    [hydrated, cacheUserId, cacheOrgId]
+  );
+
   // Data State
-  const [mentors, setMentors] = useState<MentorItem[]>([]);
-  const [orgStats, setOrgStats] = useState({
-    completedHours: 0,
-    completedSessionsCount: 0,
-    avgFounderRating: 0,
-    totalReviews: 0,
-    matchedStartupsCount: 0,
-    totalStartupsCount: 0,
-    matchVelocityPct: 0,
-  });
-  const [isLoading, setIsLoading] = useState(true);
+  const [mentors, setMentors] = useState<MentorItem[]>(cachedMentorsPayload?.data?.mentors || []);
+  const [orgStats, setOrgStats] = useState(
+    cachedMentorsPayload?.data?.orgStats || {
+      completedHours: 0,
+      completedSessionsCount: 0,
+      avgFounderRating: 0,
+      totalReviews: 0,
+      matchedStartupsCount: 0,
+      totalStartupsCount: 0,
+      matchVelocityPct: 0,
+    }
+  );
+  const [isLoading, setIsLoading] = useState(!cachedMentorsPayload);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Filters & Search
@@ -122,6 +156,7 @@ export default function MentorsHubPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isMatchDrawerOpen, setIsMatchDrawerOpen] = useState(false);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const [drawerMentor, setDrawerMentor] = useState<MentorItem | null>(null);
   const [selectedMentor, setSelectedMentor] = useState<MentorItem | null>(null);
 
   // Add Mentor Form State
@@ -160,15 +195,13 @@ export default function MentorsHubPage() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Fetch Mentors from Backend API
-  const fetchMentors = async () => {
-    setIsLoading(true);
+  // Fetch Mentors from Backend API (cached locally, synced silently in background)
+  const loadMentorsPayload = async () => {
     try {
       const res = await apiClient.get('/mentors');
       const apiData = res.data?.data;
-      if (res.data?.org_stats) {
-        setOrgStats(res.data.org_stats);
-      }
+      const loadedOrgStats = res.data?.org_stats || orgStats;
+      let mappedMentors: MentorItem[] = [];
       if (Array.isArray(apiData)) {
         const mapped: MentorItem[] = apiData.map((item: any, idx: number) => {
           const userName = item.user
@@ -226,26 +259,43 @@ export default function MentorsHubPage() {
             availStatus: !isActive ? 'Deactivated' : isAvail ? 'Available' : 'Booked',
             matchedCount: item.matched_count ?? matchedList.length,
             matchedStartups: matchedList,
-            maxHoursPerMonth: item.max_hours_per_month || item.availability_hours_per_month || 10,
+            maxHoursPerMonth: item.monthly_target_hours ?? item.max_hours_per_month ?? item.availability_hours_per_month ?? 0,
+            monthlyTargetHours: typeof item.monthly_target_hours === 'number' ? item.monthly_target_hours : undefined,
+            bio: item.bio || '',
+            timezone: item.timezone || 'Asia/Kolkata',
+            sessionDuration: item.session_duration,
+            bufferMinutes: item.buffer_minutes,
+            weeklyRanges: item.weekly_ranges || {},
+            upcomingSessions: Array.isArray(item.upcoming_sessions) ? item.upcoming_sessions : [],
+            reviews: Array.isArray(item.reviews) ? item.reviews : [],
             linkedinUrl: item.linkedin_url || '',
             active: isActive,
           };
         });
-        setMentors(mapped);
-      } else {
-        setMentors([]);
+        mappedMentors = mapped;
       }
+      return { mentors: mappedMentors, orgStats: loadedOrgStats };
     } catch (err: any) {
-      setMentors([]);
       showToast(err?.response?.data?.error || 'Failed to load mentors.', 'error');
-    } finally {
-      setIsLoading(false);
+      return { mentors: [] as MentorItem[], orgStats: cachedMentorsPayload?.data?.orgStats || orgStats };
     }
   };
 
-  useEffect(() => {
-    fetchMentors();
-  }, []);
+  const mentorsSync = useIncubatorCachedFetch({
+    userId: cacheUserId,
+    orgId: cacheOrgId,
+    resource: 'mentors_v2',
+    fetcher: loadMentorsPayload,
+    onData: (payload) => {
+      setMentors(payload.mentors);
+      setOrgStats(payload.orgStats);
+      setIsLoading(false);
+    },
+  });
+
+  const fetchMentors = useCallback(() => {
+    mentorsSync.refresh();
+  }, [mentorsSync.refresh]);
 
   // Filter & Search Logic
   const filteredMentors = useMemo(() => {
@@ -696,130 +746,140 @@ export default function MentorsHubPage() {
             {!isLoading && filteredMentors.length > 0 && (
               <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-500">
+                  <table className="w-full min-w-[960px] text-left border-collapse text-xs">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
                       <tr>
-                        <th className="py-3 px-4">Name &amp; organization</th>
-                        <th className="py-3 px-4">Mentor type</th>
-                        <th className="py-3 px-4">Core domain expertise</th>
-                        <th className="py-3 px-4">Performance</th>
-                        <th className="py-3 px-4">Sessions</th>
-                        <th className="py-3 px-4">Weekly availability</th>
-                        <th className="py-3 px-4">Match status</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
+                        <th className="py-3 px-4 w-[28%]">Name &amp; organization</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Type</th>
+                        <th className="py-3 px-3 w-[18%]">Expertise</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Rating</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Sessions</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Availability</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Matched</th>
+                        <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {filteredMentors.map((m) => (
                         <tr
                           key={m.id}
-                          className={`hover:bg-slate-50/80 transition ${
+                          onClick={() => setDrawerMentor(m)}
+                          className={`hover:bg-blue-50/40 transition cursor-pointer align-middle ${
                             !m.active ? 'opacity-60 bg-slate-50/40' : ''
                           }`}
                         >
                           {/* Name & Org */}
                           <td className="py-3 px-4">
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-start gap-2.5 min-w-0">
                               <MentorAvatar src={m.avatar} name={m.name} />
-                              <div>
-                                <div className="font-medium text-slate-900 flex items-center gap-1.5 flex-wrap">
-                                  <span>{m.name}</span>
-                                  {m.active && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 inline" />}
+                              <div className="min-w-0">
+                                <div className="font-medium text-slate-900 flex items-center gap-1.5 min-w-0">
+                                  <span className="truncate">{m.name}</span>
+                                  {m.active && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
                                 </div>
-                                <div className="text-[11px] text-slate-500">
-                                  {m.role} @ <span className="text-slate-700">{m.company}</span> •{' '}
-                                  <span className="text-slate-400 font-mono">{m.handle}</span>
+                                <div className="text-[11px] text-slate-500 truncate">
+                                  {m.role} @ <span className="text-slate-700">{m.company}</span>
                                 </div>
+                                {m.bio && (
+                                  <p className="text-[11px] text-slate-400 line-clamp-2 mt-0.5 leading-snug">
+                                    {m.bio}
+                                  </p>
+                                )}
                               </div>
                             </div>
                           </td>
 
                           {/* Mentor Type Column Badge */}
-                          <td className="py-3 px-4">
-                            <span className="inline-flex items-center text-xs px-2 py-0.5 rounded font-normal bg-slate-100 text-slate-600 border border-slate-200/80">
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <span className="inline-flex items-center text-[11px] px-2 py-0.5 rounded-md font-medium bg-slate-100 text-slate-600 border border-slate-200/80">
                               {m.mentorType === 'SME' ? 'SME' : 'General'}
                             </span>
                           </td>
 
                           {/* Expertise Tags */}
-                          <td className="py-3 px-4">
-                            <div className="flex flex-wrap gap-1">
-                              {m.expertise.map((e, idx) => (
+                          <td className="py-3 px-3">
+                            <div className="flex flex-wrap gap-1 max-w-[200px]">
+                              {m.expertise.slice(0, 3).map((e, idx) => (
                                 <span
                                   key={idx}
                                   className={`${tagColorClass(
                                     e.type
-                                  )} border text-[10px] px-2 py-0.5 rounded font-normal`}
+                                  )} border text-[10px] px-1.5 py-0.5 rounded-md font-medium whitespace-nowrap`}
                                 >
                                   {e.name}
                                 </span>
                               ))}
+                              {m.expertise.length > 3 && (
+                                <span className="border border-slate-200 bg-slate-50 text-slate-500 text-[10px] px-1.5 py-0.5 rounded-md font-medium whitespace-nowrap">
+                                  +{m.expertise.length - 3}
+                                </span>
+                              )}
                             </div>
                           </td>
 
                           {/* Performance Rating */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-3 whitespace-nowrap">
                             <div
                               className="flex items-center gap-1 font-medium text-slate-800"
                               title="Average based on post-session startup reviews"
                             >
-                              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
                               <span>{m.rating}</span>
                               <span className="text-[10px] text-slate-400 font-normal">({m.reviewsCount})</span>
                             </div>
                           </td>
 
                           {/* Sessions */}
-                          <td className="py-3 px-4">
-                            <span className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 text-xs font-normal px-2 py-0.5 rounded">
-                              <Calendar className="w-3 h-3 text-slate-500" />
-                              {m.sessions}
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-medium px-2 py-0.5 rounded-md">
+                              <Calendar className="w-3 h-3 text-slate-500 shrink-0" />
+                              <span>{m.sessions}</span>
                             </span>
                           </td>
 
                           {/* Weekly Availability */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-3 whitespace-nowrap">
                             {m.availStatus === 'Available' ? (
-                              <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-normal px-2.5 py-0.5 rounded-full">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium px-2 py-0.5 rounded-full">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                                 {m.availability}
                               </span>
                             ) : m.availStatus === 'Booked' ? (
-                              <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-700 border border-amber-200 text-xs font-normal px-2.5 py-0.5 rounded-full">
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                              <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-medium px-2 py-0.5 rounded-full">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
                                 {m.availability}
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-500 border border-slate-200 text-xs font-normal px-2.5 py-0.5 rounded-full">
+                              <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-medium px-2 py-0.5 rounded-full">
                                 {m.availability}
                               </span>
                             )}
                           </td>
 
                           {/* Match Status Button */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                             <button
                               onClick={() => openMatchDrawer(m)}
-                              className="bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium px-2.5 py-1 rounded-lg transition flex items-center gap-1 cursor-pointer"
+                              className="bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-medium px-2 py-1 rounded-lg transition inline-flex items-center gap-1 cursor-pointer"
                             >
-                              <Link2 className="w-3 h-3 text-slate-400" />
+                              <Link2 className="w-3 h-3 text-slate-400 shrink-0" />
                               <span>{m.matchedCount} {m.matchedCount === 1 ? 'startup' : 'startups'}</span>
                             </button>
                           </td>
 
                           {/* Actions */}
-                          <td className="py-3 px-4 text-right">
+                          <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                             <div className="flex items-center justify-end gap-1">
                               <button
                                 onClick={() => openEditModal(m)}
-                                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition"
+                                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
                                 title="Edit Profile"
                               >
                                 <Edit3 className="w-4 h-4" />
                               </button>
                               <button
                                 onClick={() => openScheduleModal(m)}
-                                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition"
+                                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
                                 title="Calendar Slots"
                               >
                                 <CalendarDays className="w-4 h-4" />
@@ -828,7 +888,7 @@ export default function MentorsHubPage() {
                                 onClick={() => toggleMentorActive(m)}
                                 className={`p-1.5 ${
                                   m.active ? 'text-emerald-600 hover:text-emerald-700' : 'text-slate-300 hover:text-slate-500'
-                                } hover:bg-slate-100 rounded-lg transition`}
+                                } hover:bg-slate-100 rounded-lg transition cursor-pointer`}
                                 title={m.active ? 'Deactivate Mentor' : 'Activate Mentor'}
                               >
                                 {m.active ? (
@@ -1422,6 +1482,8 @@ export default function MentorsHubPage() {
           </div>
         </div>
       )}
+      {/* Read-only Mentor Profile Drawer */}
+      <MentorProfileDrawer mentor={drawerMentor} onClose={() => setDrawerMentor(null)} />
     </ProtectedRoute>
   );
 }

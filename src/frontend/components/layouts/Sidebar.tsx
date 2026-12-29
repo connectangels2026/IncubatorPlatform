@@ -1,6 +1,13 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  useIncubatorCachedFetch,
+  useIncubatorChange,
+  useIncubatorHydrated,
+} from '@/frontend/lib/incubatorCache';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import Logo from '@/frontend/components/ui/Logo';
@@ -56,7 +63,6 @@ export function Sidebar({
   const pathname = usePathname();
   const router = useRouter();
   const [isHovered, setIsHovered] = useState(false);
-  const [applicationsCount, setApplicationsCount] = useState<number | null>(null);
 
   let organization: any = null;
   let user: any = null;
@@ -68,51 +74,44 @@ export function Sidebar({
     // Graceful fallback if rendered outside AuthProvider
   }
 
-  useEffect(() => {
-    let isMounted = true;
-    const fetchAppCount = async () => {
-      try {
-        const orgId =
-          organization?.id ||
-          user?.organization_id ||
-          (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null);
+  const cacheUserId = user?.id;
+  const cacheOrgId =
+    organization?.id ||
+    user?.organization_id ||
+    (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null) ||
+    '';
+  const hydrated = useIncubatorHydrated();
+  const cachedCount =
+    hydrated && cacheUserId && cacheOrgId
+      ? readIncubatorCache<number>(
+          makeIncubatorCacheKey(cacheUserId, cacheOrgId, 'applications', 'badge')
+        )
+      : null;
+  const [applicationsCount, setApplicationsCount] = useState<number | null>(
+    cachedCount?.data ?? null
+  );
 
-        if (!orgId) return;
+  const badgeSync = useIncubatorCachedFetch<number>({
+    userId: cacheUserId,
+    orgId: cacheOrgId,
+    resource: 'applications',
+    variant: 'badge',
+    fetcher: async () => {
+      const res = await fetch(`/api/v1/applications?org_id=${cacheOrgId}&limit=1`);
+      if (!res.ok) throw new Error('Failed to load application count');
+      const json = await res.json();
+      return typeof json.total === 'number'
+        ? json.total
+        : typeof json.count === 'number'
+        ? json.count
+        : Array.isArray(json.data)
+        ? json.data.length
+        : 0;
+    },
+    onData: (count) => setApplicationsCount(count ?? null),
+  });
 
-        const res = await fetch(`/api/v1/applications?org_id=${orgId}&limit=1`);
-        if (res.ok) {
-          const json = await res.json();
-          const total =
-            typeof json.total === 'number'
-              ? json.total
-              : typeof json.count === 'number'
-              ? json.count
-              : Array.isArray(json.data)
-              ? json.data.length
-              : null;
-          if (isMounted && typeof total === 'number') {
-            setApplicationsCount(total);
-          }
-        }
-      } catch {
-        // Fallback silently
-      }
-    };
-
-    fetchAppCount();
-
-    const onAppChange = () => fetchAppCount();
-    if (typeof window !== 'undefined') {
-      window.addEventListener('applications-updated', onAppChange);
-    }
-
-    return () => {
-      isMounted = false;
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('applications-updated', onAppChange);
-      }
-    };
-  }, [organization?.id, user?.organization_id]);
+  useIncubatorChange(cacheOrgId, ['applications'], () => badgeSync.refresh());
 
   const handleLogout = () => {
     if (onLogout) {

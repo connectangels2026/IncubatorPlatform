@@ -1,6 +1,13 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useAuth } from '@/frontend/context/AuthContext';
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  useIncubatorCachedFetch,
+  useIncubatorHydrated,
+} from '@/frontend/lib/incubatorCache';
 import ProtectedRoute from '@/frontend/components/ProtectedRoute';
 import { DashboardLayout } from '@/frontend/components/layouts/DashboardLayout';
 import Link from 'next/link';
@@ -79,7 +86,18 @@ const defaultEvents: EventItem[] = [
 ];
 
 export default function EventsPage() {
-  const [events, setEvents] = useState<EventItem[]>(defaultEvents);
+  const { user, organization } = useAuth();
+  const cacheUserId = user?.id;
+  const cacheOrgId =
+    organization?.id ||
+    (user as any)?.organization_id ||
+    (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null) ||
+    '';
+  const hydrated = useIncubatorHydrated();
+  const cachedRows = hydrated && cacheUserId && cacheOrgId
+    ? readIncubatorCache<EventItem[]>(makeIncubatorCacheKey(cacheUserId, cacheOrgId, 'events'))
+    : null;
+  const [events, setEvents] = useState<EventItem[]>(cachedRows?.data || defaultEvents);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -95,28 +113,24 @@ export default function EventsPage() {
   const [meetingLink, setMeetingLink] = useState('');
   const [description, setDescription] = useState('');
 
-  useEffect(() => {
-    async function fetchEvents() {
-      try {
-        const orgId = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
-        const res = await fetch('/api/v1/events', {
-          headers: {
-            Authorization: 'Bearer mock-admin',
-            ...(orgId ? { 'x-org-id': orgId } : {}),
-          },
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (json.data && json.data.length > 0) {
-            setEvents(json.data);
-          }
-        }
-      } catch (err) {
-        // Fallback
-      }
-    }
-    fetchEvents();
-  }, []);
+  useIncubatorCachedFetch<EventItem[]>({
+    userId: cacheUserId,
+    orgId: cacheOrgId,
+    resource: 'events',
+    fetcher: async () => {
+      const orgId = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
+      const res = await fetch('/api/v1/events', {
+        headers: {
+          Authorization: 'Bearer mock-admin',
+          ...(orgId ? { 'x-org-id': orgId } : {}),
+        },
+      });
+      if (!res.ok) throw new Error('Failed to load events');
+      const json = await res.json();
+      return Array.isArray(json.data) && json.data.length > 0 ? json.data : defaultEvents;
+    },
+    onData: (rows) => setEvents(rows),
+  });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();

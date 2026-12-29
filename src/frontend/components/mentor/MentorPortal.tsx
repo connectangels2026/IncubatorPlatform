@@ -43,9 +43,12 @@ import { apiClient } from '@/services/apiClient';
 import {
   ALL_DAYS,
   AvailabilityOverride,
+  DEFAULT_TIMEZONE,
   DayKey,
   WeeklyRanges,
+  computeMonthlyTargetHours,
   generateSlotsForDate,
+  getNowPartsInTimezone,
   validateDayRanges,
 } from '@/shared/mentorAvailability';
 
@@ -2807,7 +2810,7 @@ function AvailabilityView({
           session_duration: sessionDuration,
           buffer_minutes: bufferMinutes,
           max_sessions_per_day: maxPerDay,
-          availability_hours_per_month: hoursPerMonth,
+          availability_hours_per_month: monthlyTargetHours,
           timezone,
           preferred_meeting_mode: meetingMode,
           default_meeting_link: meetingLink,
@@ -2820,9 +2823,47 @@ function AvailabilityView({
     }
   };
 
-  const capacity = hoursPerMonth || mentorData?.availability_hours_per_month || 10;
-  const usedHrs = Number((hoursUsed || 0).toFixed(1));
-  const pct = Math.min(100, Math.round((usedHrs / Math.max(1, capacity)) * 100));
+  const { year: curYear, month: curMonth, monthPrefix } = useMemo(
+    () => getNowPartsInTimezone(timezone || DEFAULT_TIMEZONE),
+    [timezone]
+  );
+
+  const monthlyTargetHours = useMemo(
+    () =>
+      computeMonthlyTargetHours({
+        year: curYear,
+        month: curMonth,
+        timezone: timezone || DEFAULT_TIMEZONE,
+        weeklyRanges,
+        overrides,
+      }),
+    [curYear, curMonth, timezone, weeklyRanges, overrides]
+  );
+
+  const monthlyBookings = useMemo(
+    () =>
+      sessions.filter(
+        (s: any) =>
+          String(s.date || '').startsWith(monthPrefix) &&
+          !['Cancelled', 'Declined'].includes(s.status)
+      ),
+    [sessions, monthPrefix]
+  );
+
+  const monthlySessionsCount = monthlyBookings.length;
+  const usedHrs = useMemo(
+    () =>
+      Number(
+        (
+          monthlyBookings.reduce((acc: number, s: any) => acc + (Number(s.durationMinutes) || 60), 0) /
+          60
+        ).toFixed(1)
+      ),
+    [monthlyBookings]
+  );
+  const remainingHrs = Math.max(0, Number((monthlyTargetHours - usedHrs).toFixed(1)));
+  const pct =
+    monthlyTargetHours > 0 ? Math.min(100, Math.round((usedHrs / monthlyTargetHours) * 100)) : 0;
   const activeDays = ALL_DAYS.filter((d) => weeklyRanges[d]?.enabled && (weeklyRanges[d]?.ranges || []).length > 0);
 
   const previewSlots = useMemo(() => {
@@ -3221,15 +3262,10 @@ function AvailabilityView({
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Hours per Month Cap</label>
-                <input
-                  type="number"
-                  min={2}
-                  max={60}
-                  value={hoursPerMonth}
-                  onChange={(e) => setHoursPerMonth(Math.min(60, Math.max(1, Number(e.target.value) || 2)))}
-                  className="w-full p-2 border border-slate-200 rounded-lg text-xs"
-                />
+                <label className="block font-medium text-slate-700 mb-1">Monthly Target (Auto)</label>
+                <div className="w-full p-2 border border-slate-200 rounded-lg text-xs bg-slate-50 text-slate-700 font-semibold">
+                  {monthlyTargetHours} hrs
+                </div>
               </div>
 
               <div className="sm:col-span-2">
@@ -3348,17 +3384,21 @@ function AvailabilityView({
             <div className="flex items-end justify-between">
               <div>
                 <span className="text-2xl font-bold text-[#1A2151]">
-                  {usedHrs} / {capacity} hrs
+                  {usedHrs} / {monthlyTargetHours} hrs
                 </span>
-                <span className="text-xs text-slate-500 ml-1">({sessionsCount} sessions)</span>
+                <span className="text-xs text-slate-500 ml-1">
+                  ({monthlySessionsCount} {monthlySessionsCount === 1 ? 'session' : 'sessions'})
+                </span>
               </div>
               <span className="text-xs font-semibold text-[#2563EB]">{pct}%</span>
             </div>
             <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
-              <div className="bg-[#2563EB] h-full rounded-full" style={{ width: `${pct}%` }} />
+              <div className="bg-[#2563EB] h-full rounded-full transition-all" style={{ width: `${pct}%` }} />
             </div>
             <p className="text-[11px] text-slate-500">
-              {Math.max(0, Number((capacity - usedHrs).toFixed(1)))} hours remaining in monthly capacity.
+              {monthlyTargetHours > 0
+                ? `${remainingHrs} hours remaining in monthly capacity.`
+                : 'Set weekly hours or overrides to calculate your monthly target.'}
             </p>
           </div>
 
