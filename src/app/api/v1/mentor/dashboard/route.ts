@@ -528,6 +528,7 @@ export async function GET(req: NextRequest) {
         weeklyNonDeclined.reduce((acc: number, s: any) => acc + (Number(s.durationMinutes) || 60), 0) / 60
       ).toFixed(1)
     );
+    const availJson = mentor.availability_json || {};
     const weeklyOverrides = Array.isArray(mentor.availability_overrides)
       ? mentor.availability_overrides
       : Array.isArray(availJson.availability_overrides)
@@ -590,7 +591,6 @@ export async function GET(req: NextRequest) {
       assignedAt: assignedDateMap.get(st.id) || null,
     }));
 
-    const availJson = mentor.availability_json || {};
     const expList = Array.isArray(mentor.experience) ? mentor.experience : [];
     const eduList = Array.isArray(mentor.education) ? mentor.education : [];
     const certList = Array.isArray(mentor.certifications) ? mentor.certifications : [];

@@ -78,8 +78,9 @@ function LoginForm() {
     redirectingToRole.current = false;
   };
 
-  // Redirect if already logged in
+  // Redirect if already logged in (skip when bounced back with ?next= to avoid localStorage vs cookie 307 loops)
   useEffect(() => {
+    if (redirectTo) return;
     if (user && !isLoading && !authLoading && !redirectingToRole.current) {
       routeUserAfterAuth(user.email, undefined, (user as any)?.role);
     }

@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: NextRequest) {
   const t0 = Date.now();
   try {
-    const { user, errorResponse } = await verifyAuth(req);
+    const { user, errorResponse, profile } = await verifyAuth(req);
     if (errorResponse || !user) return errorResponse!;
 
     const emailLower = (user.email || '').trim().toLowerCase();
@@ -15,13 +15,8 @@ export async function GET(req: NextRequest) {
       ? `founder_id.eq.${user.id},founder_email.ilike.${emailLower}`
       : `founder_id.eq.${user.id}`;
 
-    // Single parallel batch replacing 4 sequential client round-trips
-    const [profileRes, mentorRes, investorRes, startupsRes, latestAppRes] = await Promise.all([
-      supabaseAdmin
-        .from('users')
-        .select('id, email, full_name, role, organization_id, first_login_done')
-        .eq('id', user.id)
-        .maybeSingle(),
+    // Single parallel batch reusing the profile already fetched by verifyAuth
+    const [mentorRes, investorRes, startupsRes, latestAppRes] = await Promise.all([
       supabaseAdmin
         .from('mentors')
         .select('id, organization_id')
@@ -51,8 +46,6 @@ export async function GET(req: NextRequest) {
             .maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
-
-    const profile = profileRes.data;
     const role = (profile?.role || user.role || '').toLowerCase();
     const orgId = profile?.organization_id || user.organization_id || null;
     const firstLoginDone = profile?.first_login_done !== false;

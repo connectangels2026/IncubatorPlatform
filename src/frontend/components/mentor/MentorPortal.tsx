@@ -124,7 +124,23 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
   const [hasMentorProfile, setHasMentorProfile] = useState(true);
   const [userInfo, setUserInfo] = useState<any>(null);
   const [mentorData, setMentorData] = useState<any>(null);
-  const [stats, setStats] = useState({
+  const [stats, setStats] = useState<{
+    totalAssignedStartups: number;
+    activeStartups: number;
+    upcomingSessions: number;
+    pendingFeedback: number;
+    completedSessions: number;
+    tasksAwaitingReview: number;
+    sessionsThisMonth: number;
+    hoursUsedThisMonth: number;
+    sessionsThisWeek?: number;
+    hoursUsedThisWeek?: number;
+    upcoming7Days: number;
+    avgRating: number;
+    ratingCount: number;
+    ratingDistribution: Record<number, number>;
+    ratingTrend: number[];
+  }>({
     totalAssignedStartups: 0,
     activeStartups: 0,
     upcomingSessions: 0,
@@ -136,8 +152,8 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
     upcoming7Days: 0,
     avgRating: 0,
     ratingCount: 0,
-    ratingDistribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 } as Record<number, number>,
-    ratingTrend: [] as number[],
+    ratingDistribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
+    ratingTrend: [],
   });
   const [sessions, setSessions] = useState<any[]>([]);
   const [startups, setStartups] = useState<any[]>([]);

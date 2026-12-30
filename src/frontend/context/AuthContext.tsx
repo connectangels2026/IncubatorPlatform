@@ -42,70 +42,81 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const meInFlightRef = React.useRef<Promise<void> | null>(null);
+  const initStartedRef = React.useRef(false);
 
   const fetchUserOrg = async (token?: string) => {
-    try {
-      const authToken = token || session?.access_token;
-      if (!authToken) return;
+    if (meInFlightRef.current) return meInFlightRef.current;
+    const run = (async () => {
+      try {
+        const authToken = token || session?.access_token;
+        if (!authToken) return;
 
-      const res = await fetch('/api/v1/auth/me', {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-        },
-      });
-      if (res.status === 403) {
-        const errData = await res.json().catch(() => ({}));
-        if (errData?.code === 'ORG_BLOCKED') {
-          await supabase.auth.signOut().catch(() => {});
-          setSession(null);
-          setUser(null);
-          setOrganization(null);
-          if (typeof window !== 'undefined') {
-            localStorage.removeItem('access_token');
-            localStorage.removeItem('user_role');
-            localStorage.removeItem('org_id');
-            window.location.href = `/login?error=${encodeURIComponent(
-              errData.error || 'Your organization has been blocked. Please contact support.'
-            )}`;
+        const res = await fetch('/api/v1/auth/me', {
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+          },
+        });
+        if (res.status === 403) {
+          const errData = await res.json().catch(() => ({}));
+          if (errData?.code === 'ORG_BLOCKED') {
+            await supabase.auth.signOut().catch(() => {});
+            setSession(null);
+            setUser(null);
+            setOrganization(null);
+            if (typeof window !== 'undefined') {
+              localStorage.removeItem('access_token');
+              localStorage.removeItem('user_role');
+              localStorage.removeItem('org_id');
+              window.location.href = `/login?error=${encodeURIComponent(
+                errData.error || 'Your organization has been blocked. Please contact support.'
+              )}`;
+            }
+            return;
           }
-          return;
         }
+        if (res.ok) {
+          const data = await res.json();
+          if (data.user) {
+            setUser((prev) => ({ ...(prev ?? {}), ...data.user }) as any);
+            if (typeof window !== 'undefined' && data.user.role) {
+              localStorage.setItem('user_role', data.user.role);
+            }
+          }
+          if (data.organization) {
+            setOrganization(data.organization);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('org_id', data.organization.id);
+              if (data.organization.founder_name) {
+                localStorage.setItem('org_founder_name', data.organization.founder_name);
+              }
+              if (data.organization.name) {
+                localStorage.setItem('org_name', data.organization.name);
+              }
+              if (data.organization.subscription_tier) {
+                localStorage.setItem('org_tier', data.organization.subscription_tier);
+              }
+              if (data.organization.billing_cycle) {
+                localStorage.setItem('org_billing_cycle', data.organization.billing_cycle);
+              }
+            }
+          }
+        }
+      } catch {
+        // Fallback
+      } finally {
+        meInFlightRef.current = null;
       }
-      if (res.ok) {
-        const data = await res.json();
-        if (data.user) {
-          setUser((prev) => ({ ...(prev ?? {}), ...data.user }) as any);
-          if (typeof window !== 'undefined' && data.user.role) {
-            localStorage.setItem('user_role', data.user.role);
-          }
-        }
-        if (data.organization) {
-          setOrganization(data.organization);
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('org_id', data.organization.id);
-            if (data.organization.founder_name) {
-              localStorage.setItem('org_founder_name', data.organization.founder_name);
-            }
-            if (data.organization.name) {
-              localStorage.setItem('org_name', data.organization.name);
-            }
-            if (data.organization.subscription_tier) {
-              localStorage.setItem('org_tier', data.organization.subscription_tier);
-            }
-            if (data.organization.billing_cycle) {
-              localStorage.setItem('org_billing_cycle', data.organization.billing_cycle);
-            }
-          }
-        }
-      }
-    } catch {
-      // Fallback
-    }
+    })();
+    meInFlightRef.current = run;
+    return run;
   };
 
   useEffect(() => {
-    // 1. Initial Session Load
+    // 1. Initial Session Load (guard against StrictMode double-fetch)
     const initAuth = async () => {
+      if (initStartedRef.current) return;
+      initStartedRef.current = true;
       try {
         const { data: { session: initialSession }, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) throw sessionError;
@@ -145,8 +156,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (typeof window !== 'undefined') {
             localStorage.setItem('access_token', currentSession.access_token);
           }
-          // Only fetch user org on token refresh or when role is missing, avoiding redundant roundtrips on normal login/signup
-          if (event === 'TOKEN_REFRESHED' || !cachedRole) {
+          // Skip INITIAL_SESSION (handled by initAuth) to avoid duplicate /api/v1/auth/me calls
+          if (event === 'TOKEN_REFRESHED' || (event !== 'INITIAL_SESSION' && !cachedRole)) {
             await fetchUserOrg(currentSession.access_token);
           }
         }

@@ -1290,7 +1290,7 @@ export const StartupsPage: React.FC = () => {
 
   const refreshStartupsList = () => {
     lastFetchedRef.current = { key: "", time: 0 };
-    startupsMemoryCache = null;
+    startupsCacheMap.clear();
     setReloadTick((t) => t + 1);
   };
 
