@@ -442,17 +442,22 @@ export default function SuperAdminApplicationsPage() {
   const getStatusBadgeClass = (status: string) => {
     switch (status) {
       case 'Pending Decision':
-        return 'bg-amber-500/10 text-amber-900 border-amber-300/80';
+        return 'bg-amber-50 text-amber-700 border-amber-200/80';
       case 'Forwarded':
-        return 'bg-blue-500/10 text-blue-900 border-blue-300/80';
+        return 'bg-indigo-50 text-[#28227A] border-indigo-200/80';
       case 'Admitted':
-        return 'bg-emerald-500/10 text-emerald-900 border-emerald-300/80';
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200/80';
       case 'Rejected':
-        return 'bg-rose-500/10 text-rose-900 border-rose-300/80';
+        return 'bg-rose-50 text-rose-700 border-rose-200/80';
       default:
         return 'bg-slate-100 text-slate-700 border-slate-200';
     }
   };
+
+  const formatProgramLabel = (program: string) =>
+    program
+      .replace(/[-_]+/g, ' ')
+      .replace(/\b\w/g, (c) => c.toUpperCase());
 
   return (
     <div className="h-screen bg-[#F8FAFC] text-slate-800 flex overflow-hidden antialiased">
@@ -486,147 +491,145 @@ export default function SuperAdminApplicationsPage() {
         <SuperAdminTopHeader
           title="Applications Review"
           subtitle="Review founder submissions, verify details, and route applications to incubators."
-          searchValue={searchQuery}
-          onSearchChange={setSearchQuery}
-          searchPlaceholder="Search startup, founder, email..."
+          actions={
+            <button
+              type="button"
+              onClick={exportCSV}
+              className="h-9 px-3.5 rounded-lg bg-[#28227A] hover:bg-[#1E1960] text-white font-medium text-xs shadow-xs flex items-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] focus-visible:ring-offset-1 whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </button>
+          }
         />
 
         {/* Main Scrollable Canvas */}
-        <main className="flex-1 overflow-y-auto bg-slate-50 px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-          {/* Export Action Bar */}
-          <div className="flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={exportCSV}
-                className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs shadow-2xs flex items-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-              >
-                <Download className="w-4 h-4 text-slate-500" />
-                <span>Export CSV</span>
-              </button>
-          </div>
-
+        <main className="flex-1 overflow-y-auto bg-slate-50/70 px-4 sm:px-6 lg:px-8 py-6 space-y-5">
           {/* 4 Executive KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Card 1: Awaiting Decision */}
-            <div className="p-5 rounded-2xl bg-white border border-amber-200/90 shadow-2xs space-y-2 ring-1 ring-amber-400/20">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-amber-900">Awaiting Super Admin Decision</span>
-                <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                  <span>Pending Review</span>
+            <div className="p-5 rounded-xl bg-white border border-slate-200/80 shadow-xs hover:shadow-sm transition flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500">Awaiting Decision</span>
+                <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                  <Clock className="w-4 h-4" />
                 </div>
               </div>
-              <div className="flex items-baseline justify-between pt-1">
-                <span className="text-3xl font-extrabold text-amber-950 tabular-nums">
-                  {stats.pendingCount}
-                </span>
-                <span className="text-xs text-amber-800 font-semibold">Action Required</span>
+              <div className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
+                {stats.pendingCount}
               </div>
-              <p className="text-[10px] text-amber-700 font-medium">Verify submissions & issue decisions</p>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-400 truncate">Pending review</span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70 text-[10px] font-medium whitespace-nowrap">
+                  Action Required
+                </span>
+              </div>
             </div>
 
             {/* Card 2: Forwarded Applications */}
-            <div className="p-5 rounded-2xl bg-white border border-blue-200/90 shadow-2xs space-y-2 ring-1 ring-blue-400/20">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-blue-900">Forwarded to Incubator</span>
-                <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
-                  <span className="w-2 h-2 rounded-full bg-blue-500" />
-                  <span>Forwarded</span>
+            <div className="p-5 rounded-xl bg-white border border-slate-200/80 shadow-xs hover:shadow-sm transition flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500">Forwarded to Incubator</span>
+                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-[#28227A] flex items-center justify-center shrink-0">
+                  <Building2 className="w-4 h-4" />
                 </div>
               </div>
-              <div className="flex items-baseline justify-between pt-1">
-                <span className="text-3xl font-extrabold text-blue-950 tabular-nums">
-                  {stats.forwardedCount}
-                </span>
-                <span className="text-xs text-blue-800 font-semibold">In Review</span>
+              <div className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
+                {stats.forwardedCount}
               </div>
-              <p className="text-[10px] text-blue-700 font-medium">Assigned to incubator for evaluation</p>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-400 truncate">Assigned for evaluation</span>
+                <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-[#28227A] border border-indigo-200/70 text-[10px] font-medium whitespace-nowrap">
+                  In Review
+                </span>
+              </div>
             </div>
 
             {/* Card 3: Admitted Founders */}
-            <div className="p-5 rounded-2xl bg-white border border-emerald-200/90 shadow-2xs space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-emerald-900">Admitted Founders</span>
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-200">
+            <div className="p-5 rounded-xl bg-white border border-slate-200/80 shadow-xs hover:shadow-sm transition flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500">Admitted Founders</span>
+                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                   <UserCheck className="w-4 h-4" />
                 </div>
               </div>
-              <div className="flex items-baseline justify-between pt-1">
-                <span className="text-3xl font-extrabold text-emerald-600 tabular-nums">
-                  {stats.admittedCount}
-                </span>
-                <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+              <div className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
+                {stats.admittedCount}
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-400 truncate">Cohort seats granted</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[10px] font-medium whitespace-nowrap">
                   {stats.acceptanceRate}% Accepted
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400 font-medium">Active platform cohort seats granted</p>
             </div>
 
             {/* Card 4: Total Submissions */}
-            <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-600">Total Platform Submissions</span>
-                <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center border border-slate-200">
+            <div className="p-5 rounded-xl bg-white border border-slate-200/80 shadow-xs hover:shadow-sm transition flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500">Total Submissions</span>
+                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
                   <Layers className="w-4 h-4" />
                 </div>
               </div>
-              <div className="flex items-baseline justify-between pt-1">
-                <span className="text-3xl font-extrabold text-slate-900 tabular-nums">
-                  {stats.totalCount}
-                </span>
-                <span className="text-xs font-medium text-slate-500">All Submissions</span>
+              <div className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
+                {stats.totalCount}
               </div>
-              <p className="text-[10px] text-slate-400 font-medium">Includes Pre-Incubator & Cohorts</p>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-400 truncate">Pre-Incubator &amp; Cohorts</span>
+                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200/80 text-[10px] font-medium whitespace-nowrap">
+                  All Submissions
+                </span>
+              </div>
             </div>
           </div>
 
-          {/* Filter & Search Bar */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-            {/* Fast Search */}
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          {/* Filter & Search Toolbar */}
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5">
+            {/* Search Input */}
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search Founder, Email, Startup, or Ref ID (#24613676)..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-medium focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-600 focus:border-transparent transition-all"
+                placeholder="Search founder, email, startup, or ref ID..."
+                className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#28227A] focus:ring-2 focus:ring-[#28227A]/15 transition shadow-xs"
               />
             </div>
 
-            {/* Status Tabs & Program Filter */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center bg-slate-100 p-1 rounded-xl gap-1">
-                {[
-                  { id: 'ALL', label: 'All Submissions' },
-                  { id: 'Pending Decision', label: 'Pending Review' },
-                  { id: 'Forwarded', label: 'Forwarded' },
-                  { id: 'Admitted', label: 'Admitted' },
-                  { id: 'Rejected', label: 'Rejected' },
-                ].map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => setStatusFilter(t.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${statusFilter === t.id
-                      ? 'bg-white text-[#1A2151] shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-
-              <select
-                value={programFilter}
-                onChange={(e) => setProgramFilter(e.target.value)}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-blue-600"
-              >
-                <option value="ALL">All Platform Programs</option>
-                <option value="Pre-Incubator Program">Pre-Incubator Program (₹6,500)</option>
-                <option value="Full Incubator Cohort">Incubator Cohort 2026</option>
-              </select>
+            {/* Segmented Status Tabs */}
+            <div className="flex items-center h-9 bg-slate-100/80 p-0.5 rounded-lg border border-slate-200/60 overflow-x-auto shrink-0">
+              {[
+                { id: 'ALL', label: 'All' },
+                { id: 'Pending Decision', label: 'Pending' },
+                { id: 'Forwarded', label: 'Forwarded' },
+                { id: 'Admitted', label: 'Admitted' },
+                { id: 'Rejected', label: 'Rejected' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setStatusFilter(t.id)}
+                  className={`h-full px-3 rounded-md text-xs font-medium whitespace-nowrap transition cursor-pointer ${statusFilter === t.id
+                    ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200/70'
+                    : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
+
+            {/* Program Dropdown */}
+            <select
+              value={programFilter}
+              onChange={(e) => setProgramFilter(e.target.value)}
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#28227A] focus:ring-2 focus:ring-[#28227A]/15 shadow-xs cursor-pointer shrink-0"
+            >
+              <option value="ALL">All Programs</option>
+              <option value="Pre-Incubator Program">Pre-Incubator (₹6,500)</option>
+              <option value="Full Incubator Cohort">Incubator Cohort 2026</option>
+            </select>
           </div>
 
           {/* Applications Governance Table */}
@@ -686,30 +689,28 @@ export default function SuperAdminApplicationsPage() {
                     </tr>
                   ) : (
                     filteredApplications.map((app) => (
-                      <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
+                      <tr key={app.id} className="hover:bg-slate-50/70 transition-colors">
                         {/* Column 1: Applicant & Startup */}
                         <td className="py-4 px-5">
-                          <div className="flex items-start gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-[#1A2151] text-white font-black text-xs flex items-center justify-center shrink-0 shadow-2xs">
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-lg bg-[#28227A] text-white font-semibold text-xs flex items-center justify-center shrink-0">
                               {app.startupName.substring(0, 2).toUpperCase()}
                             </div>
-                            <div>
+                            <div className="min-w-0">
                               <div className="flex items-center gap-2 min-w-0">
                                 <span
                                   title={app.startupName}
-                                  className="font-bold text-slate-900 text-sm truncate max-w-[190px]"
+                                  className="font-semibold text-slate-900 text-sm truncate max-w-[190px]"
                                 >
                                   {app.startupName}
                                 </span>
-                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium border border-slate-200 tabular-nums shrink-0">
+                                <span className="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">
                                   #{app.refId}
                                 </span>
                               </div>
-                              <p className="text-slate-500 font-semibold text-[11px] mt-0.5">
-                                <span>{app.founderName}</span>{' '}
-                                <span className="text-slate-400 font-normal">
-                                  • {app.email}
-                                </span>
+                              <p className="text-slate-500 text-[11px] leading-tight mt-0.5 truncate max-w-[260px]">
+                                <span className="font-medium text-slate-600">{app.founderName}</span>{' '}
+                                <span className="text-slate-400">· {app.email}</span>
                               </p>
                             </div>
                           </div>
@@ -718,9 +719,9 @@ export default function SuperAdminApplicationsPage() {
                         {/* Column 2: Program & Fee Status */}
                         <td className="py-4 px-4">
                           <div className="space-y-1">
-                            <p className="font-bold text-[#1A2151] text-xs">{app.program}</p>
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                              <CheckCircle className="w-3 h-3 text-emerald-600" />
+                            <p className="font-medium text-slate-800 text-xs">{formatProgramLabel(app.program)}</p>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200/80">
+                              <CheckCircle className="w-3 h-3 text-slate-400" />
                               <span>{app.feeStatus}</span>
                             </span>
                           </div>
@@ -729,10 +730,10 @@ export default function SuperAdminApplicationsPage() {
                         {/* Column 3: Stage & Traction */}
                         <td className="py-4 px-4">
                           <div className="space-y-1">
-                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-extrabold text-[10px] inline-block">
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200/80 font-medium text-[10px] inline-block">
                               {app.stage}
                             </span>
-                            <p className="text-[11px] text-slate-500 font-semibold">{app.traction}</p>
+                            <p className="text-[11px] text-slate-500">{app.traction}</p>
                           </div>
                         </td>
 
@@ -740,15 +741,15 @@ export default function SuperAdminApplicationsPage() {
                         <td className="py-4 px-4">
                           <div className="space-y-1">
                             <div
-                              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold border ${getStatusBadgeClass(
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${getStatusBadgeClass(
                                 app.status
                               )}`}
                             >
                               {app.status === 'Pending Decision' && (
-                                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                               )}
                               {app.status === 'Forwarded' && (
-                                <Building2 className="w-3 h-3 text-blue-600" />
+                                <Building2 className="w-3 h-3 text-[#28227A]" />
                               )}
                               {app.status === 'Admitted' && (
                                 <Check className="w-3 h-3 text-emerald-600" />
@@ -758,9 +759,9 @@ export default function SuperAdminApplicationsPage() {
                             </div>
 
                             {app.status === 'Forwarded' && app.incubatorName && app.incubatorName !== 'General Application' && (
-                              <p className="text-[11px] font-bold text-slate-700 flex items-center gap-1 max-w-[180px] truncate" title={app.incubatorName}>
-                                <span className="text-slate-400 font-medium">to</span>
-                                <span className="text-blue-900 font-black truncate">{app.incubatorName}</span>
+                              <p className="text-[11px] text-slate-500 flex items-center gap-1 max-w-[180px] truncate" title={app.incubatorName}>
+                                <span className="text-slate-400">to</span>
+                                <span className="text-[#28227A] font-medium truncate">{app.incubatorName}</span>
                               </p>
                             )}
                           </div>
@@ -800,13 +801,13 @@ export default function SuperAdminApplicationsPage() {
                               ? `Cannot modify — status is ${app.status}`
                               : undefined;
                             return (
-                              <div className="inline-flex items-center justify-end gap-1.5">
+                              <div className="inline-flex items-center justify-end gap-1">
                                 <button
                                   type="button"
                                   onClick={() => openDossierModal(app)}
                                   title="Inspect Application Dossier"
                                   aria-label="Inspect Application Dossier"
-                                  className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-[#1A2151] hover:text-white text-slate-700 transition-all flex items-center justify-center border border-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                                  className="w-8 h-8 rounded-lg bg-white hover:bg-indigo-50 hover:text-[#28227A] hover:border-indigo-200 text-slate-500 transition flex items-center justify-center border border-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A]"
                                 >
                                   <Eye className="w-3.5 h-3.5" />
                                 </button>
@@ -815,12 +816,12 @@ export default function SuperAdminApplicationsPage() {
                                   type="button"
                                   onClick={() => openAssignModal(app)}
                                   disabled={actionLocked}
-                                  title={lockReason || 'Assign to Incubator'}
-                                  aria-label={lockReason || 'Assign to Incubator'}
-                                  className={`w-8 h-8 rounded-lg transition-all border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                                  title={lockReason || 'Forward to Incubator'}
+                                  aria-label={lockReason || 'Forward to Incubator'}
+                                  className={`w-8 h-8 rounded-lg transition border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] ${
                                     actionLocked
-                                      ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
-                                      : 'bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-600 border-blue-200 cursor-pointer'
+                                      ? 'bg-slate-50 text-slate-300 border-slate-200/70 cursor-not-allowed'
+                                      : 'bg-white hover:bg-[#28227A] hover:text-white hover:border-[#28227A] text-[#28227A] border-slate-200 cursor-pointer'
                                   }`}
                                 >
                                   <Building2 className="w-3.5 h-3.5" />
@@ -832,10 +833,10 @@ export default function SuperAdminApplicationsPage() {
                                   disabled={actionLocked}
                                   title={lockReason || 'Reject Application'}
                                   aria-label={lockReason || 'Reject Application'}
-                                  className={`w-8 h-8 rounded-lg transition-all border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                                  className={`w-8 h-8 rounded-lg transition border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 ${
                                     actionLocked
-                                      ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
-                                      : 'bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 border-rose-200 cursor-pointer'
+                                      ? 'bg-slate-50 text-slate-300 border-slate-200/70 cursor-not-allowed'
+                                      : 'bg-white hover:bg-rose-600 hover:text-white hover:border-rose-600 text-rose-500 border-slate-200 cursor-pointer'
                                   }`}
                                 >
                                   <XCircle className="w-3.5 h-3.5" />
@@ -848,7 +849,7 @@ export default function SuperAdminApplicationsPage() {
                                     disabled={isProcessing}
                                     title="Re-accept Application"
                                     aria-label="Re-accept Application"
-                                    className="w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 transition-all border border-emerald-200 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                                    className="w-8 h-8 rounded-lg bg-white hover:bg-emerald-600 hover:text-white hover:border-emerald-600 text-emerald-600 transition border border-slate-200 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                   >
                                     <RotateCcw className="w-3.5 h-3.5" />
                                   </button>
@@ -885,13 +886,13 @@ export default function SuperAdminApplicationsPage() {
             {/* Header */}
             <div className="px-6 py-4 bg-[#101638] text-white flex items-center justify-between shrink-0 border-b border-slate-800">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white font-black text-sm flex items-center justify-center shadow-md">
+                <div className="w-10 h-10 rounded-2xl bg-[#28227A] text-white font-black text-sm flex items-center justify-center shadow-md">
                   {activeApp.startupName.substring(0, 2).toUpperCase()}
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-black tracking-tight">{activeApp.startupName}</h2>
-                    <span className="px-2 py-0.5 rounded-full bg-white/10 text-cyan-400 text-xs font-bold tabular-nums">
+                    <span className="px-2 py-0.5 rounded-full bg-white/10 text-indigo-300 text-xs font-bold tabular-nums">
                       #{activeApp.refId}
                     </span>
                   </div>
@@ -902,12 +903,12 @@ export default function SuperAdminApplicationsPage() {
               </div>
 
               {/* DESIGN B: TARGET INCUBATOR SHOWCASE PANEL */}
-              <div className="flex items-center gap-3 bg-white/10 border border-cyan-400/30 rounded-2xl px-4 py-2 shrink-0">
-                <div className="w-8 h-8 rounded-xl bg-cyan-400/20 text-cyan-300 flex items-center justify-center font-bold text-xs shrink-0">
-                  <Building2 className="w-4 h-4 text-cyan-400" />
+              <div className="flex items-center gap-3 bg-white/10 border border-indigo-400/30 rounded-2xl px-4 py-2 shrink-0">
+                <div className="w-8 h-8 rounded-xl bg-indigo-400/20 text-indigo-200 flex items-center justify-center font-bold text-xs shrink-0">
+                  <Building2 className="w-4 h-4 text-indigo-300" />
                 </div>
                 <div className="text-left">
-                  <span className="text-xs font-medium text-cyan-300 block">
+                  <span className="text-xs font-medium text-indigo-200 block">
                     Target Incubator
                   </span>
                   <span className="text-sm sm:text-base font-black text-white tracking-tight">
@@ -950,16 +951,16 @@ export default function SuperAdminApplicationsPage() {
               {dossierTab === 1 && (
                 <div className="space-y-4">
                   {activeApp.status === 'Forwarded' && activeApp.incubatorName && activeApp.incubatorName !== 'General Application' && (
-                    <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-2xl flex items-center justify-between gap-3 text-xs">
+                    <div className="p-3.5 bg-indigo-50/80 border border-indigo-200 rounded-2xl flex items-center justify-between gap-3 text-xs">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                        <div className="w-8 h-8 rounded-xl bg-[#28227A] text-white flex items-center justify-center shrink-0 shadow-2xs">
                           <Building2 className="w-4 h-4" />
                         </div>
                         <div>
-                          <p className="font-black text-blue-950 text-xs">
+                          <p className="font-black text-[#1E1960] text-xs">
                             Forwarded to {activeApp.incubatorName}
                           </p>
-                          <p className="text-[11px] text-blue-700 font-medium">
+                          <p className="text-[11px] text-[#28227A] font-medium">
                             Assigned by Super Admin for incubator evaluation & cohort admission decision.
                           </p>
                         </div>
@@ -1042,9 +1043,9 @@ export default function SuperAdminApplicationsPage() {
                   {activeApp.status}
                 </span>
                 {activeApp.status === 'Forwarded' && activeApp.incubatorName && activeApp.incubatorName !== 'General Application' && (
-                  <span className="text-xs font-bold text-blue-800 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200 flex items-center gap-1.5">
-                    <Building2 className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Forwarded to: <strong className="text-blue-950 font-black">{activeApp.incubatorName}</strong></span>
+                  <span className="text-xs font-bold text-[#28227A] bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200 flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-[#28227A]" />
+                    <span>Forwarded to: <strong className="text-[#1E1960] font-black">{activeApp.incubatorName}</strong></span>
                   </span>
                 )}
               </div>
@@ -1081,7 +1082,7 @@ export default function SuperAdminApplicationsPage() {
                         setDossierModalOpen(false);
                         openAssignModal(activeApp);
                       }}
-                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none font-extrabold text-xs shadow-md shadow-blue-600/20 transition-all flex items-center gap-1.5 cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-[#28227A] hover:bg-[#1E1960] text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none font-extrabold text-xs shadow-md shadow-[#28227A]/20 transition-all flex items-center gap-1.5 cursor-pointer"
                     >
                       <Building2 className="w-4 h-4" />
                       <span>Forward to Incubator</span>
@@ -1100,7 +1101,7 @@ export default function SuperAdminApplicationsPage() {
           <div className="bg-white max-w-lg w-full rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold shadow-inner">
+                <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-[#28227A] flex items-center justify-center font-bold shadow-inner">
                   <Building2 className="w-5 h-5" />
                 </div>
                 <div>
@@ -1126,7 +1127,7 @@ export default function SuperAdminApplicationsPage() {
                 value={incubatorSearch}
                 onChange={(e) => setIncubatorSearch(e.target.value)}
                 placeholder="Search incubator by name, location, or founder..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-600 focus:border-transparent transition-all"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#28227A] focus:border-transparent transition-all"
               />
             </div>
 
@@ -1134,7 +1135,7 @@ export default function SuperAdminApplicationsPage() {
             <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
               {isLoadingIncubators ? (
                 <div className="py-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-600" />
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#28227A]" />
                   <span>Loading registered incubators...</span>
                 </div>
               ) : filteredIncubators.length === 0 ? (
@@ -1149,7 +1150,7 @@ export default function SuperAdminApplicationsPage() {
                       key={inc.id}
                       onClick={() => setSelectedIncubatorId(inc.id)}
                       className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${isSelected
-                        ? 'border-blue-600 bg-blue-50/70 shadow-xs ring-1 ring-blue-600/30'
+                        ? 'border-[#28227A] bg-indigo-50/70 shadow-xs ring-1 ring-[#28227A]/25'
                         : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/80 bg-white'
                         }`}
                     >
@@ -1162,7 +1163,7 @@ export default function SuperAdminApplicationsPage() {
                           />
                         ) : (
                           <div
-                            className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${isSelected ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-100 text-[#1A2151]'
+                            className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${isSelected ? 'bg-[#28227A] text-white shadow-xs' : 'bg-slate-100 text-[#1A2151]'
                               }`}
                           >
                             <Building2 className="w-5 h-5 text-current" />
@@ -1176,7 +1177,7 @@ export default function SuperAdminApplicationsPage() {
                         </div>
                       </div>
                       <div
-                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${isSelected ? 'border-blue-600 bg-blue-600' : 'border-slate-300 bg-white'
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${isSelected ? 'border-[#28227A] bg-[#28227A]' : 'border-slate-300 bg-white'
                           }`}
                       >
                         {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
@@ -1197,11 +1198,11 @@ export default function SuperAdminApplicationsPage() {
                 onChange={(e) => setSuperAdminNotes(e.target.value)}
                 rows={3}
                 placeholder="Write specific guidelines, referral context, or focal evaluation areas for the selected incubator review committee..."
-                className="w-full p-3 rounded-xl border border-slate-200 text-xs font-medium bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-600 focus:border-transparent transition resize-none"
+                className="w-full p-3 rounded-xl border border-slate-200 text-xs font-medium bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[#28227A] focus:border-transparent transition resize-none"
               />
             </div>
 
-            <div className="p-3 bg-blue-50/60 border border-blue-200/80 rounded-xl text-[11px] text-blue-900 font-medium leading-relaxed">
+            <div className="p-3 bg-indigo-50/60 border border-indigo-200/80 rounded-xl text-[11px] text-[#1E1960] font-medium leading-relaxed">
               The application request will be transferred to this incubator. The incubator admin will evaluate and make the final <strong>Accept</strong> or <strong>Reject</strong> decision.
             </div>
 
@@ -1215,7 +1216,7 @@ export default function SuperAdminApplicationsPage() {
               <button
                 onClick={confirmAssignment}
                 disabled={!selectedIncubatorId || isProcessing}
-                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow-md transition cursor-pointer disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1.5"
+                className="px-5 py-2.5 rounded-xl bg-[#28227A] hover:bg-[#1E1960] text-white font-extrabold text-xs shadow-md transition cursor-pointer disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1.5"
               >
                 {isProcessing ? 'Forwarding...' : 'Forward Request to Incubator'}
               </button>
