@@ -491,16 +491,6 @@ export default function SuperAdminApplicationsPage() {
         <SuperAdminTopHeader
           title="Applications Review"
           subtitle="Review founder submissions, verify details, and route applications to incubators."
-          actions={
-            <button
-              type="button"
-              onClick={exportCSV}
-              className="h-9 px-3.5 rounded-lg bg-[#28227A] hover:bg-[#1E1960] text-white font-medium text-xs shadow-xs flex items-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] focus-visible:ring-offset-1 whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export CSV</span>
-            </button>
-          }
         />
 
         {/* Main Scrollable Canvas */}
@@ -630,6 +620,16 @@ export default function SuperAdminApplicationsPage() {
               <option value="Pre-Incubator Program">Pre-Incubator (₹6,500)</option>
               <option value="Full Incubator Cohort">Incubator Cohort 2026</option>
             </select>
+
+            {/* Export CSV */}
+            <button
+              type="button"
+              onClick={exportCSV}
+              className="h-9 px-3.5 rounded-lg bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:text-slate-900 font-medium text-xs shadow-xs flex items-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <span>Export CSV</span>
+            </button>
           </div>
 
           {/* Applications Governance Table */}
