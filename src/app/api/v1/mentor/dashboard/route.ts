@@ -591,6 +591,7 @@ export async function GET(req: NextRequest) {
       assignedAt: assignedDateMap.get(st.id) || null,
     }));
 
+    
     const expList = Array.isArray(mentor.experience) ? mentor.experience : [];
     const eduList = Array.isArray(mentor.education) ? mentor.education : [];
     const certList = Array.isArray(mentor.certifications) ? mentor.certifications : [];

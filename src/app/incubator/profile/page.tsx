@@ -230,7 +230,7 @@ export default function IncubatorProfilePage() {
               <div className="py-6 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-lg bg-indigo-50 text-[#312e81] flex items-center justify-center">
                       <Building2 className="w-4 h-4" />
                     </div>
                     <div>

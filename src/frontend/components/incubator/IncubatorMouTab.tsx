@@ -280,7 +280,7 @@ export const IncubatorMouTab: React.FC = () => {
                   <a
                     href="/samples/mou.docx"
                     download="sample-mou.docx"
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-semibold transition"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-[#312e81] border border-indigo-200/80 text-[11px] font-semibold transition"
                   >
                     <Download className="w-3 h-3" />
                     <span>Sample MOU (.docx)</span>

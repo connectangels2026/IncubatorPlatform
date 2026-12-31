@@ -988,7 +988,7 @@ export default function ApplicationsPage() {
                 <button
                   onClick={handleExportCSV}
                   disabled={isLoading || isProcessing || filteredApplications.length === 0}
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium shadow-xs transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#312e81] hover:bg-[#1e1b4b] text-white rounded-lg text-xs font-medium shadow-xs transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   Download CSV
@@ -1030,7 +1030,7 @@ export default function ApplicationsPage() {
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="Search startup, founder, email or #ID..."
-                    className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50"
+                    className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#312e81] bg-slate-50/50"
                   />
                 </div>
 
@@ -1039,7 +1039,7 @@ export default function ApplicationsPage() {
                   <select
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50 text-slate-700"
+                    className="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#312e81] bg-slate-50/50 text-slate-700"
                   >
                     <option value="all">All Statuses</option>
                     <option value="pending">Pending</option>
@@ -1054,7 +1054,7 @@ export default function ApplicationsPage() {
                   <select
                     value={typeFilter}
                     onChange={(e) => setTypeFilter(e.target.value)}
-                    className="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50 text-slate-700"
+                    className="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#312e81] bg-slate-50/50 text-slate-700"
                   >
                     <option value="all">All Types</option>
                     <option value="incubator">Incubator</option>
@@ -1067,7 +1067,7 @@ export default function ApplicationsPage() {
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
-                    className="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50 text-slate-700"
+                    className="w-full py-2 px-3 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#312e81] bg-slate-50/50 text-slate-700"
                   >
                     <option value="date-desc">Newest First</option>
                     <option value="date-asc">Oldest First</option>
@@ -1086,7 +1086,7 @@ export default function ApplicationsPage() {
                     <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
                     Reset
                     {activeFiltersCount > 0 && (
-                      <span className="ml-1 bg-blue-600 text-white text-[10px] px-1.5 py-0.2 rounded-full font-bold">
+                      <span className="ml-1 bg-[#312e81] text-white text-[10px] px-1.5 py-0.2 rounded-full font-bold">
                         {activeFiltersCount}
                       </span>
                     )}
@@ -1106,7 +1106,7 @@ export default function ApplicationsPage() {
                       type="date"
                       value={fromDate}
                       onChange={(e) => setFromDate(e.target.value)}
-                      className="px-2 py-1 border border-slate-300 rounded text-xs bg-slate-50 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="px-2 py-1 border border-slate-300 rounded text-xs bg-slate-50 focus:outline-none focus:ring-1 focus:ring-[#312e81]"
                     />
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -1115,7 +1115,7 @@ export default function ApplicationsPage() {
                       type="date"
                       value={toDate}
                       onChange={(e) => setToDate(e.target.value)}
-                      className="px-2 py-1 border border-slate-300 rounded text-xs bg-slate-50 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="px-2 py-1 border border-slate-300 rounded text-xs bg-slate-50 focus:outline-none focus:ring-1 focus:ring-[#312e81]"
                     />
                   </div>
                 </div>
@@ -1131,7 +1131,7 @@ export default function ApplicationsPage() {
               <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden p-6 space-y-4">
                 <div className="flex items-center justify-between pb-4 border-b border-slate-100">
                   <div className="flex items-center gap-2">
-                    <RefreshCw className="w-4 h-4 text-blue-600 animate-spin" />
+                    <RefreshCw className="w-4 h-4 text-[#312e81] animate-spin" />
                     <span className="text-xs font-semibold text-slate-700">Loading applications...</span>
                   </div>
                   <div className="w-24 h-4 bg-slate-200 rounded animate-pulse" />
@@ -1170,7 +1170,7 @@ export default function ApplicationsPage() {
                 </p>
                 <button
                   onClick={() => fetchApplications()}
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg font-semibold text-xs hover:bg-blue-700 shadow-xs transition"
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#312e81] text-white rounded-lg font-semibold text-xs hover:bg-[#1e1b4b] shadow-xs transition"
                 >
                   <RefreshCw className="w-3.5 h-3.5" /> Retry
                 </button>
@@ -1187,7 +1187,7 @@ export default function ApplicationsPage() {
                 </p>
                 <button
                   onClick={handleResetFilters}
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg font-medium text-xs hover:bg-blue-700 transition"
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#312e81] text-white rounded-lg font-medium text-xs hover:bg-[#1e1b4b] transition"
                 >
                   <RotateCcw className="w-4 h-4" /> Reset Filters
                 </button>
@@ -1204,7 +1204,7 @@ export default function ApplicationsPage() {
                             type="checkbox"
                             checked={isAllPaginatedSelected}
                             onChange={handleSelectAll}
-                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+                            className="rounded border-slate-300 text-[#312e81] focus:ring-[#312e81] h-4 w-4"
                           />
                         </th>
                         <th className="py-3 px-4">Id</th>
@@ -1226,7 +1226,7 @@ export default function ApplicationsPage() {
                           <tr
                             key={app.id}
                             className={`hover:bg-slate-50/80 transition-colors ${
-                              isSelected ? 'bg-blue-50/30' : ''
+                              isSelected ? 'bg-indigo-50/30' : ''
                             }`}
                           >
                             <td className="py-3 px-4">
@@ -1234,7 +1234,7 @@ export default function ApplicationsPage() {
                                 type="checkbox"
                                 checked={isSelected}
                                 onChange={() => handleSelectRow(app.id)}
-                                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+                                className="rounded border-slate-300 text-[#312e81] focus:ring-[#312e81] h-4 w-4"
                               />
                             </td>
 
@@ -1244,11 +1244,11 @@ export default function ApplicationsPage() {
 
                             <td className="py-3 px-4">
                               <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="w-7 h-7 rounded-md bg-blue-600 text-white font-semibold text-xs flex items-center justify-center shrink-0">
+                                <div className="w-7 h-7 rounded-md bg-[#312e81] text-white font-semibold text-xs flex items-center justify-center shrink-0">
                                   {initial}
                                 </div>
                                 <span
-                                  className="font-medium text-slate-900 hover:text-blue-600 cursor-pointer truncate max-w-[180px]"
+                                  className="font-medium text-slate-900 hover:text-[#312e81] cursor-pointer truncate max-w-[180px]"
                                   onClick={() => openDetailsModal(app)}
                                   title={app.startupName}
                                 >
@@ -1288,7 +1288,7 @@ export default function ApplicationsPage() {
                                   onClick={() => openScoreModal(app)}
                                   disabled={isProcessing}
                                   title="Evaluate Score"
-                                  className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition"
+                                  className="p-1.5 text-slate-500 hover:text-[#312e81] hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition"
                                 >
                                   <Award className="w-4 h-4" />
                                 </button>
@@ -1296,7 +1296,7 @@ export default function ApplicationsPage() {
                                   onClick={() => openDetailsModal(app)}
                                   disabled={isProcessing}
                                   title="View Pitch Details"
-                                  className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition"
+                                  className="p-1.5 text-slate-500 hover:text-[#312e81] hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition"
                                 >
                                   <Eye className="w-4 h-4" />
                                 </button>
@@ -1311,7 +1311,7 @@ export default function ApplicationsPage() {
                                       onClick={() => handleAssignDashboard(app)}
                                       disabled={isProcessing}
                                       title="Assign Dashboard Access"
-                                      className="px-2.5 py-1 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs flex items-center gap-1 transition cursor-pointer"
+                                      className="px-2.5 py-1 text-xs font-bold text-white bg-[#312e81] hover:bg-[#1e1b4b] rounded-lg shadow-xs flex items-center gap-1 transition cursor-pointer"
                                     >
                                       <LayoutDashboard className="w-3.5 h-3.5" />
                                       <span>Assign Dashboard</span>
@@ -1369,7 +1369,7 @@ export default function ApplicationsPage() {
                     <select
                       value={pageSize}
                       onChange={(e) => setPageSize(Number(e.target.value))}
-                      className="bg-white border border-slate-300 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="bg-white border border-slate-300 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#312e81]"
                     >
                       <option value={5}>5</option>
                       <option value={10}>10</option>
@@ -1411,7 +1411,7 @@ export default function ApplicationsPage() {
         {selectedIds.length > 0 && (
           <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl border border-slate-800 flex items-center gap-4 animate-in fade-in slide-in-from-bottom-5 duration-200">
             <div className="flex items-center gap-2 text-xs font-semibold border-r border-slate-700 pr-4">
-              <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] flex items-center justify-center font-bold">
+              <span className="w-5 h-5 rounded-full bg-[#312e81] text-white text-[10px] flex items-center justify-center font-bold">
                 {selectedIds.length}
               </span>
               <span>Selected</span>
@@ -1452,7 +1452,7 @@ export default function ApplicationsPage() {
               <div className="bg-slate-900 text-white p-5 flex items-start justify-between">
                 <div>
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="font-mono text-xs text-blue-400 font-bold">{detailsModalApp.id}</span>
+                    <span className="font-mono text-xs text-indigo-400 font-bold">{detailsModalApp.id}</span>
                     <TypeBadge type={detailsModalApp.type} />
                   </div>
                   <h2 className="text-xl font-bold">{detailsModalApp.startupName}</h2>
@@ -1468,7 +1468,7 @@ export default function ApplicationsPage() {
 
               {isModalLoading ? (
                 <div className="py-20 flex flex-col items-center justify-center gap-3">
-                  <RefreshCw className="w-6 h-6 text-blue-600 animate-spin" />
+                  <RefreshCw className="w-6 h-6 text-[#312e81] animate-spin" />
                   <p className="text-xs text-slate-500 font-medium">Loading application details...</p>
                 </div>
               ) : (
@@ -1503,13 +1503,13 @@ export default function ApplicationsPage() {
                     </div>
                     <div>
                       <div className="text-slate-400">Score</div>
-                      <div className="font-semibold text-blue-600 mt-0.5">{detailsModalApp.score}/100</div>
+                      <div className="font-semibold text-[#312e81] mt-0.5">{detailsModalApp.score}/100</div>
                     </div>
                   </div>
 
                   <div>
                     <h4 className="text-sm font-medium text-slate-900 mb-1.5 flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5 text-blue-600" /> Pitch Summary
+                      <FileText className="w-3.5 h-3.5 text-[#312e81]" /> Pitch Summary
                     </h4>
                     <p className="text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100 leading-relaxed">
                       {detailsModalApp.pitchSummary}
@@ -1518,7 +1518,7 @@ export default function ApplicationsPage() {
 
                   <div>
                     <h4 className="text-sm font-medium text-slate-900 mb-1.5 flex items-center gap-1.5">
-                      <Globe className="w-3.5 h-3.5 text-blue-600" /> Target Market
+                      <Globe className="w-3.5 h-3.5 text-[#312e81]" /> Target Market
                     </h4>
                     <p className="text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100 leading-relaxed">
                       {detailsModalApp.marketDescription}
@@ -1527,7 +1527,7 @@ export default function ApplicationsPage() {
 
                   <div>
                     <h4 className="text-sm font-medium text-slate-900 mb-1.5 flex items-center gap-1.5">
-                      <Mail className="w-3.5 h-3.5 text-blue-600" /> Contact Info
+                      <Mail className="w-3.5 h-3.5 text-[#312e81]" /> Contact Info
                     </h4>
                     <div className="text-slate-600 space-y-0.5">
                       <p><span className="font-medium text-slate-800">Email:</span> {detailsModalApp.founderEmail}</p>
@@ -1550,7 +1550,7 @@ export default function ApplicationsPage() {
                           <button
                             disabled={isProcessing}
                             onClick={() => handleAssignDashboard(detailsModalApp)}
-                            className="px-4 py-2 rounded-xl font-bold text-xs flex items-center gap-1.5 transition bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer"
+                            className="px-4 py-2 rounded-xl font-bold text-xs flex items-center gap-1.5 transition bg-[#312e81] hover:bg-[#1e1b4b] text-white shadow-xs cursor-pointer"
                           >
                             <LayoutDashboard className="w-4 h-4" />
                             <span>Assign Dashboard</span>
@@ -1653,7 +1653,7 @@ export default function ApplicationsPage() {
             <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
               <div className="p-5 border-b border-slate-200 flex items-center justify-between">
                 <div>
-                  <span className="text-xs font-medium text-blue-600">Evaluation Rubric</span>
+                  <span className="text-xs font-medium text-[#312e81]">Evaluation Rubric</span>
                   <h3 className="text-lg font-bold text-slate-900">{scoreModalApp.startupName}</h3>
                 </div>
                 <button onClick={() => setScoreModalApp(null)} className="text-slate-400 hover:text-slate-600">
@@ -1663,7 +1663,7 @@ export default function ApplicationsPage() {
 
               {isModalLoading ? (
                 <div className="py-20 flex flex-col items-center justify-center gap-3">
-                  <RefreshCw className="w-6 h-6 text-blue-600 animate-spin" />
+                  <RefreshCw className="w-6 h-6 text-[#312e81] animate-spin" />
                   <p className="text-xs text-slate-500 font-medium">Loading evaluation rubric...</p>
                 </div>
               ) : (
@@ -1676,7 +1676,7 @@ export default function ApplicationsPage() {
                     <div>
                       <div className="flex justify-between items-center font-medium mb-1">
                         <span className="text-slate-700">Team & Founders (30%)</span>
-                        <span className="font-bold text-blue-600">{rubricScores.team}/100</span>
+                        <span className="font-bold text-[#312e81]">{rubricScores.team}/100</span>
                       </div>
                       <input
                         type="range"
@@ -1684,14 +1684,14 @@ export default function ApplicationsPage() {
                         max="100"
                         value={rubricScores.team}
                         onChange={(e) => setRubricScores({ ...rubricScores, team: Number(e.target.value) })}
-                        className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                        className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#312e81]"
                       />
                     </div>
 
                     <div>
                       <div className="flex justify-between items-center font-medium mb-1">
                         <span className="text-slate-700">Market Potential (25%)</span>
-                        <span className="font-bold text-blue-600">{rubricScores.market}/100</span>
+                        <span className="font-bold text-[#312e81]">{rubricScores.market}/100</span>
                       </div>
                       <input
                         type="range"
@@ -1699,14 +1699,14 @@ export default function ApplicationsPage() {
                         max="100"
                         value={rubricScores.market}
                         onChange={(e) => setRubricScores({ ...rubricScores, market: Number(e.target.value) })}
-                        className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                        className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#312e81]"
                       />
                     </div>
 
                     <div>
                       <div className="flex justify-between items-center font-medium mb-1">
                         <span className="text-slate-700">Innovation & Technology (25%)</span>
-                        <span className="font-bold text-blue-600">{rubricScores.innovation}/100</span>
+                        <span className="font-bold text-[#312e81]">{rubricScores.innovation}/100</span>
                       </div>
                       <input
                         type="range"
@@ -1714,14 +1714,14 @@ export default function ApplicationsPage() {
                         max="100"
                         value={rubricScores.innovation}
                         onChange={(e) => setRubricScores({ ...rubricScores, innovation: Number(e.target.value) })}
-                        className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                        className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#312e81]"
                       />
                     </div>
 
                     <div>
                       <div className="flex justify-between items-center font-medium mb-1">
                         <span className="text-slate-700">Traction & Growth (20%)</span>
-                        <span className="font-bold text-blue-600">{rubricScores.traction}/100</span>
+                        <span className="font-bold text-[#312e81]">{rubricScores.traction}/100</span>
                       </div>
                       <input
                         type="range"
@@ -1729,7 +1729,7 @@ export default function ApplicationsPage() {
                         max="100"
                         value={rubricScores.traction}
                         onChange={(e) => setRubricScores({ ...rubricScores, traction: Number(e.target.value) })}
-                        className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                        className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-[#312e81]"
                       />
                     </div>
                   </div>
@@ -1763,7 +1763,7 @@ export default function ApplicationsPage() {
                 <button
                   onClick={handleSaveScores}
                   disabled={isProcessing || isModalLoading}
-                  className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 transition"
+                  className="px-4 py-1.5 bg-[#312e81] text-white rounded-lg font-semibold hover:bg-[#1e1b4b] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 transition"
                 >
                   {isProcessing && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
                   Save Score
@@ -1789,7 +1789,7 @@ export default function ApplicationsPage() {
 
               {isModalLoading ? (
                 <div className="py-20 flex flex-col items-center justify-center gap-3">
-                  <RefreshCw className="w-6 h-6 text-blue-600 animate-spin" />
+                  <RefreshCw className="w-6 h-6 text-[#312e81] animate-spin" />
                   <p className="text-xs text-slate-500 font-medium">Loading cohort decision form...</p>
                 </div>
               ) : (
@@ -1839,7 +1839,7 @@ export default function ApplicationsPage() {
                       rows={4}
                       value={decisionFeedback}
                       onChange={(e) => setDecisionFeedback(e.target.value)}
-                      className="w-full p-2.5 border border-slate-300 rounded-lg text-xs bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
+                      className="w-full p-2.5 border border-slate-300 rounded-lg text-xs bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#312e81] text-slate-800"
                     />
                   </div>
 
@@ -1849,7 +1849,7 @@ export default function ApplicationsPage() {
                       id="sendEmail"
                       checked={sendEmailNotification}
                       onChange={(e) => setSendEmailNotification(e.target.checked)}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+                      className="rounded border-slate-300 text-[#312e81] focus:ring-[#312e81] h-4 w-4"
                     />
                     <label htmlFor="sendEmail" className="text-slate-600 font-medium">
                       Send notification email to <span className="font-mono text-slate-800">{decisionModalApp.founderEmail}</span>

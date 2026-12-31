@@ -81,7 +81,7 @@ export const MentorProfileDrawer: React.FC<MentorProfileDrawerProps> = ({ mentor
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <h2 className="text-sm font-semibold text-slate-900 truncate">{mentor.name}</h2>
-                  {mentor.active && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                  {mentor.active && <CheckCircle2 className="w-3.5 h-3.5 text-[#312e81] shrink-0" />}
                 </div>
                 <p className="text-xs text-slate-500 truncate">
                   {mentor.role} @ <span className="text-slate-700 font-medium">{mentor.company}</span>
@@ -136,7 +136,7 @@ export const MentorProfileDrawer: React.FC<MentorProfileDrawerProps> = ({ mentor
                     href={mentor.linkedinUrl.startsWith('http') ? mentor.linkedinUrl : `https://${mentor.linkedinUrl}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-blue-600 hover:underline"
+                    className="inline-flex items-center gap-1 text-[#312e81] hover:underline"
                   >
                     LinkedIn <ExternalLink className="w-3 h-3" />
                   </a>
@@ -152,7 +152,7 @@ export const MentorProfileDrawer: React.FC<MentorProfileDrawerProps> = ({ mentor
                   {mentor.expertise.map((e, idx) => (
                     <span
                       key={idx}
-                      className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[11px]"
+                      className="px-2 py-0.5 rounded-md bg-indigo-50 text-[#312e81] border border-indigo-200 text-[11px]"
                     >
                       {e.name}
                     </span>
@@ -245,7 +245,7 @@ export const MentorProfileDrawer: React.FC<MentorProfileDrawerProps> = ({ mentor
                           {s.endTime ? `–${s.endTime}` : ''}
                         </p>
                       </div>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-full border bg-blue-50 text-blue-700 border-blue-200 capitalize shrink-0">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full border bg-indigo-50 text-[#312e81] border-indigo-200 capitalize shrink-0">
                         {s.status}
                       </span>
                     </div>

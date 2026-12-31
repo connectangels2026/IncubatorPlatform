@@ -52,6 +52,8 @@ import {
   validateDayRanges,
 } from '@/shared/mentorAvailability';
 
+
+
 export type MentorRouteKey =
   | 'dashboard'
   | 'sessions'
@@ -124,23 +126,7 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
   const [hasMentorProfile, setHasMentorProfile] = useState(true);
   const [userInfo, setUserInfo] = useState<any>(null);
   const [mentorData, setMentorData] = useState<any>(null);
-  const [stats, setStats] = useState<{
-    totalAssignedStartups: number;
-    activeStartups: number;
-    upcomingSessions: number;
-    pendingFeedback: number;
-    completedSessions: number;
-    tasksAwaitingReview: number;
-    sessionsThisMonth: number;
-    hoursUsedThisMonth: number;
-    sessionsThisWeek?: number;
-    hoursUsedThisWeek?: number;
-    upcoming7Days: number;
-    avgRating: number;
-    ratingCount: number;
-    ratingDistribution: Record<number, number>;
-    ratingTrend: number[];
-  }>({
+  const [stats, setStats] = useState({
     totalAssignedStartups: 0,
     activeStartups: 0,
     upcomingSessions: 0,
@@ -152,8 +138,8 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
     upcoming7Days: 0,
     avgRating: 0,
     ratingCount: 0,
-    ratingDistribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
-    ratingTrend: [],
+    ratingDistribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 } as Record<number, number>,
+    ratingTrend: [] as number[],
   });
   const [sessions, setSessions] = useState<any[]>([]);
   const [startups, setStartups] = useState<any[]>([]);
@@ -395,9 +381,8 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center justify-center w-full h-full text-xs font-medium ${
-                isActive ? 'text-[#2563EB]' : 'text-slate-500'
-              }`}
+              className={`flex flex-col items-center justify-center w-full h-full text-xs font-medium ${isActive ? 'text-[#2563EB]' : 'text-slate-500'
+                }`}
             >
               <Icon className="w-5 h-5" />
               <span className="text-[10px] mt-0.5">{item.label.split(' ')[0]}</span>
@@ -487,7 +472,7 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
                           onClick={async () => {
                             setNotificationsOpen(false);
                             if (item.notificationId) {
-                              mutateMentor({ action: 'dismiss_notification', notification_id: item.notificationId }).catch(() => {});
+                              mutateMentor({ action: 'dismiss_notification', notification_id: item.notificationId }).catch(() => { });
                               setActionQueue((prev) => prev.filter((q) => q.id !== item.id));
                             }
                             if (item.href) router.push(item.href);
@@ -561,11 +546,10 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
         {toast && (
           <div className="fixed bottom-20 md:bottom-6 right-6 z-50">
             <div
-              className={`px-4 py-2.5 rounded-xl border shadow-lg text-xs font-medium flex items-center gap-2 ${
-                toast.type === 'error'
+              className={`px-4 py-2.5 rounded-xl border shadow-lg text-xs font-medium flex items-center gap-2 ${toast.type === 'error'
                   ? 'bg-rose-50 border-rose-200 text-rose-700'
                   : 'bg-white border-emerald-200 text-slate-800'
-              }`}
+                }`}
             >
               <CheckCircle2 className={`w-4 h-4 ${toast.type === 'error' ? 'text-rose-600' : 'text-emerald-600'}`} />
               <span>{toast.text}</span>
@@ -961,14 +945,12 @@ function DashboardView({
             <button
               type="button"
               onClick={onToggleAvailable}
-              className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
-                mentorData?.is_available ? 'bg-[#2563EB]' : 'bg-slate-300'
-              }`}
+              className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${mentorData?.is_available ? 'bg-[#2563EB]' : 'bg-slate-300'
+                }`}
             >
               <div
-                className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                  mentorData?.is_available ? 'translate-x-4' : 'translate-x-0'
-                }`}
+                className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${mentorData?.is_available ? 'translate-x-4' : 'translate-x-0'
+                  }`}
               />
             </button>
           </div>
@@ -987,11 +969,10 @@ function DashboardView({
       <div className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className={`w-7 h-7 rounded-full border flex items-center justify-center shrink-0 ${
-              mentorData?.is_active
+            className={`w-7 h-7 rounded-full border flex items-center justify-center shrink-0 ${mentorData?.is_active
                 ? 'bg-blue-50 border-blue-200 text-[#2563EB]'
                 : 'bg-amber-50 border-amber-200 text-amber-700'
-            }`}
+              }`}
           >
             <Info className="w-3.5 h-3.5" />
           </div>
@@ -1369,11 +1350,10 @@ function DashboardView({
                   <Link key={day} href="/mentor/availability" className="space-y-1">
                     <span className="text-[10px] font-medium text-slate-500">{day}</span>
                     <div
-                      className={`h-12 rounded-md border flex items-center justify-center text-[10px] font-semibold transition-colors ${
-                        count > 0
+                      className={`h-12 rounded-md border flex items-center justify-center text-[10px] font-semibold transition-colors ${count > 0
                           ? 'bg-blue-50 border-blue-200 text-[#2563EB] hover:bg-blue-100'
                           : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100'
-                      }`}
+                        }`}
                     >
                       {count > 0 ? `${count} slots` : 'Off'}
                     </div>
@@ -1553,7 +1533,7 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
           );
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -1578,8 +1558,8 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
         activeTab === 'Requests'
           ? s.status === 'Pending'
           : activeTab === 'Upcoming'
-          ? s.status === 'Confirmed'
-          : s.status === 'Completed' || s.status === 'Declined';
+            ? s.status === 'Confirmed'
+            : s.status === 'Completed' || s.status === 'Declined';
       const matchStartup = selectedStartupFilter === 'All' || s.startupName === selectedStartupFilter;
       return matchTab && matchStartup;
     });
@@ -1633,15 +1613,13 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
               key={tab}
               type="button"
               onClick={() => setActiveTab(tab)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors flex items-center space-x-2 cursor-pointer ${
-                activeTab === tab ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors flex items-center space-x-2 cursor-pointer ${activeTab === tab ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               <span>{tab}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                  activeTab === tab ? 'bg-blue-50 text-[#2563EB]' : 'bg-slate-200 text-slate-600'
-                }`}
+                className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeTab === tab ? 'bg-blue-50 text-[#2563EB]' : 'bg-slate-200 text-slate-600'
+                  }`}
               >
                 {counts[tab]}
               </span>
@@ -1667,9 +1645,8 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
             <button
               type="button"
               onClick={() => setViewMode('list')}
-              className={`p-1.5 rounded text-xs cursor-pointer ${
-                viewMode === 'list' ? 'bg-white text-[#2563EB] shadow-2xs' : 'text-slate-500'
-              }`}
+              className={`p-1.5 rounded text-xs cursor-pointer ${viewMode === 'list' ? 'bg-white text-[#2563EB] shadow-2xs' : 'text-slate-500'
+                }`}
               title="List view"
             >
               <SlidersHorizontal className="w-4 h-4" />
@@ -1677,9 +1654,8 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
             <button
               type="button"
               onClick={() => setViewMode('calendar')}
-              className={`p-1.5 rounded text-xs cursor-pointer ${
-                viewMode === 'calendar' ? 'bg-white text-[#2563EB] shadow-2xs' : 'text-slate-500'
-              }`}
+              className={`p-1.5 rounded text-xs cursor-pointer ${viewMode === 'calendar' ? 'bg-white text-[#2563EB] shadow-2xs' : 'text-slate-500'
+                }`}
               title="Calendar view"
             >
               <CalendarIcon className="w-4 h-4" />
@@ -1709,23 +1685,21 @@ function SessionsView({ sessions, startups, onOpenSchedule, onMutate, onRefresh 
                       <span className="font-semibold text-sm text-[#1A2151]">{rep.startup_name || 'Startup'}</span>
                       <span className="text-slate-400">· {rep.session_date}</span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                          rep.status === 'submitted'
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${rep.status === 'submitted'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : 'bg-amber-50 text-amber-700 border-amber-200'
-                        }`}
+                          }`}
                       >
                         {rep.status}
                       </span>
                       {rep.progress_status && (
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                            rep.progress_status === 'On track'
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${rep.progress_status === 'On track'
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : rep.progress_status === 'Behind'
-                              ? 'bg-rose-50 text-rose-700 border-rose-200'
-                              : 'bg-amber-50 text-amber-700 border-amber-200'
-                          }`}
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                            }`}
                         >
                           {rep.progress_status}
                         </span>
@@ -2396,17 +2370,15 @@ function StartupsView({ startups }: any) {
                     setStatusTab(tab);
                     setPage(1);
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                    active
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 ${active
                       ? 'bg-[#2563EB] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-                  }`}
+                    }`}
                 >
                   <span>{tab}</span>
                   <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                      active ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
-                    }`}
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] ${active ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+                      }`}
                   >
                     {counts[tab]}
                   </span>
@@ -2419,18 +2391,16 @@ function StartupsView({ startups }: any) {
             <button
               type="button"
               onClick={() => setViewMode('grid')}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
-                viewMode === 'grid' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
-              }`}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${viewMode === 'grid' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
+                }`}
             >
               Grid
             </button>
             <button
               type="button"
               onClick={() => setViewMode('list')}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
-                viewMode === 'list' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
-              }`}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${viewMode === 'list' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
+                }`}
             >
               List
             </button>
@@ -2697,8 +2667,8 @@ function AvailabilityView({
     Array.isArray(mentorData?.availability_overrides)
       ? mentorData.availability_overrides
       : Array.isArray(mentorData?.availability_json?.availability_overrides)
-      ? mentorData.availability_json.availability_overrides
-      : []
+        ? mentorData.availability_json.availability_overrides
+        : []
   );
   const [sessionDuration, setSessionDuration] = useState<number>(mentorData?.session_duration || 45);
   const [bufferMinutes, setBufferMinutes] = useState<number>(mentorData?.buffer_minutes ?? 15);
@@ -2969,14 +2939,12 @@ function AvailabilityView({
                               [day]: { ...dayCfg, enabled: !dayCfg.enabled },
                             }))
                           }
-                          className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
-                            dayCfg.enabled ? 'bg-[#2563EB]' : 'bg-slate-300'
-                          }`}
+                          className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${dayCfg.enabled ? 'bg-[#2563EB]' : 'bg-slate-300'
+                            }`}
                         >
                           <div
-                            className={`bg-white w-4 h-4 rounded-full shadow transform transition-transform ${
-                              dayCfg.enabled ? 'translate-x-4' : 'translate-x-0'
-                            }`}
+                            className={`bg-white w-4 h-4 rounded-full shadow transform transition-transform ${dayCfg.enabled ? 'translate-x-4' : 'translate-x-0'
+                              }`}
                           />
                         </button>
                         <span className="font-semibold text-slate-800">{day}</span>
@@ -3086,9 +3054,8 @@ function AvailabilityView({
                     key={t.k}
                     type="button"
                     onClick={() => setCustomTab(t.k)}
-                    className={`px-2.5 py-1 rounded-lg font-medium cursor-pointer ${
-                      customTab === t.k ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg font-medium cursor-pointer ${customTab === t.k ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                      }`}
                   >
                     {t.l}
                   </button>
@@ -3176,9 +3143,8 @@ function AvailabilityView({
                   <div key={ov.id} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
-                          ov.type === 'extra' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                        }`}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${ov.type === 'extra' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                          }`}
                       >
                         {ov.type}
                       </span>
@@ -3186,8 +3152,8 @@ function AvailabilityView({
                         {ov.type === 'leave'
                           ? `${ov.fromDate} → ${ov.toDate}`
                           : ov.type === 'holiday'
-                          ? (ov.dates || []).join(', ')
-                          : `${ov.date}${ov.start && ov.end ? ` · ${ov.start}–${ov.end}` : ' (Full day)'}`}
+                            ? (ov.dates || []).join(', ')
+                            : `${ov.date}${ov.start && ov.end ? ` · ${ov.start}–${ov.end}` : ' (Full day)'}`}
                       </span>
                       {ov.reason && <span className="text-slate-500">· {ov.reason}</span>}
                     </div>
@@ -3300,14 +3266,12 @@ function AvailabilityView({
                 <button
                   type="button"
                   onClick={onToggleAvailable}
-                  className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
-                    mentorData?.is_available ? 'bg-[#2563EB]' : 'bg-slate-300'
-                  }`}
+                  className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${mentorData?.is_available ? 'bg-[#2563EB]' : 'bg-slate-300'
+                    }`}
                 >
                   <div
-                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                      mentorData?.is_available ? 'translate-x-4' : 'translate-x-0'
-                    }`}
+                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${mentorData?.is_available ? 'translate-x-4' : 'translate-x-0'
+                      }`}
                   />
                 </button>
               </div>
@@ -3324,9 +3288,8 @@ function AvailabilityView({
                     key={t}
                     type="button"
                     onClick={() => setBookingTab(t)}
-                    className={`px-2.5 py-1 rounded-lg font-medium cursor-pointer ${
-                      bookingTab === t ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg font-medium cursor-pointer ${bookingTab === t ? 'bg-[#2563EB] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                      }`}
                   >
                     {t}
                   </button>
@@ -3689,9 +3652,8 @@ function FeedbackView({ sessions, feedbackList, avgRating, ratingDistribution, o
                       <Star
                         key={star}
                         onClick={() => setRatings((prev) => ({ ...prev, [crit]: star }))}
-                        className={`w-5 h-5 cursor-pointer ${
-                          star <= ratings[crit] ? 'text-amber-400 fill-amber-400' : 'text-slate-300'
-                        }`}
+                        className={`w-5 h-5 cursor-pointer ${star <= ratings[crit] ? 'text-amber-400 fill-amber-400' : 'text-slate-300'
+                          }`}
                       />
                     ))}
                   </div>
@@ -4029,8 +3991,8 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
   const availableDays: string[] = Array.isArray(mentorData?.available_days)
     ? mentorData.available_days
     : Object.keys(mentorData?.availability_json?.weekly_grid || {}).filter(
-        (d) => Array.isArray(mentorData?.availability_json?.weekly_grid?.[d]) && mentorData.availability_json.weekly_grid[d].length > 0
-      );
+      (d) => Array.isArray(mentorData?.availability_json?.weekly_grid?.[d]) && mentorData.availability_json.weekly_grid[d].length > 0
+    );
   const isFounderViewer = ['startup', 'founder'].includes(String(userInfo?.role || '').toLowerCase());
 
   return (
@@ -4190,11 +4152,10 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
                 {(['General', 'Domain-Specific'] as const).map((mt) => (
                   <label
                     key={mt}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border cursor-pointer ${
-                      profileData.mentorType === mt
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border cursor-pointer ${profileData.mentorType === mt
                         ? 'bg-blue-50 border-blue-200 text-[#2563EB] font-medium'
                         : 'bg-white border-slate-200 text-slate-600'
-                    }`}
+                      }`}
                   >
                     <input
                       type="radio"
@@ -4250,11 +4211,10 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
                           industries: active ? p.industries.filter((x: string) => x !== ind) : [...p.industries, ind],
                         }))
                       }
-                      className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${
-                        active
+                      className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${active
                           ? 'bg-blue-50 border-blue-200 text-[#2563EB]'
                           : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
+                        }`}
                     >
                       {ind}
                     </button>
@@ -4336,11 +4296,10 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
                             skills: active ? p.skills.filter((x: string) => x !== sk) : [...p.skills, sk],
                           }));
                         }}
-                        className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${
-                          active
+                        className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${active
                             ? 'bg-blue-50 border-blue-200 text-[#2563EB]'
                             : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                        }`}
+                          }`}
                       >
                         {sk}
                       </button>
@@ -4407,11 +4366,10 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
                   return (
                     <label
                       key={mt}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors ${
-                        checked
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors ${checked
                           ? 'bg-blue-50 border-blue-200 text-[#2563EB] font-medium'
                           : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
+                        }`}
                     >
                       <input
                         type="checkbox"
@@ -4716,11 +4674,10 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
                         languages: active ? p.languages.filter((x: string) => x !== lang) : [...p.languages, lang],
                       }))
                     }
-                    className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${
-                      active
+                    className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${active
                         ? 'bg-blue-50 border-blue-200 text-[#2563EB]'
                         : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     {lang}
                   </button>
@@ -4761,18 +4718,16 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
                 <button
                   type="button"
                   onClick={() => setProfileData((p) => ({ ...p, isPaid: false }))}
-                  className={`px-3 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                    !profileData.isPaid ? 'bg-white text-[#1A2151] shadow-2xs' : 'text-slate-500'
-                  }`}
+                  className={`px-3 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${!profileData.isPaid ? 'bg-white text-[#1A2151] shadow-2xs' : 'text-slate-500'
+                    }`}
                 >
                   Free
                 </button>
                 <button
                   type="button"
                   onClick={() => setProfileData((p) => ({ ...p, isPaid: true }))}
-                  className={`px-3 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                    profileData.isPaid ? 'bg-white text-[#1A2151] shadow-2xs' : 'text-slate-500'
-                  }`}
+                  className={`px-3 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${profileData.isPaid ? 'bg-white text-[#1A2151] shadow-2xs' : 'text-slate-500'
+                    }`}
                 >
                   Paid
                 </button>
@@ -5104,8 +5059,8 @@ function ProfileView({ userInfo, mentorData, stats, feedbackList = [], onMutate,
             <div>
               <h4 className="font-semibold text-[#1A2151] mb-1.5">Experience, Education &amp; Certifications</h4>
               {profileData.experience.length === 0 &&
-              profileData.education.length === 0 &&
-              profileData.certifications.length === 0 ? (
+                profileData.education.length === 0 &&
+                profileData.certifications.length === 0 ? (
                 <p className="text-slate-400">No experience or education details added yet.</p>
               ) : (
                 <div className="space-y-1.5">

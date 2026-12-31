@@ -328,40 +328,70 @@ export async function POST(req: NextRequest) {
 
     const {
       user_id,
+      email,
       mentor_type,
       expertise_areas,
       primary_expertise,
       specialization_details,
       bio,
       company_background,
+      company,
+      title,
       years_of_experience,
       availability_hours_per_month,
+      max_hours_per_month,
+      linkedin_url,
     } = body;
 
-    if (!user_id) {
-      return NextResponse.json({ error: 'Validation Error: user_id is required' }, { status: 400 });
+    let resolvedUserId = user_id;
+    let targetUser: any = null;
+
+    if (!resolvedUserId && email) {
+      const normalizedEmail = String(email).trim().toLowerCase();
+      const { data: userByEmail, error: emailError } = await supabaseAdmin
+        .from('users')
+        .select('id, organization_id, email, first_name, last_name')
+        .eq('email', normalizedEmail)
+        .eq('organization_id', realOrgId)
+        .maybeSingle();
+
+      if (emailError || !userByEmail) {
+        return NextResponse.json(
+          { error: 'User with this email was not found in this organization' },
+          { status: 404 }
+        );
+      }
+      resolvedUserId = userByEmail.id;
+      targetUser = userByEmail;
+    }
+
+    if (!resolvedUserId) {
+      return NextResponse.json({ error: 'Validation Error: user_id or email is required' }, { status: 400 });
     }
 
     // Verify user exists and belongs to org
-    const { data: targetUser, error: userError } = await supabaseAdmin
-      .from('users')
-      .select('id, organization_id, email, first_name, last_name')
-      .eq('id', user_id)
-      .eq('organization_id', realOrgId)
-      .single();
+    if (!targetUser) {
+      const { data: fetchedUser, error: userError } = await supabaseAdmin
+        .from('users')
+        .select('id, organization_id, email, first_name, last_name')
+        .eq('id', resolvedUserId)
+        .eq('organization_id', realOrgId)
+        .single();
 
-    if (userError || !targetUser) {
-      return NextResponse.json(
-        { error: 'User not found in this organization' },
-        { status: 404 }
-      );
+      if (userError || !fetchedUser) {
+        return NextResponse.json(
+          { error: 'User not found in this organization' },
+          { status: 404 }
+        );
+      }
+      targetUser = fetchedUser;
     }
 
     // Check if mentor profile already exists for this user
     const { data: existingMentor } = await supabaseAdmin
       .from('mentors')
       .select('id')
-      .eq('user_id', user_id)
+      .eq('user_id', resolvedUserId)
       .eq('organization_id', realOrgId)
       .maybeSingle();
 
@@ -379,25 +409,31 @@ export async function POST(req: NextRequest) {
       ? expertise_areas.split(',').map((e) => e.trim()).filter(Boolean)
       : [];
 
-    const hoursCapacity = availability_hours_per_month !== undefined ? Number(availability_hours_per_month) : 10;
+    const rawHours = availability_hours_per_month ?? max_hours_per_month;
+    const hoursCapacity = rawHours !== undefined ? Number(rawHours) : 10;
     const resolvedType = mentor_type === 'subject_matter_expert' || mentor_type === 'sme' || mentor_type === 'SME'
       ? 'subject_matter_expert'
       : 'general';
+    const availabilityJson = {
+      ...(body.availability_json || {}),
+      ...(title ? { job_title: title } : {}),
+    };
 
     const { data: mentor, error: insertError } = await supabaseAdmin
       .from('mentors')
       .insert({
         organization_id: realOrgId,
-        user_id,
+        user_id: resolvedUserId,
         mentor_type: resolvedType,
         expertise_areas: formattedExpertise,
         primary_expertise: primary_expertise || formattedExpertise[0] || null,
         specialization_details: specialization_details || null,
         bio: bio || null,
-        company_background: company_background || null,
+        company_background: company_background ?? company ?? null,
         years_of_experience: years_of_experience ? Number(years_of_experience) : null,
         availability_hours_per_month: hoursCapacity,
-        availability_json: body.availability_json || {},
+        linkedin_url: linkedin_url || null,
+        availability_json: availabilityJson,
         is_available: body.is_available !== undefined ? Boolean(body.is_available) : true,
         is_active: true,
       })

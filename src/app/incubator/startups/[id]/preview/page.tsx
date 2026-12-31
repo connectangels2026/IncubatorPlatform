@@ -57,7 +57,7 @@ function StartupPreviewContent() {
     return (
       <DashboardLayout breadcrumbs={breadcrumbs} fluid={true}>
         <div className="min-h-[500px] w-full flex flex-col items-center justify-center gap-3 bg-[#F8FAFC]">
-          <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+          <Loader2 className="w-8 h-8 animate-spin text-[#312e81]" />
           <p className="text-sm font-medium text-slate-500">Loading startup preview...</p>
         </div>
       </DashboardLayout>
@@ -79,7 +79,7 @@ function StartupPreviewContent() {
             <div className="pt-2">
               <Link
                 href="/incubator/startups"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm transition-colors shadow-xs"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#312e81] hover:bg-[#1e1b4b] text-white font-medium text-sm transition-colors shadow-xs"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Back to Startups</span>

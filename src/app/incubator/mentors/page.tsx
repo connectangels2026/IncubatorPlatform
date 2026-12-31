@@ -189,7 +189,7 @@ export default function MentorsHubPage() {
   });
 
   // Available Expertise Options
-  const EXPERTISE_OPTIONS = ['Tech', 'Finance', 'Marketing', 'Operations', 'Pitching', 'Legal', 'AI/ML'];
+  const EXPERTISE_OPTIONS = ['Product', 'Marketing', 'Fundraising', 'Tech', 'Operations', 'Legal', 'HR', 'Finance', 'Pitching', 'AI/ML'];
 
   const showToast = (text: string, type: 'success' | 'info' | 'error' = 'info') => {
     setToastMessage({ text, type });
@@ -279,7 +279,10 @@ export default function MentorsHubPage() {
       return { mentors: mappedMentors, orgStats: loadedOrgStats };
     } catch (err: any) {
       showToast(err?.response?.data?.error || 'Failed to load mentors.', 'error');
-      return { mentors: [] as MentorItem[], orgStats: cachedMentorsPayload?.data?.orgStats || orgStats };
+      return {
+        mentors: cachedMentorsPayload?.data?.mentors || mentors,
+        orgStats: cachedMentorsPayload?.data?.orgStats || orgStats,
+      };
     }
   };
 
@@ -334,7 +337,7 @@ export default function MentorsHubPage() {
   const tagColorClass = (type: string) => {
     switch (type) {
       case 'blue':
-        return 'bg-blue-50 text-blue-700 border-blue-200';
+        return 'bg-indigo-50 text-[#312e81] border-indigo-200';
       case 'purple':
         return 'bg-purple-50 text-purple-700 border-purple-200';
       case 'emerald':
@@ -348,9 +351,10 @@ export default function MentorsHubPage() {
 
   // Toggle Mentor Active Status
   const toggleMentorActive = async (mentor: MentorItem) => {
+    const previousState = mentor;
     const updatedActive = !mentor.active;
     const newStatus = updatedActive ? 'Available' : 'Deactivated';
-    const newAvailability = updatedActive ? '4 open slots' : 'Account Suspended';
+    const newAvailability = updatedActive ? 'Available' : 'Account Suspended';
 
     // Optimistic UI update
     setMentors((prev) =>
@@ -369,8 +373,10 @@ export default function MentorsHubPage() {
         await apiClient.delete(`/mentors/${mentor.id}`);
         showToast(`${mentor.name} deactivated.`, 'info');
       }
-    } catch {
-      showToast(`Status updated for ${mentor.name}!`, 'info');
+      await fetchMentors();
+    } catch (err: any) {
+      setMentors((prev) => prev.map((m) => (m.id === mentor.id ? previousState : m)));
+      showToast(err?.response?.data?.error || `Failed to update status for ${mentor.name}.`, 'error');
     }
   };
 
@@ -508,7 +514,7 @@ export default function MentorsHubPage() {
             ) : toastMessage.type === 'error' ? (
               <AlertCircle className="w-4 h-4 text-red-500" />
             ) : (
-              <span className="w-2 h-2 rounded-full bg-blue-600" />
+              <span className="w-2 h-2 rounded-full bg-[#312e81]" />
             )}
             <span>{toastMessage.text}</span>
           </div>
@@ -548,7 +554,7 @@ export default function MentorsHubPage() {
               <div className="flex items-center gap-2.5">
                 <button
                   onClick={() => setIsAddModalOpen(true)}
-                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+                  className="bg-[#312e81] hover:bg-[#1e1b4b] text-white px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition shadow-xs cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add mentor</span>
@@ -628,14 +634,14 @@ export default function MentorsHubPage() {
                   onClick={() => setCurrentFilter('Available')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
                     currentFilter === 'Available'
-                      ? 'bg-blue-600 text-white shadow-xs'
+                      ? 'bg-[#312e81] text-white shadow-xs'
                       : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   <span>Available</span>
                   <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                    currentFilter === 'Available' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600'
+                    currentFilter === 'Available' ? 'bg-[#1e1b4b] text-white' : 'bg-slate-100 text-slate-600'
                   }`}>
                     {filterCounts.available}
                   </span>
@@ -683,7 +689,7 @@ export default function MentorsHubPage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search name, company, or domain..."
-                  className="w-full bg-white border border-slate-200 rounded-lg pl-9 pr-4 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs transition"
+                  className="w-full bg-white border border-slate-200 rounded-lg pl-9 pr-4 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-[#312e81] shadow-2xs transition"
                 />
                 {searchQuery && (
                   <button
@@ -723,7 +729,7 @@ export default function MentorsHubPage() {
             {/* Empty State */}
             {!isLoading && filteredMentors.length === 0 && (
               <div className="bg-white rounded-2xl border border-slate-200/90 p-10 sm:p-14 text-center max-w-md mx-auto my-8 shadow-xs">
-                <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-blue-100/80 shadow-2xs">
+                <div className="w-14 h-14 bg-indigo-50 text-[#312e81] rounded-2xl flex items-center justify-center mx-auto mb-4 border border-indigo-100/80 shadow-2xs">
                   <Search className="w-7 h-7" />
                 </div>
                 <h3 className="text-base font-bold text-slate-900 mb-1.5">No mentors found</h3>
@@ -735,8 +741,9 @@ export default function MentorsHubPage() {
                   onClick={() => {
                     setSearchQuery('');
                     setCurrentFilter('all');
+                    setMentorTypeFilter('ALL');
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs hover:shadow-md transition-all active:scale-95 cursor-pointer focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#312e81] hover:bg-[#1e1b4b] text-white rounded-xl text-xs font-semibold shadow-xs hover:shadow-md transition-all active:scale-95 cursor-pointer focus-visible:ring-2 focus-visible:ring-[#312e81] focus-visible:outline-none"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Clear All Filters</span>
@@ -766,7 +773,7 @@ export default function MentorsHubPage() {
                         <tr
                           key={m.id}
                           onClick={() => setDrawerMentor(m)}
-                          className={`hover:bg-blue-50/40 transition cursor-pointer align-middle ${
+                          className={`hover:bg-indigo-50/40 transition cursor-pointer align-middle ${
                             !m.active ? 'opacity-60 bg-slate-50/40' : ''
                           }`}
                         >
@@ -777,7 +784,7 @@ export default function MentorsHubPage() {
                               <div className="min-w-0">
                                 <div className="font-medium text-slate-900 flex items-center gap-1.5 min-w-0">
                                   <span className="truncate">{m.name}</span>
-                                  {m.active && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                                  {m.active && <CheckCircle2 className="w-3.5 h-3.5 text-[#312e81] shrink-0" />}
                                 </div>
                                 <div className="text-[11px] text-slate-500 truncate">
                                   {m.role} @ <span className="text-slate-700">{m.company}</span>
@@ -945,7 +952,7 @@ export default function MentorsHubPage() {
                     value={addForm.email}
                     onChange={(e) => setAddForm({ ...addForm, email: e.target.value })}
                     placeholder="Search user by email or name..."
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white transition"
                   />
                 </div>
               </div>
@@ -962,7 +969,7 @@ export default function MentorsHubPage() {
                     value={addForm.role}
                     onChange={(e) => setAddForm({ ...addForm, role: e.target.value })}
                     placeholder="e.g. VP of Product"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                   />
                 </div>
                 <div>
@@ -975,7 +982,7 @@ export default function MentorsHubPage() {
                     value={addForm.company}
                     onChange={(e) => setAddForm({ ...addForm, company: e.target.value })}
                     placeholder="e.g. Stripe"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                   />
                 </div>
               </div>
@@ -992,7 +999,7 @@ export default function MentorsHubPage() {
                       name="add_mentor_type"
                       checked={addForm.mentorType === 'General'}
                       onChange={() => setAddForm({ ...addForm, mentorType: 'General' })}
-                      className="text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
+                      className="text-[#312e81] focus:ring-[#312e81] w-4 h-4 cursor-pointer"
                     />
                     <span>General Mentor</span>
                   </label>
@@ -1001,7 +1008,13 @@ export default function MentorsHubPage() {
                       type="radio"
                       name="add_mentor_type"
                       checked={addForm.mentorType === 'SME'}
-                      onChange={() => setAddForm({ ...addForm, mentorType: 'SME' })}
+                      onChange={() =>
+                        setAddForm((prev) => ({
+                          ...prev,
+                          mentorType: 'SME',
+                          primaryExpertise: prev.primaryExpertise || 'Product Development',
+                        }))
+                      }
                       className="text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer"
                     />
                     <span>Subject Matter Expert (SME)</span>
@@ -1024,7 +1037,7 @@ export default function MentorsHubPage() {
                           key={area}
                           className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer transition ${
                             isChecked
-                              ? 'bg-blue-50 border-blue-300 text-blue-800 font-semibold'
+                              ? 'bg-indigo-50 border-indigo-300 text-[#1e1b4b] font-semibold'
                               : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                           }`}
                         >
@@ -1044,7 +1057,7 @@ export default function MentorsHubPage() {
                                 }));
                               }
                             }}
-                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                            className="rounded border-slate-300 text-[#312e81] focus:ring-[#312e81]"
                           />
                           <span>{area}</span>
                         </label>
@@ -1102,7 +1115,7 @@ export default function MentorsHubPage() {
                   <label className="text-xs font-medium text-slate-700">
                     4. Max Monthly Mentorship Hours
                   </label>
-                  <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">
+                  <span className="text-xs font-bold text-[#312e81] bg-indigo-50 px-2 py-0.5 rounded-md">
                     {addForm.maxHours} hrs / month
                   </span>
                 </div>
@@ -1112,7 +1125,7 @@ export default function MentorsHubPage() {
                   max="20"
                   value={addForm.maxHours}
                   onChange={(e) => setAddForm({ ...addForm, maxHours: Number(e.target.value) })}
-                  className="w-full accent-blue-600 cursor-pointer"
+                  className="w-full accent-[#312e81] cursor-pointer"
                 />
               </div>
 
@@ -1126,7 +1139,7 @@ export default function MentorsHubPage() {
                   value={addForm.linkedin}
                   onChange={(e) => setAddForm({ ...addForm, linkedin: e.target.value })}
                   placeholder="https://linkedin.com/in/username"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                 />
               </div>
 
@@ -1142,7 +1155,7 @@ export default function MentorsHubPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs transition disabled:opacity-50"
+                  className="px-4 py-2 bg-[#312e81] hover:bg-[#1e1b4b] text-white rounded-xl text-xs font-semibold shadow-xs transition disabled:opacity-50"
                 >
                   {isSubmitting ? 'Creating...' : 'Create & Send Invitation'}
                 </button>
@@ -1181,7 +1194,7 @@ export default function MentorsHubPage() {
                     onClick={() => setEditForm((prev) => ({ ...prev, mentorType: 'General' }))}
                     className={`py-2 px-3 rounded-xl border text-xs font-bold text-center transition cursor-pointer ${
                       editForm.mentorType === 'General'
-                        ? 'border-blue-600 bg-blue-50 text-blue-700 ring-2 ring-blue-500/20'
+                        ? 'border-[#312e81] bg-indigo-50 text-[#312e81] ring-2 ring-[#312e81]/20'
                         : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                     }`}
                   >
@@ -1211,7 +1224,7 @@ export default function MentorsHubPage() {
                     required
                     value={editForm.name}
                     onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                   />
                 </div>
                 <div>
@@ -1223,7 +1236,7 @@ export default function MentorsHubPage() {
                     required
                     value={editForm.email}
                     onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                   />
                 </div>
               </div>
@@ -1238,7 +1251,7 @@ export default function MentorsHubPage() {
                     required
                     value={editForm.role}
                     onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                   />
                 </div>
                 <div>
@@ -1250,7 +1263,7 @@ export default function MentorsHubPage() {
                     required
                     value={editForm.company}
                     onChange={(e) => setEditForm({ ...editForm, company: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                   />
                 </div>
               </div>
@@ -1307,7 +1320,7 @@ export default function MentorsHubPage() {
                         }}
                         className={`px-2.5 py-1 rounded-lg border text-xs font-semibold transition ${
                           isSelected
-                            ? 'bg-blue-600 text-white border-blue-600'
+                            ? 'bg-[#312e81] text-white border-[#312e81]'
                             : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
                         }`}
                       >
@@ -1323,7 +1336,7 @@ export default function MentorsHubPage() {
                   <label className="text-xs font-medium text-slate-700">
                     Max Monthly Mentorship Hours
                   </label>
-                  <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">
+                  <span className="text-xs font-bold text-[#312e81] bg-indigo-50 px-2 py-0.5 rounded-md">
                     {editForm.maxHours} hrs / month
                   </span>
                 </div>
@@ -1333,7 +1346,7 @@ export default function MentorsHubPage() {
                   max="20"
                   value={editForm.maxHours}
                   onChange={(e) => setEditForm({ ...editForm, maxHours: Number(e.target.value) })}
-                  className="w-full accent-blue-600 cursor-pointer"
+                  className="w-full accent-[#312e81] cursor-pointer"
                 />
               </div>
 
@@ -1348,7 +1361,7 @@ export default function MentorsHubPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs transition disabled:opacity-50"
+                  className="px-4 py-2 bg-[#312e81] hover:bg-[#1e1b4b] text-white rounded-xl text-xs font-semibold shadow-xs transition disabled:opacity-50"
                 >
                   {isSubmitting ? 'Saving...' : 'Save Profile Changes'}
                 </button>
@@ -1376,45 +1389,46 @@ export default function MentorsHubPage() {
             </div>
 
             <div className="p-6 space-y-4 text-xs">
-              <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-center justify-between">
+              <div className="p-3 bg-indigo-50 border border-indigo-100 rounded-xl flex items-center justify-between">
                 <div>
-                  <span className="font-bold text-blue-900 block">Current Status</span>
-                  <span className="text-blue-700">{selectedMentor.availability}</span>
+                  <span className="font-bold text-[#1e1b4b] block">Current Status</span>
+                  <span className="text-[#312e81]">{selectedMentor.availability}</span>
                 </div>
-                <span className="px-2.5 py-1 bg-blue-600 text-white rounded-lg font-bold text-[10px]">
+                <span className="px-2.5 py-1 bg-[#312e81] text-white rounded-lg font-bold text-[10px]">
                   {selectedMentor.availStatus}
                 </span>
               </div>
 
               <div>
                 <span className="block text-xs font-medium text-slate-500 mb-2">
-                  Active Recurring Time Slots
+                  Active Recurring Time Slots ({selectedMentor.timezone || 'Asia/Kolkata'})
                 </span>
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200">
-                    <span className="font-semibold text-slate-800">Tuesday • 2:00 PM - 3:30 PM</span>
-                    <span className="text-emerald-600 font-bold">Open</span>
-                  </div>
-                  <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200">
-                    <span className="font-semibold text-slate-800">Thursday • 10:00 AM - 11:30 AM</span>
-                    <span className="text-amber-600 font-bold">Booked</span>
-                  </div>
-                  <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200">
-                    <span className="font-semibold text-slate-800">Friday • 4:00 PM - 5:00 PM</span>
-                    <span className="text-emerald-600 font-bold">Open</span>
-                  </div>
+                  {Object.entries(selectedMentor.weeklyRanges || {}).filter(([, day]) => day?.enabled && Array.isArray(day.ranges) && day.ranges.length > 0).length === 0 ? (
+                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-500">
+                      No recurring availability configured yet.
+                    </div>
+                  ) : (
+                    Object.entries(selectedMentor.weeklyRanges || {})
+                      .filter(([, day]) => day?.enabled && Array.isArray(day.ranges) && day.ranges.length > 0)
+                      .map(([dayKey, day]) => (
+                        <div key={dayKey} className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200 gap-2">
+                          <span className="font-semibold text-slate-800 capitalize">{dayKey}</span>
+                          <span className="text-slate-600">
+                            {day!.ranges.map((r) => `${r.start} - ${r.end}`).join(', ')}
+                          </span>
+                        </div>
+                      ))
+                  )}
                 </div>
               </div>
 
               <div className="pt-2 flex justify-end">
                 <button
-                  onClick={() => {
-                    showToast(`Availability slots updated for ${selectedMentor.name}!`, 'success');
-                    setIsScheduleModalOpen(false);
-                  }}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs transition"
+                  onClick={() => setIsScheduleModalOpen(false)}
+                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold shadow-xs transition cursor-pointer"
                 >
-                  Save Availability
+                  Close
                 </button>
               </div>
             </div>
@@ -1454,7 +1468,7 @@ export default function MentorsHubPage() {
                     <div key={idx} className="p-3 border border-slate-200 rounded-xl bg-slate-50/60 mb-3">
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-xs text-slate-800">{s}</span>
-                        <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-1.5 py-0.5 rounded">
+                        <span className="text-[10px] bg-indigo-50 text-[#312e81] font-bold px-1.5 py-0.5 rounded">
                           Active Match
                         </span>
                       </div>
@@ -1475,7 +1489,7 @@ export default function MentorsHubPage() {
                 </button>
                 <Link
                   href="/incubator/startups"
-                  className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs transition"
+                  className="px-3.5 py-2 bg-[#312e81] hover:bg-[#1e1b4b] text-white font-semibold rounded-xl text-xs transition"
                 >
                   Explore Startups
                 </Link>

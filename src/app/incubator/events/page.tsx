@@ -236,7 +236,7 @@ export default function EventsPage() {
           </div>
           <Button
             onClick={() => setIsModalOpen(true)}
-            className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs px-4 py-2 rounded-lg shadow-xs cursor-pointer"
+            className="gap-1.5 bg-[#312e81] hover:bg-[#1e1b4b] text-white font-medium text-xs px-4 py-2 rounded-lg shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Create event</span>
@@ -252,7 +252,7 @@ export default function EventsPage() {
               placeholder="Search event title or description..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-white border border-slate-200 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-white border border-slate-200 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#312e81]"
             />
           </div>
 
@@ -315,7 +315,7 @@ export default function EventsPage() {
                       <span className="flex items-center gap-1">
                         {ev.mode === 'online' ? (
                           <>
-                            <Video className="w-3.5 h-3.5 text-blue-500" /> Virtual session
+                            <Video className="w-3.5 h-3.5 text-indigo-700" /> Virtual session
                           </>
                         ) : (
                           <>
@@ -338,7 +338,7 @@ export default function EventsPage() {
                       href={ev.meeting_link}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/60 px-3.5 py-1.5 rounded-lg transition"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#312e81] hover:text-[#1e1b4b] bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/60 px-3.5 py-1.5 rounded-lg transition"
                     >
                       <span>Join link</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -386,7 +386,7 @@ export default function EventsPage() {
                     placeholder="e.g. Q4 VC Pitch Day"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81]"
                   />
                 </div>
 
@@ -396,7 +396,7 @@ export default function EventsPage() {
                     <select
                       value={eventType}
                       onChange={(e) => setEventType(e.target.value as any)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81] bg-white"
                     >
                       <option value="Demo Day">Demo Day</option>
                       <option value="Workshop">Workshop</option>
@@ -411,7 +411,7 @@ export default function EventsPage() {
                       required
                       value={eventDate}
                       onChange={(e) => setEventDate(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81] bg-white"
                     />
                   </div>
                 </div>
@@ -423,7 +423,7 @@ export default function EventsPage() {
                       type="time"
                       value={startTime}
                       onChange={(e) => setStartTime(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81]"
                     />
                   </div>
                   <div>
@@ -432,7 +432,7 @@ export default function EventsPage() {
                       type="time"
                       value={endTime}
                       onChange={(e) => setEndTime(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81]"
                     />
                   </div>
                 </div>
@@ -444,7 +444,7 @@ export default function EventsPage() {
                     placeholder="https://meet.google.com/..."
                     value={meetingLink}
                     onChange={(e) => setMeetingLink(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81]"
                   />
                 </div>
 
@@ -455,7 +455,7 @@ export default function EventsPage() {
                     placeholder="Brief agenda or instructions for founders..."
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81]"
                   />
                 </div>
 
@@ -471,7 +471,7 @@ export default function EventsPage() {
                   <Button
                     type="submit"
                     disabled={loading}
-                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-4 py-2 rounded-xl"
+                    className="bg-[#312e81] hover:bg-[#1e1b4b] text-white font-bold text-xs px-4 py-2 rounded-xl"
                   >
                     {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Schedule'}
                   </Button>

@@ -219,7 +219,7 @@ export default function CollaboratorsPage() {
           </div>
           <Button
             onClick={() => setIsModalOpen(true)}
-            className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs px-4 py-2 rounded-lg shadow-xs cursor-pointer"
+            className="gap-1.5 bg-[#312e81] hover:bg-[#1e1b4b] text-white font-medium text-xs px-4 py-2 rounded-lg shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Add collaborator</span>
@@ -235,7 +235,7 @@ export default function CollaboratorsPage() {
               placeholder="Search partner name, contact, or email..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-white border border-slate-200 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-white border border-slate-200 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#312e81]"
             />
           </div>
 
@@ -265,7 +265,7 @@ export default function CollaboratorsPage() {
             >
               <div>
                 <div className="flex items-start justify-between gap-2 mb-3">
-                  <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-semibold text-xs">
+                  <div className="w-8 h-8 rounded-lg bg-indigo-50 text-[#312e81] flex items-center justify-center font-semibold text-xs">
                     {c.name.charAt(0)}
                   </div>
                   <span
@@ -345,7 +345,7 @@ export default function CollaboratorsPage() {
                     placeholder="e.g. Matrix Partners India"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81]"
                   />
                 </div>
 
@@ -354,7 +354,7 @@ export default function CollaboratorsPage() {
                   <select
                     value={type}
                     onChange={(e) => setType(e.target.value as any)}
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white"
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81] bg-white"
                   >
                     <option value="Investor">Investor</option>
                     <option value="Corporate">Corporate</option>
@@ -370,7 +370,7 @@ export default function CollaboratorsPage() {
                     placeholder="e.g. Vikram Singhania"
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81]"
                   />
                 </div>
 
@@ -382,7 +382,7 @@ export default function CollaboratorsPage() {
                       placeholder="vikram@partner.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81]"
                     />
                   </div>
                   <div>
@@ -392,7 +392,7 @@ export default function CollaboratorsPage() {
                       placeholder="+91-98..."
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81]"
                     />
                   </div>
                 </div>
@@ -409,7 +409,7 @@ export default function CollaboratorsPage() {
                   <Button
                     type="submit"
                     disabled={loading}
-                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-4 py-2 rounded-xl"
+                    className="bg-[#312e81] hover:bg-[#1e1b4b] text-white font-bold text-xs px-4 py-2 rounded-xl"
                   >
                     {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Save Partner'}
                   </Button>
