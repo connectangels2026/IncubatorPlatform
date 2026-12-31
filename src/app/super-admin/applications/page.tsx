@@ -1026,9 +1026,9 @@ export default function SuperAdminApplicationsPage() {
                               <div className="inline-flex items-center justify-end gap-1">
                                 <button
                                   type="button"
-                                  onClick={() => setActiveStartup(s)}
-                                  title="View Profile"
-                                  aria-label="View Profile"
+                                  onClick={() => router.push(`/super-admin/startups/${s.id}`)}
+                                  title="View Read-Only Dashboard"
+                                  aria-label="View Read-Only Dashboard"
                                   className="w-8 h-8 rounded-lg bg-white hover:bg-indigo-50 hover:text-[#28227A] hover:border-indigo-200 text-slate-500 transition flex items-center justify-center border border-slate-200 cursor-pointer"
                                 >
                                   <Eye className="w-3.5 h-3.5" />
