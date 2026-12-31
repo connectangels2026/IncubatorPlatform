@@ -45,7 +45,10 @@ export default function SuperAdminProfilePage() {
         const res = await fetch('/api/v1/super-admin/profile', { headers });
         const json = await res.json();
         if (res.ok && json.success && json.data) {
-          setFullName(json.data.full_name || '');
+          const cleanName = String(json.data.full_name || '')
+            .replace(/\s*\(super\s*admin\)\s*$/i, '')
+            .trim();
+          setFullName(cleanName || json.data.full_name || '');
           setEmail(json.data.email || '');
           setPhone(json.data.phone || '');
           setAvatarUrl(json.data.avatar_url || '');
@@ -59,21 +62,60 @@ export default function SuperAdminProfilePage() {
     loadProfile();
   }, []);
 
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
   const handleAvatarUpload = async (file: File) => {
+    setUploadingAvatar(true);
     try {
-      const ext = file.name.split('.').pop() || 'png';
-      const path = `avatars/${Date.now()}.${ext}`;
-      const { error } = await supabase.storage
-        .from('org-logos')
-        .upload(path, file, { upsert: true });
-      if (error) throw error;
-      const { data } = supabase.storage.from('org-logos').getPublicUrl(path);
-      if (data?.publicUrl) {
-        setAvatarUrl(data.publicUrl);
-        showToast('Avatar uploaded — save profile to apply');
+      const { data: { session } } = await supabase.auth.getSession();
+      const headers: Record<string, string> = {};
+      if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const res = await fetch('/api/v1/super-admin/profile/avatar', {
+        method: 'POST',
+        headers,
+        body: formData,
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success || !json.avatar_url) {
+        throw new Error(json?.error || 'Failed to upload avatar');
       }
+      setAvatarUrl(json.avatar_url);
+      showToast('Avatar updated');
     } catch (err: any) {
       showToast(err?.message || 'Failed to upload avatar', 'error');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleSelectPresetAvatar = async (preset: string) => {
+    if (preset === avatarUrl) return;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
+
+      const res = await fetch('/api/v1/super-admin/profile', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          full_name: (fullName.trim() || 'Super Admin'),
+          phone: phone.trim(),
+          avatar_url: preset,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error || 'Failed to update avatar');
+      }
+      setAvatarUrl(preset);
+      showToast('Preset avatar saved');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update avatar', 'error');
     }
   };
 
@@ -207,39 +249,45 @@ export default function SuperAdminProfilePage() {
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-3 flex-wrap">
                       <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">
-                        <Upload className="w-3.5 h-3.5 text-slate-500" />
-                        <span>Upload Avatar</span>
+                        {uploadingAvatar ? (
+                          <Loader2 className="w-3.5 h-3.5 text-slate-500 animate-spin" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5 text-slate-500" />
+                        )}
+                        <span>{uploadingAvatar ? 'Uploading...' : 'Upload Avatar'}</span>
                         <input
                           type="file"
                           accept="image/*"
+                          disabled={uploadingAvatar}
                           className="hidden"
                           onChange={(e) => {
                             const f = e.target.files?.[0];
+                            e.target.value = '';
                             if (f) handleAvatarUpload(f);
                           }}
                         />
                       </label>
-                      <div className="flex items-center gap-2.5" role="radiogroup" aria-label="Preset avatars">
+                      <div className="flex items-center gap-3" role="radiogroup" aria-label="Preset avatars">
                         {PRESET_AVATARS.map((preset, idx) => {
                           const selected = avatarUrl === preset;
                           return (
                             <button
                               key={preset}
                               type="button"
-                              onClick={() => setAvatarUrl(preset)}
+                              onClick={() => handleSelectPresetAvatar(preset)}
                               aria-label={`Select preset avatar ${idx + 1}`}
                               aria-checked={selected}
                               role="radio"
-                              className={`relative w-12 h-12 rounded-full overflow-hidden border transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                              className={`relative w-12 h-12 rounded-full border transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#28227A] ${
                                 selected
-                                  ? 'ring-2 ring-blue-600 ring-offset-2 border-blue-600'
+                                  ? 'ring-2 ring-[#28227A] ring-offset-2 border-[#28227A]'
                                   : 'border-slate-200 hover:border-slate-300'
                               }`}
                             >
-                              <img src={preset} alt={`Preset avatar ${idx + 1}`} className="w-full h-full object-cover" />
+                              <img src={preset} alt={`Preset avatar ${idx + 1}`} className="w-full h-full object-cover rounded-full" />
                               {selected && (
-                                <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center ring-2 ring-white">
-                                  <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                                <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#28227A] text-white flex items-center justify-center ring-2 ring-white">
+                                  <Check className="w-3 h-3" strokeWidth={3} />
                                 </span>
                               )}
                             </button>
@@ -259,7 +307,7 @@ export default function SuperAdminProfilePage() {
                       required
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-sky-500"
+                      className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-[#28227A]"
                     />
                   </div>
 
@@ -270,7 +318,7 @@ export default function SuperAdminProfilePage() {
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="+91 98765 43210"
-                      className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-sky-500"
+                      className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-slate-900 focus:outline-none focus:border-[#28227A]"
                     />
                   </div>
 
@@ -287,7 +335,7 @@ export default function SuperAdminProfilePage() {
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Role (read-only)</label>
                     <div className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2 text-slate-700 font-semibold">
-                      <Shield className="w-3.5 h-3.5 text-blue-600" />
+                      <Shield className="w-3.5 h-3.5 text-[#28227A]" />
                       <span>{role}</span>
                     </div>
                   </div>
@@ -297,7 +345,7 @@ export default function SuperAdminProfilePage() {
                   <button
                     type="submit"
                     disabled={savingProfile}
-                    className="h-9 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-4 rounded-xl bg-[#28227A] hover:bg-[#1E1960] disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
                   >
                     {savingProfile && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     <span>Save Profile</span>
@@ -308,10 +356,10 @@ export default function SuperAdminProfilePage() {
               <form
                 id="password"
                 onSubmit={handleChangePassword}
-                className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-6 space-y-4 text-xs"
+                className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-6 space-y-5 text-xs"
               >
                 <div className="flex items-center gap-2">
-                  <KeyRound className="w-4 h-4 text-blue-600" />
+                  <KeyRound className="w-4 h-4 text-[#28227A]" />
                   <h2 className="text-sm font-bold text-slate-900">Change Password</h2>
                 </div>
 
@@ -325,7 +373,7 @@ export default function SuperAdminProfilePage() {
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Minimum 8 characters"
-                      className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-sky-500"
+                      className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#28227A]"
                     />
                   </div>
 
@@ -340,7 +388,7 @@ export default function SuperAdminProfilePage() {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter password"
-                      className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-sky-500"
+                      className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#28227A]"
                     />
                   </div>
                 </div>
