@@ -23,6 +23,8 @@ interface FeatureFlags {
   mentorship: boolean;
   ai_features: boolean;
   api_access: boolean;
+  reports: boolean;
+  evaluations: boolean;
 }
 
 interface Tier {
@@ -30,6 +32,7 @@ interface Tier {
   tierName: string;
   name: string;
   price: number;
+  annualPrice: number | null;
   currency: string;
   popular?: boolean;
   active: boolean;
@@ -38,6 +41,7 @@ interface Tier {
   maxUsers: string;
   description: string;
   featureFlags: FeatureFlags;
+  tenantCount: number;
   isDraft?: boolean;
 }
 
@@ -46,6 +50,8 @@ const FEATURE_META: { key: keyof FeatureFlags; label: string }[] = [
   { key: 'mentorship', label: '1-on-1 Mentorship CRM' },
   { key: 'ai_features', label: 'AI Evaluation & Matching' },
   { key: 'api_access', label: 'Dedicated REST API Access' },
+  { key: 'reports', label: 'Cohort & Executive Reports' },
+  { key: 'evaluations', label: 'Application Evaluations' },
 ];
 
 function mapRowToTier(row: any): Tier {
@@ -63,18 +69,25 @@ function mapRowToTier(row: any): Tier {
     tierName: tierKey,
     name: displayName,
     price: Number(row?.monthly_price ?? 0),
-    currency: String(row?.currency || 'USD').toUpperCase(),
+    annualPrice:
+      row?.annual_price === null || row?.annual_price === undefined
+        ? null
+        : Number(row.annual_price),
+    currency: String(row?.currency || 'INR').toUpperCase(),
     popular: tierKey === 'pro' || tierKey === 'incubator_pro',
     active: row?.is_active !== false,
     maxStartups: formatQuota(row?.max_startups),
     maxMentors: formatQuota(row?.max_mentors),
     maxUsers: formatQuota(row?.max_users),
     description: row?.description || '',
+    tenantCount: Number(row?.tenant_count ?? 0),
     featureFlags: {
       csv_export: Boolean(rawFeatures.csv_export),
       mentorship: Boolean(rawFeatures.mentorship),
       ai_features: Boolean(rawFeatures.ai_features),
       api_access: Boolean(rawFeatures.api_access),
+      reports: Boolean(rawFeatures.reports),
+      evaluations: Boolean(rawFeatures.evaluations),
     },
   };
 }
@@ -145,6 +158,15 @@ export default function SuperAdminPricingPage() {
     fetchTiers();
   }, [fetchTiers]);
 
+  useEffect(() => {
+    if (!editingTier) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isConfirmOpen) setEditingTier(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editingTier, isConfirmOpen]);
+
   const handleToggleTier = async (tier: Tier) => {
     const nextActive = !tier.active;
     setTiers((prev) =>
@@ -176,17 +198,21 @@ export default function SuperAdminPricingPage() {
       tierName: '',
       name: 'Custom Tier',
       price: 799,
-      currency: 'USD',
+      annualPrice: null,
+      currency: 'INR',
       active: true,
       maxStartups: '250',
       maxMentors: '50',
       maxUsers: '100',
       description: 'Special customized cohort tier for accelerators.',
+      tenantCount: 0,
       featureFlags: {
         csv_export: true,
         mentorship: true,
         ai_features: false,
         api_access: true,
+        reports: true,
+        evaluations: true,
       },
       isDraft: true,
     };
@@ -205,8 +231,15 @@ export default function SuperAdminPricingPage() {
     try {
       const headers = await getAuthHeaders();
       const payload = {
+        ...(editingTier.isDraft && editingTier.tierName.trim()
+          ? { tier_name: editingTier.tierName.trim() }
+          : {}),
         display_name: editingTier.name.trim(),
         monthly_price: Number.isFinite(editingTier.price) ? editingTier.price : 0,
+        annual_price:
+          editingTier.annualPrice === null || !Number.isFinite(editingTier.annualPrice)
+            ? null
+            : editingTier.annualPrice,
         currency: editingTier.currency,
         max_startups: editingTier.maxStartups,
         max_mentors: editingTier.maxMentors,
@@ -280,18 +313,16 @@ export default function SuperAdminPricingPage() {
 
         <div className="flex-1 flex min-w-0">
           <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-6 min-w-0">
-            {/* Warning Callout */}
-            <section className="flex items-center justify-between gap-3 flex-wrap">
-              <div className="bg-amber-50 border border-amber-200/80 rounded-xl px-3.5 py-2.5 text-xs text-amber-900">
-                <div className="font-medium flex items-center gap-1.5">
-                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>Price changes apply to new signups only (existing tenants remain grandfathered).</span>
-                </div>
+            {/* Notice Banner + Create Button */}
+            <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-amber-50 border border-amber-200/80 rounded-xl px-4 py-3">
+              <div className="text-xs text-amber-900 font-medium flex items-center gap-2 min-w-0">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Price changes apply to new signups only (existing tenants remain grandfathered).</span>
               </div>
               <button
                 type="button"
                 onClick={handleCreateDraft}
-                className="h-9 px-3.5 rounded-lg bg-[#28227A] hover:bg-[#1E1960] text-white text-xs font-medium shadow-xs flex items-center gap-1.5 transition cursor-pointer"
+                className="h-9 px-3.5 rounded-lg bg-[#28227A] hover:bg-[#1E1960] text-white text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Create Custom Tier</span>
@@ -343,9 +374,9 @@ export default function SuperAdminPricingPage() {
             {/* Tier Cards Grid */}
             {!isLoading && (
               <section
-                className={`grid grid-cols-1 md:grid-cols-2 ${
-                  editingTier ? '' : 'xl:grid-cols-3'
-                } gap-6 items-stretch`}
+                className={`grid grid-cols-1 ${
+                  editingTier ? 'md:grid-cols-2' : 'md:grid-cols-3'
+                } gap-6 items-stretch pt-2`}
               >
                 {tiers.map((tier) => {
                   const isSelectedForEdit = editingTier?.id === tier.id;
@@ -361,12 +392,12 @@ export default function SuperAdminPricingPage() {
                         isSelectedForEdit
                           ? 'border-2 border-[#28227A] ring-2 ring-[#28227A]/20'
                           : isPro
-                          ? 'border-2 border-indigo-200 hover:border-[#28227A]/50'
+                          ? 'border-2 border-[#28227A]'
                           : 'border border-slate-200 hover:border-slate-300'
                       }`}
                     >
                       {isPro && (
-                        <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-indigo-50 text-[#28227A] text-[11px] font-semibold px-3 py-0.5 rounded-full border border-indigo-200 shadow-xs whitespace-nowrap">
+                        <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#28227A] text-white text-[10px] font-semibold px-3 py-0.5 rounded-full shadow-xs whitespace-nowrap tracking-wide">
                           Most Popular
                         </div>
                       )}
@@ -390,56 +421,58 @@ export default function SuperAdminPricingPage() {
                             type="button"
                             onClick={() => handleToggleTier(tier)}
                             aria-label={`Toggle ${liveTier.name} active status`}
-                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] ${
-                              tier.active ? 'bg-emerald-500' : 'bg-slate-300'
+                            title={tier.active ? 'Active — click to disable' : 'Disabled — click to enable'}
+                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] ${
+                              tier.active ? 'bg-[#28227A]' : 'bg-slate-300'
                             }`}
                           >
                             <span
                               aria-hidden="true"
-                              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ease-in-out ${
-                                tier.active ? 'translate-x-5' : 'translate-x-0'
+                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ease-in-out ${
+                                tier.active ? 'translate-x-4' : 'translate-x-0'
                               }`}
                             />
-                            <span
-                              className={`absolute text-[9px] font-bold select-none ${
-                                tier.active
-                                  ? 'left-1 text-white top-0.5'
-                                  : 'right-1 text-slate-500 top-0.5'
-                              }`}
-                            >
-                              {tier.active ? 'ON' : 'OFF'}
-                            </span>
                           </button>
                         </div>
 
                         {/* Price */}
                         <div className="my-2">
-                          <div className="flex items-baseline gap-1.5 flex-wrap">
-                            <span className="text-3xl font-semibold text-slate-900 tracking-tight tabular-nums">
-                              {priceLabel.primary}
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-3xl font-bold text-slate-900 tracking-tight tabular-nums">
+                              {liveTier.currency === 'USD' ? priceLabel.secondary : priceLabel.primary}
                             </span>
-                            <span className="text-xs font-medium text-slate-400 tabular-nums">
-                              {priceLabel.secondary}
-                            </span>
-                            <span className="text-xs text-slate-500">/ month</span>
+                            <span className="text-xs font-medium text-slate-500">/ month</span>
                           </div>
+                          <p className="text-[11px] text-slate-400 mt-1 tabular-nums min-h-[16px]">
+                            {liveTier.price > 0
+                              ? formatInrHint(liveTier.price, liveTier.currency)
+                              : 'Free forever'}
+                          </p>
                         </div>
 
-                        {/* Quota Badges */}
-                        <div className="flex flex-wrap gap-1.5 my-4">
-                          <span className="px-2.5 py-1 bg-slate-50 text-slate-700 text-xs font-medium rounded-lg border border-slate-200">
-                            Startups: {liveTier.maxStartups}
-                          </span>
-                          <span className="px-2.5 py-1 bg-slate-50 text-slate-700 text-xs font-medium rounded-lg border border-slate-200">
-                            Mentors: {liveTier.maxMentors}
-                          </span>
-                          <span className="px-2.5 py-1 bg-slate-50 text-slate-700 text-xs font-medium rounded-lg border border-slate-200">
-                            Users: {liveTier.maxUsers}
+                        {/* Quota Mini-Grid */}
+                        <div className="grid grid-cols-3 gap-1.5 my-4">
+                          <div className="px-2 py-1.5 bg-slate-50 text-center rounded-lg border border-slate-200/80">
+                            <span className="block text-[10px] text-slate-400 leading-tight">Startups</span>
+                            <span className="block text-xs font-semibold text-slate-800 tabular-nums mt-0.5">{liveTier.maxStartups}</span>
+                          </div>
+                          <div className="px-2 py-1.5 bg-slate-50 text-center rounded-lg border border-slate-200/80">
+                            <span className="block text-[10px] text-slate-400 leading-tight">Mentors</span>
+                            <span className="block text-xs font-semibold text-slate-800 tabular-nums mt-0.5">{liveTier.maxMentors}</span>
+                          </div>
+                          <div className="px-2 py-1.5 bg-slate-50 text-center rounded-lg border border-slate-200/80">
+                            <span className="block text-[10px] text-slate-400 leading-tight">Users</span>
+                            <span className="block text-xs font-semibold text-slate-800 tabular-nums mt-0.5">{liveTier.maxUsers}</span>
+                          </div>
+                        </div>
+                        <div className="mb-3">
+                          <span className="inline-flex items-center px-2.5 py-0.5 bg-indigo-50 text-[#28227A] text-[11px] font-semibold rounded-full border border-indigo-200/70">
+                            {tier.tenantCount} active {tier.tenantCount === 1 ? 'org' : 'orgs'}
                           </span>
                         </div>
 
                         {/* Features List (synced directly from featureFlags) */}
-                        <div className="mt-3 space-y-2.5 text-xs flex-1">
+                        <div className="mt-2 space-y-2.5 text-xs flex-1">
                           <p className="font-semibold text-slate-900 text-xs mb-2">
                             Included Features
                           </p>
@@ -468,7 +501,7 @@ export default function SuperAdminPricingPage() {
                       </div>
 
                       {/* Card Footer Actions */}
-                      <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-2">
+                      <div className="mt-auto pt-5 border-t border-slate-100 flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => setEditingTier(tier)}
@@ -495,22 +528,6 @@ export default function SuperAdminPricingPage() {
                     </div>
                   );
                 })}
-
-                {/* Create Custom Tier Card */}
-                <div
-                  onClick={handleCreateDraft}
-                  className="border-2 border-dashed border-slate-200 hover:border-[#28227A] rounded-2xl p-6 transition flex flex-col items-center justify-center text-center cursor-pointer h-full min-h-[320px] bg-white/50 hover:bg-indigo-50/30 group"
-                >
-                  <div className="w-11 h-11 rounded-full bg-slate-50 border border-slate-200 group-hover:border-[#28227A] group-hover:bg-indigo-50 flex items-center justify-center text-slate-400 group-hover:text-[#28227A] transition mb-3">
-                    <Plus className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-sm font-semibold text-slate-800 group-hover:text-[#28227A] transition">
-                    Create Custom Tier
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-1 max-w-[200px]">
-                    Add custom startup quota limits, mentor capacities, and feature flags.
-                  </p>
-                </div>
               </section>
             )}
           </main>
@@ -555,6 +572,66 @@ export default function SuperAdminPricingPage() {
                       }
                       className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:border-[#28227A] focus:ring-2 focus:ring-[#28227A]/15"
                     />
+                  </div>
+
+                  {editingTier.isDraft && (
+                    <div>
+                      <label className="block text-slate-700 font-medium mb-1">
+                        Tier Slug (optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={editingTier.tierName}
+                        onChange={(e) =>
+                          setEditingTier({ ...editingTier, tierName: e.target.value })
+                        }
+                        placeholder="e.g. growth_plus"
+                        className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono text-slate-800 bg-white focus:outline-none focus:border-[#28227A] focus:ring-2 focus:ring-[#28227A]/15"
+                      />
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-slate-700 font-medium mb-1">
+                        Currency
+                      </label>
+                      <select
+                        value={editingTier.currency}
+                        onChange={(e) =>
+                          setEditingTier({ ...editingTier, currency: e.target.value })
+                        }
+                        className="w-full border border-slate-200 rounded-lg px-2.5 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:border-[#28227A] cursor-pointer"
+                      >
+                        <option value="INR">INR (₹)</option>
+                        <option value="USD">USD ($)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-slate-700 font-medium mb-1">
+                        Annual / mo (optional)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="1"
+                        value={editingTier.annualPrice === null ? '' : editingTier.annualPrice}
+                        placeholder="Same as monthly"
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === '') {
+                            setEditingTier({ ...editingTier, annualPrice: null });
+                            return;
+                          }
+                          const num = Number(raw);
+                          setEditingTier({
+                            ...editingTier,
+                            annualPrice: Number.isFinite(num) && num >= 0 ? num : null,
+                          });
+                        }}
+                        className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:border-[#28227A] focus:ring-2 focus:ring-[#28227A]/15 tabular-nums"
+                      />
+                    </div>
                   </div>
 
                   <div>

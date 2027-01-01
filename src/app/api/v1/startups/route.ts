@@ -5,6 +5,7 @@ import { requireOrg } from '@/backend/middleware/tenant';
 import { handleApiError } from '@/backend/middleware/errorHandler';
 import { StartupService } from '@/modules/startups/services';
 import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
+import { checkOrgQuota } from '@/backend/lib/pricingApi';
 
 async function sendFounderTempPasswordEmail(params: {
   to: string;
@@ -198,6 +199,10 @@ export async function POST(req: NextRequest) {
 
     let publicUser: { id: string; email: string; role: string | null } | null = null;
     if (!existingStartupRecord) {
+      const quota = await checkOrgQuota(orgId, 'startups');
+      if (!quota.allowed && quota.errorResponse) {
+        return quota.errorResponse;
+      }
       const [dupRes, userRes] = await Promise.all([
         supabaseAdmin
           .from('startups')

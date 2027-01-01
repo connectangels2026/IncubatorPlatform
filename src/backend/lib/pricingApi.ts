@@ -20,12 +20,118 @@ export async function requireSuperAdmin(req: NextRequest) {
   return { user, errorResponse: null };
 }
 
+import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
+
 export const featureFlagsSchema = z.object({
   csv_export: z.boolean().optional(),
   mentorship: z.boolean().optional(),
   ai_features: z.boolean().optional(),
   api_access: z.boolean().optional(),
+  reports: z.boolean().optional(),
+  evaluations: z.boolean().optional(),
 });
+
+export async function checkOrgQuota(
+  orgId: string,
+  resource: 'startups' | 'mentors'
+): Promise<{ allowed: boolean; limit: number | null; current: number; errorResponse?: NextResponse }> {
+  try {
+    const { data: org } = await supabaseAdmin
+      .from('organizations')
+      .select('subscription_tier, max_startups_allowed, max_mentors_allowed')
+      .eq('id', orgId)
+      .maybeSingle();
+
+    const tierKey = String(org?.subscription_tier || 'free').toLowerCase().trim();
+    const { data: tier } = await supabaseAdmin
+      .from('pricing_tiers')
+      .select('max_startups, max_mentors, display_name')
+      .eq('tier_name', tierKey)
+      .maybeSingle();
+
+    const orgCol = resource === 'startups' ? org?.max_startups_allowed : org?.max_mentors_allowed;
+    const tierCol = resource === 'startups' ? tier?.max_startups : tier?.max_mentors;
+    const rawLimit = tierCol !== undefined ? tierCol : orgCol;
+    const limit = typeof rawLimit === 'number' && rawLimit > 0 && rawLimit < 9999 ? rawLimit : null;
+
+    if (limit === null) {
+      return { allowed: true, limit: null, current: 0 };
+    }
+
+    const table = resource === 'startups' ? 'startups' : 'mentors';
+    const { count } = await supabaseAdmin
+      .from(table)
+      .select('id', { count: 'exact', head: true })
+      .eq('organization_id', orgId)
+      .is('deleted_at', null);
+
+    const current = count ?? 0;
+    if (current >= limit) {
+      const planLabel = tier?.display_name || tierKey;
+      return {
+        allowed: false,
+        limit,
+        current,
+        errorResponse: NextResponse.json(
+          {
+            success: false,
+            code: 'QUOTA_EXCEEDED',
+            error: `Plan limit reached (${current}/${limit} ${resource} on ${planLabel}). Please upgrade your plan to add more.`,
+          },
+          { status: 403 }
+        ),
+      };
+    }
+
+    return { allowed: true, limit, current };
+  } catch {
+    return { allowed: true, limit: null, current: 0 };
+  }
+}
+
+export async function hasOrgFeature(
+  orgId: string,
+  flag: 'csv_export' | 'mentorship' | 'ai_features' | 'api_access' | 'reports' | 'evaluations'
+): Promise<{ allowed: boolean; errorResponse?: NextResponse }> {
+  try {
+    const { data: org } = await supabaseAdmin
+      .from('organizations')
+      .select('subscription_tier')
+      .eq('id', orgId)
+      .maybeSingle();
+
+    const tierKey = String(org?.subscription_tier || 'free').toLowerCase().trim();
+    const { data: tier } = await supabaseAdmin
+      .from('pricing_tiers')
+      .select('display_name, features')
+      .eq('tier_name', tierKey)
+      .maybeSingle();
+
+    const features =
+      tier?.features && typeof tier.features === 'object' && !Array.isArray(tier.features)
+        ? (tier.features as Record<string, any>)
+        : null;
+
+    if (!features || features[flag] !== false) {
+      return { allowed: true };
+    }
+
+    const planLabel = tier?.display_name || tierKey;
+    return {
+      allowed: false,
+      errorResponse: NextResponse.json(
+        {
+          success: false,
+          code: 'FEATURE_LOCKED',
+          error: `Feature "${flag}" is not included in your ${planLabel} plan. Please upgrade to unlock it.`,
+        },
+        { status: 403 }
+      ),
+    };
+  } catch {
+    return { allowed: true };
+  }
+}
 
 export const createTierSchema = z.object({
   tier_name: z.string().trim().min(1).max(50).optional(),

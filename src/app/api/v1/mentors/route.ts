@@ -3,6 +3,7 @@ import { verifyAuth } from '@/backend/middleware/auth';
 import { requireOrg } from '@/backend/middleware/tenant';
 import { handleApiError } from '@/backend/middleware/errorHandler';
 import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
+import { checkOrgQuota } from '@/backend/lib/pricingApi';
 import {
   DEFAULT_TIMEZONE,
   computeMonthlyTargetHours,
@@ -324,6 +325,10 @@ export async function POST(req: NextRequest) {
     if (tenantError) return tenantError;
 
     const realOrgId = resolveOrg(orgId);
+    const quota = await checkOrgQuota(realOrgId, 'mentors');
+    if (!quota.allowed && quota.errorResponse) {
+      return quota.errorResponse;
+    }
     const body = await req.json();
 
     const {

@@ -105,17 +105,38 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const cleanTier = ['free', 'pro', 'enterprise'].includes(tier)
-      ? tier
-      : 'free';
+    const requestedTier = String(tier || 'free').toLowerCase().trim();
+    const { data: activeTiers } = await supabaseAdmin
+      .from('pricing_tiers')
+      .select('tier_name, display_name, monthly_price, annual_price, currency, max_startups, max_mentors, max_users')
+      .eq('is_active', true)
+      .order('display_order', { ascending: true });
 
+    const matchedTier =
+      (activeTiers || []).find((t: any) => String(t.tier_name || '').toLowerCase() === requestedTier) ||
+      (activeTiers || []).find((t: any) => String(t.tier_name || '').toLowerCase() === 'free') ||
+      (activeTiers || [])[0] ||
+      null;
+
+    const cleanTier = matchedTier ? String(matchedTier.tier_name).toLowerCase() : requestedTier || 'free';
     const cleanCycle = billing_cycle === 'monthly' ? 'monthly' : 'annual';
 
-    const maxStartups =
-      cleanTier === 'enterprise' ? 9999 : cleanTier === 'pro' ? 100 : 20;
+    const maxStartups = matchedTier
+      ? (matchedTier.max_startups === null || matchedTier.max_startups === undefined ? 9999 : Number(matchedTier.max_startups))
+      : cleanTier === 'enterprise' ? 9999 : cleanTier === 'pro' ? 100 : 20;
 
-    const maxMentors =
-      cleanTier === 'enterprise' ? 9999 : cleanTier === 'pro' ? 25 : 10;
+    const maxMentors = matchedTier
+      ? (matchedTier.max_mentors === null || matchedTier.max_mentors === undefined ? 9999 : Number(matchedTier.max_mentors))
+      : cleanTier === 'enterprise' ? 9999 : cleanTier === 'pro' ? 50 : 10;
+
+    const monthlyPrice = matchedTier ? Number(matchedTier.monthly_price ?? 0) : 0;
+    const annualPrice = matchedTier
+      ? (matchedTier.annual_price !== null && matchedTier.annual_price !== undefined
+          ? Number(matchedTier.annual_price)
+          : monthlyPrice)
+      : monthlyPrice;
+    const tierCurrency = String(matchedTier?.currency || 'INR').toUpperCase();
+    const priceAtSignup = cleanCycle === 'annual' ? annualPrice : monthlyPrice;
 
     const now = new Date();
     const endsAt = new Date(now);
@@ -205,6 +226,8 @@ export async function POST(req: NextRequest) {
         is_active: true,
         is_verified: false,
         billing_cycle: cleanCycle,
+        price_at_signup: priceAtSignup,
+        currency_at_signup: tierCurrency,
       };
 
       let result = await supabaseAdmin
@@ -213,10 +236,12 @@ export async function POST(req: NextRequest) {
         .select()
         .single();
 
-      // Fallback for databases without billing_cycle column
-      if (result.error?.message?.includes('billing_cycle')) {
-        delete insertPayload.billing_cycle;
-
+      // Fallback for databases without optional billing/grandfathering columns
+      const optionalCols = ['billing_cycle', 'price_at_signup', 'currency_at_signup'];
+      while (result.error) {
+        const missingCol = optionalCols.find((col) => result.error?.message?.includes(col));
+        if (!missingCol || !(missingCol in insertPayload)) break;
+        delete insertPayload[missingCol];
         result = await supabaseAdmin
           .from('organizations')
           .insert(insertPayload)
@@ -282,23 +307,9 @@ export async function POST(req: NextRequest) {
             tier: cleanTier,
             status: 'active',
             payment_status: 'paid',
-            monthly_cost:
-              cleanCycle === 'monthly'
-                ? cleanTier === 'pro'
-                  ? 4999
-                  : cleanTier === 'enterprise'
-                    ? 9999
-                    : 0
-                : 0,
-            annual_cost:
-              cleanCycle === 'annual'
-                ? cleanTier === 'pro'
-                  ? 39999
-                  : cleanTier === 'enterprise'
-                    ? 79999
-                    : 0
-                : 0,
-            currency: 'INR',
+            monthly_cost: cleanCycle === 'monthly' ? monthlyPrice : 0,
+            annual_cost: cleanCycle === 'annual' ? annualPrice * 12 : 0,
+            currency: tierCurrency,
             billing_email: billEmail,
             max_startups: maxStartups,
             max_mentors: maxMentors,

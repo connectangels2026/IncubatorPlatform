@@ -74,6 +74,8 @@ export async function PUT(req: NextRequest, { params }: Params) {
         ...(v.features.mentorship !== undefined ? { mentorship: v.features.mentorship } : {}),
         ...(v.features.ai_features !== undefined ? { ai_features: v.features.ai_features } : {}),
         ...(v.features.api_access !== undefined ? { api_access: v.features.api_access } : {}),
+        ...(v.features.reports !== undefined ? { reports: v.features.reports } : {}),
+        ...(v.features.evaluations !== undefined ? { evaluations: v.features.evaluations } : {}),
       };
     }
 

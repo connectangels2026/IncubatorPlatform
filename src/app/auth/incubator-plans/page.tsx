@@ -22,12 +22,13 @@ import {
 import Logo from '@/frontend/components/ui/Logo';
 
 interface Plan {
-  id: 'free' | 'pro' | 'enterprise';
+  id: string;
   name: string;
   badge?: string;
   popular?: boolean;
   priceMonthly: number;
   priceAnnual: number;
+  currency: string;
   description: string;
   customPriceLabel?: string;
   limits: Array<{ label: string; value: string; icon: React.ReactNode }>;
@@ -37,76 +38,63 @@ interface Plan {
   icon: React.ReactNode;
 }
 
-const plans: Plan[] = [
-  {
-    id: 'free',
-    name: 'Incubator Starter',
-    description: 'Entry-level tier for newly launched incubators and emerging cohorts.',
-    priceMonthly: 3999,
-    priceAnnual: 2999,
+const FEATURE_LABELS: Record<string, string> = {
+  csv_export: 'CSV Export & Reporting',
+  mentorship: '1-on-1 Mentorship CRM',
+  ai_features: 'AI Evaluation & Matching',
+  api_access: 'Dedicated REST API Access',
+  reports: 'Cohort & Executive Reports',
+  evaluations: 'Application Evaluations',
+};
+
+function mapTierRowToPlan(row: any): Plan {
+  const key = String(row.tier_name || '').toLowerCase();
+  const isPro = key === 'pro' || key === 'incubator_pro';
+  const isEnt = key.includes('enterprise');
+  const monthly = Number(row.monthly_price ?? 0);
+  const annual = row.annual_price !== null && row.annual_price !== undefined ? Number(row.annual_price) : monthly;
+  const currency = String(row.currency || 'INR').toUpperCase();
+  const feats = row.features && typeof row.features === 'object' && !Array.isArray(row.features) ? row.features : {};
+  const enabledFeatures = Object.entries(feats)
+    .filter(([, val]) => Boolean(val))
+    .map(([k]) => FEATURE_LABELS[k] || k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
+
+  return {
+    id: key,
+    name: row.display_name || row.tier_name || 'Plan',
+    badge: isPro ? '★ MOST POPULAR' : undefined,
+    popular: isPro,
+    priceMonthly: monthly,
+    priceAnnual: annual,
+    currency,
+    description: row.description || 'Incubator subscription plan.',
     limits: [
-      { label: 'Startups Allowed', value: 'Up to 20', icon: <Building2 className="w-4 h-4 text-slate-500" /> },
-      { label: 'Mentors Allowed', value: 'Up to 10', icon: <Users className="w-4 h-4 text-slate-500" /> },
+      {
+        label: 'Startups Allowed',
+        value: row.max_startups === null || row.max_startups === undefined ? 'Unlimited' : `Up to ${row.max_startups}`,
+        icon: <Building2 className={`w-4 h-4 ${isEnt ? 'text-amber-500' : isPro ? 'text-blue-600' : 'text-slate-500'}`} />,
+      },
+      {
+        label: 'Mentors Allowed',
+        value: row.max_mentors === null || row.max_mentors === undefined ? 'Unlimited' : `Up to ${row.max_mentors}`,
+        icon: <Users className={`w-4 h-4 ${isEnt ? 'text-amber-500' : isPro ? 'text-blue-600' : 'text-slate-500'}`} />,
+      },
     ],
-    features: [
-      'Basic Startup Directory',
-      'Public Programs Listing',
-      'Application Evaluation Portal',
-      'Standard Email Support',
-      'Standard Analytics Overview',
-    ],
-    ctaText: 'Choose Starter Plan',
-    ctaStyle: 'outline',
-    icon: <Rocket className="w-6 h-6 text-slate-700" />,
-  },
-  {
-    id: 'pro',
-    name: 'Incubator Pro',
-    badge: '★ MOST POPULAR',
-    popular: true,
-    priceMonthly: 9999,
-    priceAnnual: 7999,
-    description: 'Designed for scaling accelerators managing multiple cohorts simultaneously.',
-    limits: [
-      { label: 'Startups Allowed', value: 'Up to 100', icon: <Building2 className="w-4 h-4 text-blue-600" /> },
-      { label: 'Mentors Allowed', value: 'Up to 25', icon: <Users className="w-4 h-4 text-blue-600" /> },
-    ],
-    features: [
-      'Everything in Incubator Starter',
-      '1-on-1 Mentorship CRM',
-      'CSV Export & Cohort Reports',
-      'Demo Day Investor Matching',
-      'Custom Color Theme & Branding',
-      'Automated Cohort Milestones',
-    ],
-    ctaText: 'Choose Incubator Pro',
-    ctaStyle: 'gradient',
-    icon: <Zap className="w-6 h-6 text-blue-600" />,
-  },
-  {
-    id: 'enterprise',
-    name: 'Enterprise Cluster',
-    description: 'High-performance cluster deployment for university networks and global venture hubs.',
-    priceMonthly: 29999,
-    priceAnnual: 23999,
-    customPriceLabel: 'Custom / ₹29,999',
-    limits: [
-      { label: 'Startups Allowed', value: 'Unlimited', icon: <Building2 className="w-4 h-4 text-amber-500" /> },
-      { label: 'Mentors Allowed', value: 'Unlimited', icon: <Users className="w-4 h-4 text-amber-500" /> },
-    ],
-    features: [
-      'Everything in Incubator Pro',
-      'Dedicated Account Manager',
-      'AI Applicant Scoring Engine',
-      'White-label Custom Domain',
-      'Priority 24/7 SLA Support',
-      'SSO & Advanced Audit Logs',
-    ],
-    ctaText: 'Contact Enterprise Sales',
-    ctaStyle: 'navy',
-    icon: <Crown className="w-6 h-6 text-amber-500" />,
-  },
-];
+    features: enabledFeatures.length > 0 ? enabledFeatures : ['Standard Incubator Portal Access'],
+    ctaText: isEnt ? 'Contact Enterprise Sales' : `Choose ${row.display_name || 'Plan'}`,
+    ctaStyle: isPro ? 'gradient' : isEnt ? 'navy' : 'outline',
+    icon: isEnt
+      ? <Crown className="w-6 h-6 text-amber-500" />
+      : isPro
+      ? <Zap className="w-6 h-6 text-blue-600" />
+      : <Rocket className="w-6 h-6 text-slate-700" />,
+  };
+}
+
+function formatMoney(amount: number, currency: string) {
+  if (currency === 'USD') return `$${amount.toLocaleString('en-US')}`;
+  return `₹${amount.toLocaleString('en-IN')}`;
+}
 
 const faqs = [
   {
@@ -127,15 +115,38 @@ export default function IncubatorPlansPage() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
-  const [selectedPlan, setSelectedPlan] = useState<'free' | 'pro' | 'enterprise'>('free');
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [selectedPlan, setSelectedPlan] = useState<string>('free');
   const [isRoleVerified, setIsRoleVerified] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/v1/pricing/public', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((json) => {
+        if (!active || !json?.success || !Array.isArray(json.data)) return;
+        const mapped = json.data.map(mapTierRowToPlan);
+        setPlans(mapped);
+        if (mapped.length > 0) {
+          setSelectedPlan((prev) => (mapped.some((p: Plan) => p.id === prev) ? prev : mapped[0].id));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setPlansLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Restore previously selected plan and billing cycle after re-login
   useEffect(() => {
     const savedTier = typeof window !== 'undefined' ? localStorage.getItem('org_tier') : null;
     const savedBilling = typeof window !== 'undefined' ? localStorage.getItem('org_billing_cycle') : null;
-    if (savedTier && ['free', 'pro', 'enterprise'].includes(savedTier)) {
-      setSelectedPlan(savedTier as 'free' | 'pro' | 'enterprise');
+    if (savedTier) {
+      setSelectedPlan(savedTier);
     }
     if (savedBilling === 'monthly' || savedBilling === 'annual') {
       setBillingCycle(savedBilling as 'monthly' | 'annual');
@@ -194,8 +205,8 @@ export default function IncubatorPlansPage() {
     };
   }, [user, authLoading, router]);
 
-  const handleSelectPlan = (tier: 'free' | 'pro' | 'enterprise') => {
-    router.push(`/auth/signup-incubator?tier=${tier}&billing=${billingCycle}`);
+  const handleSelectPlan = (tier: string) => {
+    router.push(`/auth/signup-incubator?tier=${encodeURIComponent(tier)}&billing=${billingCycle}`);
   };
 
   if (!isRoleVerified) {
@@ -287,7 +298,19 @@ export default function IncubatorPlansPage() {
 
         {/* Pricing Cards Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch pt-2 pb-6">
-          {plans.map((plan) => {
+          {plansLoading ? (
+            [1, 2, 3].map((i) => (
+              <div key={i} className="rounded-2xl bg-white border border-slate-200 p-5 h-96 animate-pulse space-y-4">
+                <div className="h-6 w-32 bg-slate-200 rounded" />
+                <div className="h-9 w-28 bg-slate-200 rounded" />
+                <div className="h-16 bg-slate-100 rounded-xl" />
+                <div className="space-y-2">
+                  <div className="h-4 bg-slate-100 rounded w-3/4" />
+                  <div className="h-4 bg-slate-100 rounded w-2/3" />
+                </div>
+              </div>
+            ))
+          ) : plans.map((plan) => {
             const isPro = plan.popular;
             const price = billingCycle === 'annual' ? plan.priceAnnual : plan.priceMonthly;
 
@@ -325,22 +348,14 @@ export default function IncubatorPlansPage() {
 
                   <div className="mb-4 pb-4 border-b border-slate-100">
                     <div className="flex items-baseline gap-1">
-                      {plan.id === 'enterprise' ? (
-                        <span className="text-3xl font-extrabold text-[#1A2151]">
-                          {plan.customPriceLabel}
-                        </span>
-                      ) : (
-                        <>
-                          <span className="text-3xl font-extrabold text-[#1A2151] tracking-tight">
-                            ₹{price.toLocaleString('en-IN')}
-                          </span>
-                          <span className="text-slate-500 font-medium text-xs">/ month</span>
-                        </>
-                      )}
+                      <span className="text-3xl font-extrabold text-[#1A2151] tracking-tight">
+                        {formatMoney(price, plan.currency)}
+                      </span>
+                      <span className="text-slate-500 font-medium text-xs">/ month</span>
                     </div>
-                    {billingCycle === 'annual' && plan.priceMonthly > 0 && (
+                    {billingCycle === 'annual' && price > 0 && (
                       <p className="text-[11px] text-blue-600 font-semibold mt-0.5">
-                        Billed annually (₹{(price * 12).toLocaleString('en-IN')}/yr)
+                        Billed annually ({formatMoney(price * 12, plan.currency)}/yr)
                       </p>
                     )}
                   </div>

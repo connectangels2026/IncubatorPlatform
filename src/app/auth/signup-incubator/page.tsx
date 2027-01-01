@@ -14,48 +14,49 @@ import Logo from '@/frontend/components/ui/Logo';
 import { apiClient } from '@/services/apiClient';
 
 interface PlanTier {
-  id: 'free' | 'pro' | 'enterprise';
+  id: string;
   name: string;
   badge: string;
   startups: string;
   mentors: string;
   monthlyPrice: number;
   annualPrice: number;
+  currency: string;
   features: string[];
 }
 
-const PLAN_TIERS: Record<string, PlanTier> = {
-  free: {
-    id: 'free',
-    name: 'Incubator Starter',
-    badge: 'Starter Tier',
-    startups: '20 Startups',
-    mentors: '10 Mentors',
-    monthlyPrice: 3999,
-    annualPrice: 2999,
-    features: ['Basic Cohort Tracker', 'Directory Listing', 'Standard Email Support'],
-  },
-  pro: {
-    id: 'pro',
-    name: 'Incubator Pro',
-    badge: '★ Most Popular',
-    startups: '100 Startups',
-    mentors: '25 Mentors',
-    monthlyPrice: 9999,
-    annualPrice: 7999,
-    features: ['Mentorship CRM', 'Milestone Automation', 'Custom Domain', '24/7 Priority Support'],
-  },
-  enterprise: {
-    id: 'enterprise',
-    name: 'Enterprise Cluster',
-    badge: 'Cluster Power',
-    startups: 'Unlimited Startups',
-    mentors: 'Unlimited Mentors',
-    monthlyPrice: 29999,
-    annualPrice: 23999,
-    features: ['Multi-Branch Clusters', 'Dedicated Account Manager', 'Custom API & Webhooks', 'SSO & SLA'],
-  },
-};
+function mapTierToPlanTier(row: any): PlanTier {
+  const key = String(row.tier_name || '').toLowerCase();
+  const isPro = key === 'pro' || key === 'incubator_pro';
+  const isEnt = key.includes('enterprise');
+  const monthly = Number(row.monthly_price ?? 0);
+  const annual =
+    row.annual_price !== null && row.annual_price !== undefined
+      ? Number(row.annual_price)
+      : monthly;
+  const maxS = row.max_startups === null || row.max_startups === undefined ? 'Unlimited' : String(row.max_startups);
+  const maxM = row.max_mentors === null || row.max_mentors === undefined ? 'Unlimited' : String(row.max_mentors);
+  const feats = row.features && typeof row.features === 'object' && !Array.isArray(row.features) ? row.features : {};
+  return {
+    id: key,
+    name: row.display_name || row.tier_name || 'Plan',
+    badge: isPro ? '★ Most Popular' : isEnt ? 'Cluster Power' : 'Starter Tier',
+    startups: `${maxS} Startups`,
+    mentors: `${maxM} Mentors`,
+    monthlyPrice: monthly,
+    annualPrice: annual,
+    currency: String(row.currency || 'INR').toUpperCase(),
+    features: Object.entries(feats)
+      .filter(([, v]) => Boolean(v))
+      .map(([k]) => k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())),
+  };
+}
+
+function formatPlanMoney(amount: number, currency: string) {
+  return currency === 'USD'
+    ? `$${amount.toLocaleString('en-US')}`
+    : `₹${amount.toLocaleString('en-IN')}`;
+}
 
 const BRAND_PRESETS = [
   { primary: '#1A2151', secondary: '#0066ff', name: 'Arba Navy' },
@@ -75,7 +76,7 @@ function SignupIncubatorContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawTier = searchParams.get('tier') || 'free';
-  const initialTier = ['free', 'pro', 'enterprise'].includes(rawTier) ? (rawTier as 'free' | 'pro' | 'enterprise') : 'free';
+  const initialTier = rawTier.toLowerCase().trim() || 'free';
   const initialBilling = searchParams.get('billing') === 'monthly' ? 'monthly' : 'annual';
 
   const { user, isLoading: authLoading } = useAuth();
@@ -84,15 +85,38 @@ function SignupIncubatorContent() {
   const [isSuccess, setIsSuccess] = useState(false);
   const [createdOrg, setCreatedOrg] = useState<{ id: string; slug: string } | null>(null);
 
-  const [selectedPlan, setSelectedPlan] = useState<'free' | 'pro' | 'enterprise'>(initialTier);
+  const [planTiers, setPlanTiers] = useState<PlanTier[]>([]);
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [selectedPlan, setSelectedPlan] = useState<string>(initialTier);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>(initialBilling);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/v1/pricing/public', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((json) => {
+        if (!active || !json?.success || !Array.isArray(json.data)) return;
+        const mapped: PlanTier[] = json.data.map(mapTierToPlanTier);
+        setPlanTiers(mapped);
+        if (mapped.length > 0) {
+          setSelectedPlan((prev) => (mapped.some((p) => p.id === prev) ? prev : mapped[0].id));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setPlansLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Restore previously selected plan and billing cycle when no explicit tier was passed
   useEffect(() => {
     if (searchParams.get('tier')) return;
     const savedTier = typeof window !== 'undefined' ? localStorage.getItem('org_tier') : null;
-    if (savedTier && ['free', 'pro', 'enterprise'].includes(savedTier)) {
-      setSelectedPlan(savedTier as 'free' | 'pro' | 'enterprise');
+    if (savedTier) {
+      setSelectedPlan(savedTier);
     }
     const savedBilling = typeof window !== 'undefined' ? localStorage.getItem('org_billing_cycle') : null;
     if (savedBilling === 'monthly' || savedBilling === 'annual') {
@@ -281,7 +305,19 @@ function SignupIncubatorContent() {
     }
   };
 
-  const activePlanInfo = PLAN_TIERS[selectedPlan] || PLAN_TIERS.free;
+  const activePlanInfo =
+    planTiers.find((p) => p.id === selectedPlan) ||
+    planTiers[0] || {
+      id: selectedPlan,
+      name: 'Loading...',
+      badge: '',
+      startups: '—',
+      mentors: '—',
+      monthlyPrice: 0,
+      annualPrice: 0,
+      currency: 'INR',
+      features: [],
+    };
 
   if (authLoading) {
     return (
@@ -740,8 +776,15 @@ function SignupIncubatorContent() {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      {(Object.keys(PLAN_TIERS) as Array<'free' | 'pro' | 'enterprise'>).map((key) => {
-                        const plan = PLAN_TIERS[key];
+                      {plansLoading ? (
+                        [1, 2, 3].map((i) => (
+                          <div key={i} className="rounded-2xl p-4 border border-slate-200 bg-white h-48 animate-pulse space-y-3">
+                            <div className="h-4 w-20 bg-slate-200 rounded-full" />
+                            <div className="h-5 w-28 bg-slate-200 rounded" />
+                            <div className="h-6 w-24 bg-slate-100 rounded" />
+                          </div>
+                        ))
+                      ) : planTiers.map((plan) => {
                         const price = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
                         const isSelected = selectedPlan === plan.id;
 
@@ -761,7 +804,7 @@ function SignupIncubatorContent() {
                               </span>
                               <h3 className="font-bold text-slate-800 text-sm mt-1.5">{plan.name}</h3>
                               <p className="text-xl font-extrabold text-[#1A2151] mt-1">
-                                ₹{price.toLocaleString('en-IN')}<span className="text-xs font-normal text-slate-500">/mo</span>
+                                {formatPlanMoney(price, plan.currency)}<span className="text-xs font-normal text-slate-500">/mo</span>
                               </p>
 
                               <ul className="mt-2.5 space-y-1 text-xs text-slate-600 border-t border-slate-100 pt-2.5">
