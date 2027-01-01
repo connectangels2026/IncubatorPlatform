@@ -5,6 +5,7 @@ import { handleApiError } from '@/backend/middleware/errorHandler';
 import { StartupService as UnifiedStartupService } from '@/backend/services/startupService';
 import { StartupService } from '@/modules/startups/services';
 import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
+import { isSuperAdminEmail } from '@/backend/lib/superadmin';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -21,7 +22,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     // Ownership & Tenant check
     const role = user?.role?.toLowerCase() || '';
-    const isSuperAdmin = role === 'super-admin' || role === 'super_admin';
+    const isSuperAdmin =
+      role === 'super-admin' ||
+      role === 'super_admin' ||
+      (await isSuperAdminEmail(user?.email));
     const isStaff =
       isSuperAdmin ||
       role.includes('admin') ||
@@ -155,7 +159,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       organization_id: user?.organization_id || effectiveOrgId,
       role: isStaff && (!user?.role || !user.role.toLowerCase().includes('admin')) ? 'incubator' : user?.role,
     };
-    const updated = await UnifiedStartupService.updateStartup(id, body, userWithOrg);
+    const updated = await UnifiedStartupService.updateStartup(id, body, userWithOrg, startup);
     return NextResponse.json({ success: true, data: updated, startup: updated });
   } catch (error) {
     return handleApiError(error);

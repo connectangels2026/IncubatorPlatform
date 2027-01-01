@@ -164,6 +164,7 @@ export class StartupService {
     }
 
     const isAssignedRow = (s: any) =>
+      s?.admission_status === 'dashboard_assigned' ||
       assignedIds.has(s?.id) ||
       Boolean(s?.founder_email && assignedEmails.has(s.founder_email.toLowerCase()));
 
@@ -371,17 +372,54 @@ export class StartupService {
       }
     }
 
-    // Query admission_status from linked applications
+    // Query admission_status and mou_signed from linked applications (single batched pass, error-safe)
     const startupIds = data.map((row) => row.id).filter(Boolean);
-    let appStatusMap: Record<string, string> = {};
-    if (startupIds.length > 0) {
-      const { data: appData } = await supabaseAdmin
-        .from('applications')
-        .select('startup_id, applicant_email, admission_status, form_data')
-        .in('startup_id', startupIds)
-        .order('created_at', { ascending: false });
+    const appStatusMap: Record<string, string> = {};
+    const appMouMap: Record<string, boolean> = {};
+    let appQueryFailed = false;
+    const [appsByStartupRes, mentorsCountRes, dealsCountRes, portfolioCountRes, coIncCountRes] =
+      startupIds.length > 0
+        ? await Promise.all([
+            supabaseAdmin
+              .from('applications')
+              .select('startup_id, applicant_email, admission_status, mou_signed, form_data')
+              .in('startup_id', startupIds)
+              .order('created_at', { ascending: false }),
+            supabaseAdmin
+              .from('startup_mentors')
+              .select('startup_id, mentor_id')
+              .in('startup_id', startupIds)
+              .eq('status', 'active'),
+            supabaseAdmin
+              .from('investor_deals')
+              .select('startup_id, investor_id')
+              .in('startup_id', startupIds)
+              .neq('stage', 'Rejected'),
+            supabaseAdmin
+              .from('investor_portfolio')
+              .select('startup_id, investor_id')
+              .in('startup_id', startupIds)
+              .ilike('status', 'active'),
+            supabaseAdmin
+              .from('co_incubations')
+              .select('startup_id, co_incubator_id')
+              .in('startup_id', startupIds)
+              .eq('status', 'active'),
+          ])
+        : [
+            { data: [], error: null },
+            { data: [], error: null },
+            { data: [], error: null },
+            { data: [], error: null },
+            { data: [], error: null },
+          ];
 
-      if (appData) {
+    if (startupIds.length > 0) {
+      const { data: appData, error: appErr } = appsByStartupRes;
+
+      if (appErr) {
+        appQueryFailed = true;
+      } else if (appData) {
         appData.forEach((a: any) => {
           const isAssigned =
             a.admission_status === 'dashboard_assigned' ||
@@ -391,17 +429,55 @@ export class StartupService {
           if (a.startup_id && !appStatusMap[a.startup_id]) {
             appStatusMap[a.startup_id] = status;
           }
+          if (a.startup_id && !(a.startup_id in appMouMap) && typeof a.mou_signed === 'boolean') {
+            appMouMap[a.startup_id] = a.mou_signed;
+          }
         });
       }
     }
+
+    const mentorSets = new Map<string, Set<string>>();
+    if (!mentorsCountRes.error && mentorsCountRes.data) {
+      mentorsCountRes.data.forEach((r: any) => {
+        if (!r.startup_id || !r.mentor_id) return;
+        let set = mentorSets.get(r.startup_id);
+        if (!set) { set = new Set<string>(); mentorSets.set(r.startup_id, set); }
+        set.add(String(r.mentor_id));
+      });
+    }
+
+    const investorCountFailed = Boolean(dealsCountRes.error || portfolioCountRes.error);
+    const investorSets = new Map<string, Set<string>>();
+    if (!investorCountFailed) {
+      const addInv = (r: any) => {
+        if (!r.startup_id || !r.investor_id) return;
+        let set = investorSets.get(r.startup_id);
+        if (!set) { set = new Set<string>(); investorSets.set(r.startup_id, set); }
+        set.add(String(r.investor_id));
+      };
+      (dealsCountRes.data || []).forEach(addInv);
+      (portfolioCountRes.data || []).forEach(addInv);
+    }
+
+    const coIncSets = new Map<string, Set<string>>();
+    if (!coIncCountRes.error && coIncCountRes.data) {
+      coIncCountRes.data.forEach((r: any) => {
+        if (!r.startup_id || !r.co_incubator_id) return;
+        let set = coIncSets.get(r.startup_id);
+        if (!set) { set = new Set<string>(); coIncSets.set(r.startup_id, set); }
+        set.add(String(r.co_incubator_id));
+      });
+    }
     if (uniqueEmails.length > 0) {
-      const { data: emailAppData } = await supabaseAdmin
+      const { data: emailAppData, error: emailAppErr } = await supabaseAdmin
         .from('applications')
-        .select('startup_id, applicant_email, admission_status, form_data')
+        .select('startup_id, applicant_email, admission_status, mou_signed, form_data')
         .in('applicant_email', uniqueEmails)
         .order('created_at', { ascending: false });
 
-      if (emailAppData) {
+      if (emailAppErr) {
+        appQueryFailed = true;
+      } else if (emailAppData) {
         emailAppData.forEach((a: any) => {
           if (a.applicant_email) {
             const em = a.applicant_email.toLowerCase();
@@ -413,6 +489,9 @@ export class StartupService {
             if (!appStatusMap[em]) {
               appStatusMap[em] = status;
             }
+            if (!(em in appMouMap) && typeof a.mou_signed === 'boolean') {
+              appMouMap[em] = a.mou_signed;
+            }
           }
         });
       }
@@ -422,14 +501,29 @@ export class StartupService {
       const startup = mapRowToStartup(row);
       const email = (row.founder_email || '').toLowerCase();
       (startup as any).founder_registered = !!userStatusMap[email];
-      const isAssigned = assignedIds.has(row.id) || (email && assignedEmails.has(email));
+      const isAssigned =
+        row.admission_status === 'dashboard_assigned' ||
+        assignedIds.has(row.id) ||
+        (email && assignedEmails.has(email));
       const resolvedAdmissionStatus =
+        row.admission_status ||
         appStatusMap[row.id] ||
         (email ? appStatusMap[email] : null) ||
         (isAssigned ? 'dashboard_assigned' : null) ||
         undefined;
       (startup as any).admission_status = resolvedAdmissionStatus;
       startup.admission_status = resolvedAdmissionStatus;
+      // Only set boolean when linked application lookup succeeded; null prevents false "missing" chip
+      (startup as any).mou_signed = appQueryFailed
+        ? null
+        : row.id in appMouMap
+          ? appMouMap[row.id]
+          : email && email in appMouMap
+            ? appMouMap[email]
+            : null;
+      (startup as any).mentor_count = mentorsCountRes.error ? null : (mentorSets.get(row.id)?.size ?? 0);
+      (startup as any).investor_count = investorCountFailed ? null : (investorSets.get(row.id)?.size ?? 0);
+      (startup as any).co_incubation_count = coIncCountRes.error ? null : (coIncSets.get(row.id)?.size ?? 0);
       return startup;
     });
 
@@ -496,6 +590,7 @@ export class StartupService {
       status: (data.status || 'pending').toLowerCase(),
       is_active: data.status ? data.status.toLowerCase() === 'active' : false,
       track: (data as any).track || null,
+      product_type: (data as any).product_type || null,
       website: (data as any).website || null,
       founded_date: (data as any).founded_date || null,
       incubation_start_date: (() => {
@@ -548,6 +643,9 @@ export class StartupService {
       }
       if (error.message?.includes("'track'")) {
         delete insertPayload.track;
+      }
+      if (error.message?.includes("'product_type'")) {
+        delete insertPayload.product_type;
       }
       if (error.message?.includes("'is_active'")) {
         delete insertPayload.is_active;

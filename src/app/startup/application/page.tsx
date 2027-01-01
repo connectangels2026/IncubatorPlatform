@@ -14,6 +14,8 @@ export default function StartupApplicationPage() {
   const { user, isLoading: authLoading } = useAuth();
   const [sessionUser, setSessionUser] = useState<any>(null);
   const [checking, setChecking] = useState(true);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
@@ -90,11 +92,66 @@ export default function StartupApplicationPage() {
           return;
         }
 
+        // Startup role guard: check existing application before showing program selection
+        const normRole = String(role || '').toLowerCase();
+        if (normRole === 'startup' || normRole === 'founder') {
+          const meRes = await fetch('/api/v1/startups/me', {
+            headers: session.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+          });
+          if (meRes.status === 403 || meRes.status === 404) {
+            if (isMounted) {
+              setCheckError(null);
+              setChecking(false);
+            }
+            return;
+          }
+          if (!meRes.ok) {
+            if (isMounted) {
+              setCheckError('Unable to verify your application status. Please retry.');
+              setChecking(false);
+            }
+            return;
+          }
+          const meData = await meRes.json();
+          const app = meData?.application;
+          const appStatus = String(app?.status || '').toLowerCase();
+          const appType = String(app?.program_type || app?.application_type || '').toLowerCase();
+          const isIncubatorApp = appType.includes('incubator') && !appType.includes('pre');
+          const hasOrgOrAssigned =
+            Boolean(meData?.has_assigned_dashboard) &&
+            (Boolean(meData?.startup?.organization_id) ||
+              app?.admission_status === 'dashboard_assigned' ||
+              app?.form_data?.dashboard_access_granted === true ||
+              appStatus === 'accepted' ||
+              appStatus === 'admitted');
+
+          if (hasOrgOrAssigned) {
+            if (typeof window === 'undefined' || window.location.pathname !== '/startup/dashboard') {
+              router.replace('/startup/dashboard');
+            }
+            return;
+          }
+          if (app && appStatus === 'draft') {
+            router.replace(isIncubatorApp ? '/programs/incubator' : '/programs/preincubator');
+            return;
+          }
+          if (app && appStatus && appStatus !== 'draft') {
+            router.replace(
+              `/programs/${isIncubatorApp ? 'incubator' : 'preincubator'}/status${app.id ? `?id=${app.id}` : ''}`
+            );
+            return;
+          }
+        }
+
         if (isMounted) {
+          setCheckError(null);
           setChecking(false);
         }
       } catch (err) {
-        router.replace('/auth/choose-role');
+        if (isMounted) {
+          setCheckError('Unable to verify your application status. Please retry.');
+          setChecking(false);
+        }
       }
     };
 
@@ -103,9 +160,36 @@ export default function StartupApplicationPage() {
     return () => {
       isMounted = false;
     };
-  }, [user, authLoading, router]);
+  }, [user, authLoading, router, retryTick]);
 
-  const handleFormSelect = (type: 'pre-incubator' | 'incubator') => {
+  if (checkError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f8fafc] p-6">
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-sm w-full text-center space-y-3 shadow-sm">
+          <p className="text-sm font-semibold text-slate-800">{checkError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setCheckError(null);
+              setChecking(true);
+              setRetryTick((t) => t + 1);
+            }}
+            className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const handleFormSelect = async (type: 'pre-incubator' | 'incubator') => {
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('selected_program_type', type);
+      }
+      await supabase.auth.updateUser({ data: { selected_program: type } }).catch(() => {});
+    } catch {}
     if (type === 'pre-incubator') {
       router.push('/programs/preincubator');
     } else {

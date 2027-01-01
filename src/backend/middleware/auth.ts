@@ -10,7 +10,18 @@ export interface AuthenticatedUser {
   organization_id?: string;
 }
 
-export async function verifyAuth(req: NextRequest): Promise<{ user: AuthenticatedUser | null; errorResponse?: NextResponse }> {
+export interface VerifyAuthResult {
+  user: AuthenticatedUser | null;
+  errorResponse?: NextResponse;
+  profile?: any;
+  organization?: any;
+  isSuperAdmin?: boolean;
+  userMetadata?: Record<string, any>;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function verifyAuth(req: NextRequest): Promise<VerifyAuthResult> {
   let authHeader = req.headers.get('Authorization') || req.headers.get('authorization');
   if (!authHeader) {
     const directCookie =
@@ -100,44 +111,85 @@ export async function verifyAuth(req: NextRequest): Promise<{ user: Authenticate
 
   let role = (user.user_metadata?.role as string) || '';
   let organizationId: string | undefined = undefined;
+  let orgRow: any = null;
+  let uRec: any = null;
+  let isSA = false;
 
-  // Check if user owns an organization
+  // Run independent auth lookups in parallel to cut serial latency
   try {
-    const { data: org } = await supabaseAdmin
-      .from('organizations')
-      .select('id')
-      .eq('auth_user_id', user.id)
-      .maybeSingle();
+    const cleanEmail = (user.email || '').trim().toLowerCase();
+    const [orgRes, uRes, saResult] = await Promise.all([
+      supabaseAdmin
+        .from('organizations')
+        .select('id, slug, name, founder_name, founder_email, is_verified, logo_url, subscription_tier, billing_cycle, subscription_status, status, block_reason')
+        .eq('auth_user_id', user.id)
+        .maybeSingle(),
+      UUID_RE.test(user.id)
+        ? supabaseAdmin
+            .from('users')
+            .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password, first_login_done')
+            .eq('id', user.id)
+            .maybeSingle()
+        : cleanEmail
+          ? supabaseAdmin
+              .from('users')
+              .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password, first_login_done')
+              .ilike('email', cleanEmail)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+      isSuperAdminEmail(user.email),
+    ]);
 
-    if (org) {
-      role = role || 'admin';
-      organizationId = org.id;
-    } else if (user.email) {
-      const { data: uRec } = await supabaseAdmin
+    orgRow = orgRes.data || null;
+    isSA = saResult;
+    uRec = uRes.data || null;
+
+    if (!uRec && (uRes as any).error?.code === '42703' && UUID_RE.test(user.id)) {
+      const { data: fallback } = await supabaseAdmin
         .from('users')
-        .select('id, organization_id, role')
-        .eq('email', user.email)
+        .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password')
+        .eq('id', user.id)
         .maybeSingle();
+      uRec = fallback || null;
+    }
 
-      if (uRec) {
-        organizationId = uRec.organization_id;
-        if (uRec.role) {
-          role = uRec.role;
-        }
-        const { data: rRec } = await supabaseAdmin
-          .from('user_roles')
-          .select('role')
-          .eq('user_id', uRec.id)
-          .eq('is_active', true)
+    if (!uRec && cleanEmail && UUID_RE.test(user.id)) {
+      const { data: byEmail, error: byEmailErr } = await supabaseAdmin
+        .from('users')
+        .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password, first_login_done')
+        .ilike('email', cleanEmail)
+        .maybeSingle();
+      if (byEmail) {
+        uRec = byEmail;
+      } else if ((byEmailErr as any)?.code === '42703') {
+        const { data: fallbackByEmail } = await supabaseAdmin
+          .from('users')
+          .select('id, organization_id, email, full_name, first_name, last_name, role, must_change_password')
+          .ilike('email', cleanEmail)
           .maybeSingle();
-        if (rRec?.role) {
-          role = rRec.role;
-        }
+        uRec = fallbackByEmail || null;
       }
     }
 
-    // Super Admin recognition from database superadmin / super_admins table
-    const isSA = await isSuperAdminEmail(user.email);
+    if (orgRow) {
+      role = role || 'admin';
+      organizationId = orgRow.id;
+    } else if (uRec) {
+      organizationId = uRec.organization_id;
+      if (uRec.role) {
+        role = uRec.role;
+      }
+      const { data: rRec } = await supabaseAdmin
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', uRec.id)
+        .eq('is_active', true)
+        .maybeSingle();
+      if (rRec?.role) {
+        role = rRec.role;
+      }
+    }
+
     if (isSA) {
       role = 'super-admin';
     } else {
@@ -147,18 +199,24 @@ export async function verifyAuth(req: NextRequest): Promise<{ user: Authenticate
         const { data: st } = await supabaseAdmin
           .from('startups')
           .select('organization_id')
-          .or(`founder_id.eq.${user.id}${user.email ? `,founder_email.ilike.${user.email}` : ''}`)
+          .or(`founder_id.eq.${user.id}${cleanEmail ? `,founder_email.ilike.${cleanEmail}` : ''}`)
           .is('deleted_at', null)
           .limit(1)
           .maybeSingle();
         if (st?.organization_id) orgIdToCheck = st.organization_id;
       }
       if (orgIdToCheck) {
-        const { data: orgStatusRow } = await supabaseAdmin
-          .from('organizations')
-          .select('status, subscription_status, block_reason')
-          .eq('id', orgIdToCheck)
-          .maybeSingle();
+        // Reuse already-fetched org row when IDs match to avoid a duplicate DB round-trip
+        const orgStatusRow =
+          orgRow && orgRow.id === orgIdToCheck
+            ? orgRow
+            : (
+                await supabaseAdmin
+                  .from('organizations')
+                  .select('status, subscription_status, block_reason')
+                  .eq('id', orgIdToCheck)
+                  .maybeSingle()
+              ).data;
         const isBlocked =
           orgStatusRow?.status?.toLowerCase() === 'blocked' ||
           orgStatusRow?.subscription_status?.toLowerCase() === 'blocked';
@@ -189,5 +247,9 @@ export async function verifyAuth(req: NextRequest): Promise<{ user: Authenticate
       role: role || (organizationId ? 'admin' : 'startup'),
       organization_id: organizationId,
     },
+    profile: uRec,
+    organization: orgRow,
+    isSuperAdmin: isSA,
+    userMetadata: user.user_metadata || {},
   };
 }

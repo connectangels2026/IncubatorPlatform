@@ -1,6 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  useIncubatorCachedFetch,
+  useIncubatorHydrated,
+} from '@/frontend/lib/incubatorCache';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -29,7 +35,9 @@ import ProtectedRoute from '@/frontend/components/ProtectedRoute';
 import { useAuth } from '@/frontend/context/AuthContext';
 import { Sidebar } from '@/frontend/components/layouts/Sidebar';
 import { IncubatorTopBar } from '@/frontend/components/incubator/IncubatorTopBar';
+import { MentorProfileDrawer } from '@/frontend/components/incubator/MentorProfileDrawer';
 import { apiClient } from '@/services/apiClient';
+import { DayAvailability, DayKey } from '@/shared/mentorAvailability';
 
 export interface MentorExpertise {
   name: string;
@@ -57,6 +65,15 @@ export interface MentorItem {
   matchedCount: number;
   matchedStartups: string[];
   maxHoursPerMonth?: number;
+  monthlyTargetHours?: number;
+  weeklyTargetHours?: number;
+  bio?: string;
+  timezone?: string;
+  sessionDuration?: number;
+  bufferMinutes?: number;
+  weeklyRanges?: Partial<Record<DayKey, DayAvailability>>;
+  upcomingSessions?: Array<{ id: string; date: string; startTime: string; endTime?: string; title?: string; status: string }>;
+  reviews?: Array<{ rating: number; comment?: string; date?: string }>;
   linkedinUrl?: string;
   active: boolean;
 }
@@ -92,24 +109,42 @@ function MentorAvatar({ src, name }: { src?: string | null; name: string }) {
 
 export default function MentorsHubPage() {
   const router = useRouter();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
 
   // Layout State
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'info' | 'error' } | null>(null);
 
+  const cacheUserId = (user as any)?.id;
+  const cacheOrgId =
+    (user as any)?.organization_id ||
+    (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null) ||
+    '';
+  const hydrated = useIncubatorHydrated();
+  const cachedMentorsPayload = useMemo(
+    () =>
+      hydrated && cacheUserId && cacheOrgId
+        ? readIncubatorCache<{ mentors: MentorItem[]; orgStats: any }>(
+            makeIncubatorCacheKey(cacheUserId, cacheOrgId, 'mentors_v2')
+          )
+        : null,
+    [hydrated, cacheUserId, cacheOrgId]
+  );
+
   // Data State
-  const [mentors, setMentors] = useState<MentorItem[]>([]);
-  const [orgStats, setOrgStats] = useState({
-    completedHours: 0,
-    completedSessionsCount: 0,
-    avgFounderRating: 0,
-    totalReviews: 0,
-    matchedStartupsCount: 0,
-    totalStartupsCount: 0,
-    matchVelocityPct: 0,
-  });
-  const [isLoading, setIsLoading] = useState(true);
+  const [mentors, setMentors] = useState<MentorItem[]>(cachedMentorsPayload?.data?.mentors || []);
+  const [orgStats, setOrgStats] = useState(
+    cachedMentorsPayload?.data?.orgStats || {
+      completedHours: 0,
+      completedSessionsCount: 0,
+      avgFounderRating: 0,
+      totalReviews: 0,
+      matchedStartupsCount: 0,
+      totalStartupsCount: 0,
+      matchVelocityPct: 0,
+    }
+  );
+  const [isLoading, setIsLoading] = useState(!cachedMentorsPayload);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Filters & Search
@@ -122,6 +157,7 @@ export default function MentorsHubPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isMatchDrawerOpen, setIsMatchDrawerOpen] = useState(false);
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const [drawerMentor, setDrawerMentor] = useState<MentorItem | null>(null);
   const [selectedMentor, setSelectedMentor] = useState<MentorItem | null>(null);
 
   // Add Mentor Form State
@@ -153,22 +189,20 @@ export default function MentorsHubPage() {
   });
 
   // Available Expertise Options
-  const EXPERTISE_OPTIONS = ['Tech', 'Finance', 'Marketing', 'Operations', 'Pitching', 'Legal', 'AI/ML'];
+  const EXPERTISE_OPTIONS = ['Product', 'Marketing', 'Fundraising', 'Tech', 'Operations', 'Legal', 'HR', 'Finance', 'Pitching', 'AI/ML'];
 
   const showToast = (text: string, type: 'success' | 'info' | 'error' = 'info') => {
     setToastMessage({ text, type });
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Fetch Mentors from Backend API
-  const fetchMentors = async () => {
-    setIsLoading(true);
+  // Fetch Mentors from Backend API (cached locally, synced silently in background)
+  const loadMentorsPayload = async () => {
     try {
       const res = await apiClient.get('/mentors');
       const apiData = res.data?.data;
-      if (res.data?.org_stats) {
-        setOrgStats(res.data.org_stats);
-      }
+      const loadedOrgStats = res.data?.org_stats || orgStats;
+      let mappedMentors: MentorItem[] = [];
       if (Array.isArray(apiData)) {
         const mapped: MentorItem[] = apiData.map((item: any, idx: number) => {
           const userName = item.user
@@ -226,26 +260,47 @@ export default function MentorsHubPage() {
             availStatus: !isActive ? 'Deactivated' : isAvail ? 'Available' : 'Booked',
             matchedCount: item.matched_count ?? matchedList.length,
             matchedStartups: matchedList,
-            maxHoursPerMonth: item.max_hours_per_month || item.availability_hours_per_month || 10,
+            maxHoursPerMonth: item.monthly_target_hours ?? item.max_hours_per_month ?? item.availability_hours_per_month ?? 0,
+            monthlyTargetHours: typeof item.monthly_target_hours === 'number' ? item.monthly_target_hours : undefined,
+            weeklyTargetHours: typeof item.weekly_target_hours === 'number' ? item.weekly_target_hours : undefined,
+            bio: item.bio || '',
+            timezone: item.timezone || 'Asia/Kolkata',
+            sessionDuration: item.session_duration,
+            bufferMinutes: item.buffer_minutes,
+            weeklyRanges: item.weekly_ranges || {},
+            upcomingSessions: Array.isArray(item.upcoming_sessions) ? item.upcoming_sessions : [],
+            reviews: Array.isArray(item.reviews) ? item.reviews : [],
             linkedinUrl: item.linkedin_url || '',
             active: isActive,
           };
         });
-        setMentors(mapped);
-      } else {
-        setMentors([]);
+        mappedMentors = mapped;
       }
+      return { mentors: mappedMentors, orgStats: loadedOrgStats };
     } catch (err: any) {
-      setMentors([]);
       showToast(err?.response?.data?.error || 'Failed to load mentors.', 'error');
-    } finally {
-      setIsLoading(false);
+      return {
+        mentors: cachedMentorsPayload?.data?.mentors || mentors,
+        orgStats: cachedMentorsPayload?.data?.orgStats || orgStats,
+      };
     }
   };
 
-  useEffect(() => {
-    fetchMentors();
-  }, []);
+  const mentorsSync = useIncubatorCachedFetch({
+    userId: cacheUserId,
+    orgId: cacheOrgId,
+    resource: 'mentors_v2',
+    fetcher: loadMentorsPayload,
+    onData: (payload) => {
+      setMentors(payload.mentors);
+      setOrgStats(payload.orgStats);
+      setIsLoading(false);
+    },
+  });
+
+  const fetchMentors = useCallback(() => {
+    mentorsSync.refresh();
+  }, [mentorsSync.refresh]);
 
   // Filter & Search Logic
   const filteredMentors = useMemo(() => {
@@ -282,7 +337,7 @@ export default function MentorsHubPage() {
   const tagColorClass = (type: string) => {
     switch (type) {
       case 'blue':
-        return 'bg-blue-50 text-blue-700 border-blue-200';
+        return 'bg-indigo-50 text-[#312e81] border-indigo-200';
       case 'purple':
         return 'bg-purple-50 text-purple-700 border-purple-200';
       case 'emerald':
@@ -296,9 +351,10 @@ export default function MentorsHubPage() {
 
   // Toggle Mentor Active Status
   const toggleMentorActive = async (mentor: MentorItem) => {
+    const previousState = mentor;
     const updatedActive = !mentor.active;
     const newStatus = updatedActive ? 'Available' : 'Deactivated';
-    const newAvailability = updatedActive ? '4 open slots' : 'Account Suspended';
+    const newAvailability = updatedActive ? 'Available' : 'Account Suspended';
 
     // Optimistic UI update
     setMentors((prev) =>
@@ -317,8 +373,10 @@ export default function MentorsHubPage() {
         await apiClient.delete(`/mentors/${mentor.id}`);
         showToast(`${mentor.name} deactivated.`, 'info');
       }
-    } catch {
-      showToast(`Status updated for ${mentor.name}!`, 'info');
+      await fetchMentors();
+    } catch (err: any) {
+      setMentors((prev) => prev.map((m) => (m.id === mentor.id ? previousState : m)));
+      showToast(err?.response?.data?.error || `Failed to update status for ${mentor.name}.`, 'error');
     }
   };
 
@@ -456,7 +514,7 @@ export default function MentorsHubPage() {
             ) : toastMessage.type === 'error' ? (
               <AlertCircle className="w-4 h-4 text-red-500" />
             ) : (
-              <span className="w-2 h-2 rounded-full bg-blue-600" />
+              <span className="w-2 h-2 rounded-full bg-[#312e81]" />
             )}
             <span>{toastMessage.text}</span>
           </div>
@@ -496,7 +554,7 @@ export default function MentorsHubPage() {
               <div className="flex items-center gap-2.5">
                 <button
                   onClick={() => setIsAddModalOpen(true)}
-                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+                  className="bg-[#312e81] hover:bg-[#1e1b4b] text-white px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition shadow-xs cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add mentor</span>
@@ -576,14 +634,14 @@ export default function MentorsHubPage() {
                   onClick={() => setCurrentFilter('Available')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
                     currentFilter === 'Available'
-                      ? 'bg-blue-600 text-white shadow-xs'
+                      ? 'bg-[#312e81] text-white shadow-xs'
                       : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   <span>Available</span>
                   <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${
-                    currentFilter === 'Available' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600'
+                    currentFilter === 'Available' ? 'bg-[#1e1b4b] text-white' : 'bg-slate-100 text-slate-600'
                   }`}>
                     {filterCounts.available}
                   </span>
@@ -631,7 +689,7 @@ export default function MentorsHubPage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search name, company, or domain..."
-                  className="w-full bg-white border border-slate-200 rounded-lg pl-9 pr-4 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs transition"
+                  className="w-full bg-white border border-slate-200 rounded-lg pl-9 pr-4 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-[#312e81] shadow-2xs transition"
                 />
                 {searchQuery && (
                   <button
@@ -671,7 +729,7 @@ export default function MentorsHubPage() {
             {/* Empty State */}
             {!isLoading && filteredMentors.length === 0 && (
               <div className="bg-white rounded-2xl border border-slate-200/90 p-10 sm:p-14 text-center max-w-md mx-auto my-8 shadow-xs">
-                <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-blue-100/80 shadow-2xs">
+                <div className="w-14 h-14 bg-indigo-50 text-[#312e81] rounded-2xl flex items-center justify-center mx-auto mb-4 border border-indigo-100/80 shadow-2xs">
                   <Search className="w-7 h-7" />
                 </div>
                 <h3 className="text-base font-bold text-slate-900 mb-1.5">No mentors found</h3>
@@ -683,8 +741,9 @@ export default function MentorsHubPage() {
                   onClick={() => {
                     setSearchQuery('');
                     setCurrentFilter('all');
+                    setMentorTypeFilter('ALL');
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs hover:shadow-md transition-all active:scale-95 cursor-pointer focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#312e81] hover:bg-[#1e1b4b] text-white rounded-xl text-xs font-semibold shadow-xs hover:shadow-md transition-all active:scale-95 cursor-pointer focus-visible:ring-2 focus-visible:ring-[#312e81] focus-visible:outline-none"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Clear All Filters</span>
@@ -696,130 +755,140 @@ export default function MentorsHubPage() {
             {!isLoading && filteredMentors.length > 0 && (
               <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-500">
+                  <table className="w-full min-w-[960px] text-left border-collapse text-xs">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
                       <tr>
-                        <th className="py-3 px-4">Name &amp; organization</th>
-                        <th className="py-3 px-4">Mentor type</th>
-                        <th className="py-3 px-4">Core domain expertise</th>
-                        <th className="py-3 px-4">Performance</th>
-                        <th className="py-3 px-4">Sessions</th>
-                        <th className="py-3 px-4">Weekly availability</th>
-                        <th className="py-3 px-4">Match status</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
+                        <th className="py-3 px-4 w-[28%]">Name &amp; organization</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Type</th>
+                        <th className="py-3 px-3 w-[18%]">Expertise</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Rating</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Sessions</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Availability</th>
+                        <th className="py-3 px-3 whitespace-nowrap">Matched</th>
+                        <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {filteredMentors.map((m) => (
                         <tr
                           key={m.id}
-                          className={`hover:bg-slate-50/80 transition ${
+                          onClick={() => setDrawerMentor(m)}
+                          className={`hover:bg-indigo-50/40 transition cursor-pointer align-middle ${
                             !m.active ? 'opacity-60 bg-slate-50/40' : ''
                           }`}
                         >
                           {/* Name & Org */}
                           <td className="py-3 px-4">
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-start gap-2.5 min-w-0">
                               <MentorAvatar src={m.avatar} name={m.name} />
-                              <div>
-                                <div className="font-medium text-slate-900 flex items-center gap-1.5 flex-wrap">
-                                  <span>{m.name}</span>
-                                  {m.active && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 inline" />}
+                              <div className="min-w-0">
+                                <div className="font-medium text-slate-900 flex items-center gap-1.5 min-w-0">
+                                  <span className="truncate">{m.name}</span>
+                                  {m.active && <CheckCircle2 className="w-3.5 h-3.5 text-[#312e81] shrink-0" />}
                                 </div>
-                                <div className="text-[11px] text-slate-500">
-                                  {m.role} @ <span className="text-slate-700">{m.company}</span> •{' '}
-                                  <span className="text-slate-400 font-mono">{m.handle}</span>
+                                <div className="text-[11px] text-slate-500 truncate">
+                                  {m.role} @ <span className="text-slate-700">{m.company}</span>
                                 </div>
+                                {m.bio && (
+                                  <p className="text-[11px] text-slate-400 line-clamp-2 mt-0.5 leading-snug">
+                                    {m.bio}
+                                  </p>
+                                )}
                               </div>
                             </div>
                           </td>
 
                           {/* Mentor Type Column Badge */}
-                          <td className="py-3 px-4">
-                            <span className="inline-flex items-center text-xs px-2 py-0.5 rounded font-normal bg-slate-100 text-slate-600 border border-slate-200/80">
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <span className="inline-flex items-center text-[11px] px-2 py-0.5 rounded-md font-medium bg-slate-100 text-slate-600 border border-slate-200/80">
                               {m.mentorType === 'SME' ? 'SME' : 'General'}
                             </span>
                           </td>
 
                           {/* Expertise Tags */}
-                          <td className="py-3 px-4">
-                            <div className="flex flex-wrap gap-1">
-                              {m.expertise.map((e, idx) => (
+                          <td className="py-3 px-3">
+                            <div className="flex flex-wrap gap-1 max-w-[200px]">
+                              {m.expertise.slice(0, 3).map((e, idx) => (
                                 <span
                                   key={idx}
                                   className={`${tagColorClass(
                                     e.type
-                                  )} border text-[10px] px-2 py-0.5 rounded font-normal`}
+                                  )} border text-[10px] px-1.5 py-0.5 rounded-md font-medium whitespace-nowrap`}
                                 >
                                   {e.name}
                                 </span>
                               ))}
+                              {m.expertise.length > 3 && (
+                                <span className="border border-slate-200 bg-slate-50 text-slate-500 text-[10px] px-1.5 py-0.5 rounded-md font-medium whitespace-nowrap">
+                                  +{m.expertise.length - 3}
+                                </span>
+                              )}
                             </div>
                           </td>
 
                           {/* Performance Rating */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-3 whitespace-nowrap">
                             <div
                               className="flex items-center gap-1 font-medium text-slate-800"
                               title="Average based on post-session startup reviews"
                             >
-                              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
                               <span>{m.rating}</span>
                               <span className="text-[10px] text-slate-400 font-normal">({m.reviewsCount})</span>
                             </div>
                           </td>
 
                           {/* Sessions */}
-                          <td className="py-3 px-4">
-                            <span className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 text-xs font-normal px-2 py-0.5 rounded">
-                              <Calendar className="w-3 h-3 text-slate-500" />
-                              {m.sessions}
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-medium px-2 py-0.5 rounded-md">
+                              <Calendar className="w-3 h-3 text-slate-500 shrink-0" />
+                              <span>{m.sessions}</span>
                             </span>
                           </td>
 
                           {/* Weekly Availability */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-3 whitespace-nowrap">
                             {m.availStatus === 'Available' ? (
-                              <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-normal px-2.5 py-0.5 rounded-full">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              <span className="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium px-2 py-0.5 rounded-full">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                                 {m.availability}
                               </span>
                             ) : m.availStatus === 'Booked' ? (
-                              <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-700 border border-amber-200 text-xs font-normal px-2.5 py-0.5 rounded-full">
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                              <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-medium px-2 py-0.5 rounded-full">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
                                 {m.availability}
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-500 border border-slate-200 text-xs font-normal px-2.5 py-0.5 rounded-full">
+                              <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-medium px-2 py-0.5 rounded-full">
                                 {m.availability}
                               </span>
                             )}
                           </td>
 
                           {/* Match Status Button */}
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                             <button
                               onClick={() => openMatchDrawer(m)}
-                              className="bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium px-2.5 py-1 rounded-lg transition flex items-center gap-1 cursor-pointer"
+                              className="bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-medium px-2 py-1 rounded-lg transition inline-flex items-center gap-1 cursor-pointer"
                             >
-                              <Link2 className="w-3 h-3 text-slate-400" />
+                              <Link2 className="w-3 h-3 text-slate-400 shrink-0" />
                               <span>{m.matchedCount} {m.matchedCount === 1 ? 'startup' : 'startups'}</span>
                             </button>
                           </td>
 
                           {/* Actions */}
-                          <td className="py-3 px-4 text-right">
+                          <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                             <div className="flex items-center justify-end gap-1">
                               <button
                                 onClick={() => openEditModal(m)}
-                                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition"
+                                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
                                 title="Edit Profile"
                               >
                                 <Edit3 className="w-4 h-4" />
                               </button>
                               <button
                                 onClick={() => openScheduleModal(m)}
-                                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition"
+                                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
                                 title="Calendar Slots"
                               >
                                 <CalendarDays className="w-4 h-4" />
@@ -828,7 +897,7 @@ export default function MentorsHubPage() {
                                 onClick={() => toggleMentorActive(m)}
                                 className={`p-1.5 ${
                                   m.active ? 'text-emerald-600 hover:text-emerald-700' : 'text-slate-300 hover:text-slate-500'
-                                } hover:bg-slate-100 rounded-lg transition`}
+                                } hover:bg-slate-100 rounded-lg transition cursor-pointer`}
                                 title={m.active ? 'Deactivate Mentor' : 'Activate Mentor'}
                               >
                                 {m.active ? (
@@ -883,7 +952,7 @@ export default function MentorsHubPage() {
                     value={addForm.email}
                     onChange={(e) => setAddForm({ ...addForm, email: e.target.value })}
                     placeholder="Search user by email or name..."
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white transition"
                   />
                 </div>
               </div>
@@ -900,7 +969,7 @@ export default function MentorsHubPage() {
                     value={addForm.role}
                     onChange={(e) => setAddForm({ ...addForm, role: e.target.value })}
                     placeholder="e.g. VP of Product"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                   />
                 </div>
                 <div>
@@ -913,7 +982,7 @@ export default function MentorsHubPage() {
                     value={addForm.company}
                     onChange={(e) => setAddForm({ ...addForm, company: e.target.value })}
                     placeholder="e.g. Stripe"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                   />
                 </div>
               </div>
@@ -930,7 +999,7 @@ export default function MentorsHubPage() {
                       name="add_mentor_type"
                       checked={addForm.mentorType === 'General'}
                       onChange={() => setAddForm({ ...addForm, mentorType: 'General' })}
-                      className="text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
+                      className="text-[#312e81] focus:ring-[#312e81] w-4 h-4 cursor-pointer"
                     />
                     <span>General Mentor</span>
                   </label>
@@ -939,7 +1008,13 @@ export default function MentorsHubPage() {
                       type="radio"
                       name="add_mentor_type"
                       checked={addForm.mentorType === 'SME'}
-                      onChange={() => setAddForm({ ...addForm, mentorType: 'SME' })}
+                      onChange={() =>
+                        setAddForm((prev) => ({
+                          ...prev,
+                          mentorType: 'SME',
+                          primaryExpertise: prev.primaryExpertise || 'Product Development',
+                        }))
+                      }
                       className="text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer"
                     />
                     <span>Subject Matter Expert (SME)</span>
@@ -962,7 +1037,7 @@ export default function MentorsHubPage() {
                           key={area}
                           className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer transition ${
                             isChecked
-                              ? 'bg-blue-50 border-blue-300 text-blue-800 font-semibold'
+                              ? 'bg-indigo-50 border-indigo-300 text-[#1e1b4b] font-semibold'
                               : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                           }`}
                         >
@@ -982,7 +1057,7 @@ export default function MentorsHubPage() {
                                 }));
                               }
                             }}
-                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                            className="rounded border-slate-300 text-[#312e81] focus:ring-[#312e81]"
                           />
                           <span>{area}</span>
                         </label>
@@ -1040,7 +1115,7 @@ export default function MentorsHubPage() {
                   <label className="text-xs font-medium text-slate-700">
                     4. Max Monthly Mentorship Hours
                   </label>
-                  <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">
+                  <span className="text-xs font-bold text-[#312e81] bg-indigo-50 px-2 py-0.5 rounded-md">
                     {addForm.maxHours} hrs / month
                   </span>
                 </div>
@@ -1050,7 +1125,7 @@ export default function MentorsHubPage() {
                   max="20"
                   value={addForm.maxHours}
                   onChange={(e) => setAddForm({ ...addForm, maxHours: Number(e.target.value) })}
-                  className="w-full accent-blue-600 cursor-pointer"
+                  className="w-full accent-[#312e81] cursor-pointer"
                 />
               </div>
 
@@ -1064,7 +1139,7 @@ export default function MentorsHubPage() {
                   value={addForm.linkedin}
                   onChange={(e) => setAddForm({ ...addForm, linkedin: e.target.value })}
                   placeholder="https://linkedin.com/in/username"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                 />
               </div>
 
@@ -1080,7 +1155,7 @@ export default function MentorsHubPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs transition disabled:opacity-50"
+                  className="px-4 py-2 bg-[#312e81] hover:bg-[#1e1b4b] text-white rounded-xl text-xs font-semibold shadow-xs transition disabled:opacity-50"
                 >
                   {isSubmitting ? 'Creating...' : 'Create & Send Invitation'}
                 </button>
@@ -1119,7 +1194,7 @@ export default function MentorsHubPage() {
                     onClick={() => setEditForm((prev) => ({ ...prev, mentorType: 'General' }))}
                     className={`py-2 px-3 rounded-xl border text-xs font-bold text-center transition cursor-pointer ${
                       editForm.mentorType === 'General'
-                        ? 'border-blue-600 bg-blue-50 text-blue-700 ring-2 ring-blue-500/20'
+                        ? 'border-[#312e81] bg-indigo-50 text-[#312e81] ring-2 ring-[#312e81]/20'
                         : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                     }`}
                   >
@@ -1149,7 +1224,7 @@ export default function MentorsHubPage() {
                     required
                     value={editForm.name}
                     onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                   />
                 </div>
                 <div>
@@ -1161,7 +1236,7 @@ export default function MentorsHubPage() {
                     required
                     value={editForm.email}
                     onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                   />
                 </div>
               </div>
@@ -1176,7 +1251,7 @@ export default function MentorsHubPage() {
                     required
                     value={editForm.role}
                     onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                   />
                 </div>
                 <div>
@@ -1188,7 +1263,7 @@ export default function MentorsHubPage() {
                     required
                     value={editForm.company}
                     onChange={(e) => setEditForm({ ...editForm, company: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81] focus:bg-white"
                   />
                 </div>
               </div>
@@ -1245,7 +1320,7 @@ export default function MentorsHubPage() {
                         }}
                         className={`px-2.5 py-1 rounded-lg border text-xs font-semibold transition ${
                           isSelected
-                            ? 'bg-blue-600 text-white border-blue-600'
+                            ? 'bg-[#312e81] text-white border-[#312e81]'
                             : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
                         }`}
                       >
@@ -1261,7 +1336,7 @@ export default function MentorsHubPage() {
                   <label className="text-xs font-medium text-slate-700">
                     Max Monthly Mentorship Hours
                   </label>
-                  <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">
+                  <span className="text-xs font-bold text-[#312e81] bg-indigo-50 px-2 py-0.5 rounded-md">
                     {editForm.maxHours} hrs / month
                   </span>
                 </div>
@@ -1271,7 +1346,7 @@ export default function MentorsHubPage() {
                   max="20"
                   value={editForm.maxHours}
                   onChange={(e) => setEditForm({ ...editForm, maxHours: Number(e.target.value) })}
-                  className="w-full accent-blue-600 cursor-pointer"
+                  className="w-full accent-[#312e81] cursor-pointer"
                 />
               </div>
 
@@ -1286,7 +1361,7 @@ export default function MentorsHubPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs transition disabled:opacity-50"
+                  className="px-4 py-2 bg-[#312e81] hover:bg-[#1e1b4b] text-white rounded-xl text-xs font-semibold shadow-xs transition disabled:opacity-50"
                 >
                   {isSubmitting ? 'Saving...' : 'Save Profile Changes'}
                 </button>
@@ -1314,45 +1389,46 @@ export default function MentorsHubPage() {
             </div>
 
             <div className="p-6 space-y-4 text-xs">
-              <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl flex items-center justify-between">
+              <div className="p-3 bg-indigo-50 border border-indigo-100 rounded-xl flex items-center justify-between">
                 <div>
-                  <span className="font-bold text-blue-900 block">Current Status</span>
-                  <span className="text-blue-700">{selectedMentor.availability}</span>
+                  <span className="font-bold text-[#1e1b4b] block">Current Status</span>
+                  <span className="text-[#312e81]">{selectedMentor.availability}</span>
                 </div>
-                <span className="px-2.5 py-1 bg-blue-600 text-white rounded-lg font-bold text-[10px]">
+                <span className="px-2.5 py-1 bg-[#312e81] text-white rounded-lg font-bold text-[10px]">
                   {selectedMentor.availStatus}
                 </span>
               </div>
 
               <div>
                 <span className="block text-xs font-medium text-slate-500 mb-2">
-                  Active Recurring Time Slots
+                  Active Recurring Time Slots ({selectedMentor.timezone || 'Asia/Kolkata'})
                 </span>
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200">
-                    <span className="font-semibold text-slate-800">Tuesday • 2:00 PM - 3:30 PM</span>
-                    <span className="text-emerald-600 font-bold">Open</span>
-                  </div>
-                  <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200">
-                    <span className="font-semibold text-slate-800">Thursday • 10:00 AM - 11:30 AM</span>
-                    <span className="text-amber-600 font-bold">Booked</span>
-                  </div>
-                  <div className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200">
-                    <span className="font-semibold text-slate-800">Friday • 4:00 PM - 5:00 PM</span>
-                    <span className="text-emerald-600 font-bold">Open</span>
-                  </div>
+                  {Object.entries(selectedMentor.weeklyRanges || {}).filter(([, day]) => day?.enabled && Array.isArray(day.ranges) && day.ranges.length > 0).length === 0 ? (
+                    <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-500">
+                      No recurring availability configured yet.
+                    </div>
+                  ) : (
+                    Object.entries(selectedMentor.weeklyRanges || {})
+                      .filter(([, day]) => day?.enabled && Array.isArray(day.ranges) && day.ranges.length > 0)
+                      .map(([dayKey, day]) => (
+                        <div key={dayKey} className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200 gap-2">
+                          <span className="font-semibold text-slate-800 capitalize">{dayKey}</span>
+                          <span className="text-slate-600">
+                            {day!.ranges.map((r) => `${r.start} - ${r.end}`).join(', ')}
+                          </span>
+                        </div>
+                      ))
+                  )}
                 </div>
               </div>
 
               <div className="pt-2 flex justify-end">
                 <button
-                  onClick={() => {
-                    showToast(`Availability slots updated for ${selectedMentor.name}!`, 'success');
-                    setIsScheduleModalOpen(false);
-                  }}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs transition"
+                  onClick={() => setIsScheduleModalOpen(false)}
+                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold shadow-xs transition cursor-pointer"
                 >
-                  Save Availability
+                  Close
                 </button>
               </div>
             </div>
@@ -1392,7 +1468,7 @@ export default function MentorsHubPage() {
                     <div key={idx} className="p-3 border border-slate-200 rounded-xl bg-slate-50/60 mb-3">
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-xs text-slate-800">{s}</span>
-                        <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-1.5 py-0.5 rounded">
+                        <span className="text-[10px] bg-indigo-50 text-[#312e81] font-bold px-1.5 py-0.5 rounded">
                           Active Match
                         </span>
                       </div>
@@ -1413,7 +1489,7 @@ export default function MentorsHubPage() {
                 </button>
                 <Link
                   href="/incubator/startups"
-                  className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-xs transition"
+                  className="px-3.5 py-2 bg-[#312e81] hover:bg-[#1e1b4b] text-white font-semibold rounded-xl text-xs transition"
                 >
                   Explore Startups
                 </Link>
@@ -1422,6 +1498,8 @@ export default function MentorsHubPage() {
           </div>
         </div>
       )}
+      {/* Read-only Mentor Profile Drawer */}
+      <MentorProfileDrawer mentor={drawerMentor} onClose={() => setDrawerMentor(null)} />
     </ProtectedRoute>
   );
 }

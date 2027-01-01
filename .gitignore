@@ -31,3 +31,10 @@ env
 !.env.example
 *.tsbuildinfo
 tsconfig.tsbuildinfo
+
+
+# Graphify output
+graphify-out/
+
+# Supabase migrations
+supabase/migrations/

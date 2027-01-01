@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/backend/lib/supabase';
 import { signIn, signUp as apiSignUp, signOut as apiSignOut, refreshToken as apiRefreshToken } from '@/backend/services/auth';
 import type { User, Session } from '@supabase/supabase-js';
+import { clearAllIncubatorCaches } from '@/frontend/lib/incubatorCache';
+import { clearTokens as clearLegacyTokens } from '@/frontend/lib/apiClient';
 
 export interface Organization {
   id: string;
@@ -40,70 +42,81 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const meInFlightRef = React.useRef<Promise<void> | null>(null);
+  const initStartedRef = React.useRef(false);
 
   const fetchUserOrg = async (token?: string) => {
-    try {
-      const authToken = token || session?.access_token;
-      if (!authToken) return;
+    if (meInFlightRef.current) return meInFlightRef.current;
+    const run = (async () => {
+      try {
+        const authToken = token || session?.access_token;
+        if (!authToken) return;
 
-      const res = await fetch('/api/v1/auth/me', {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-        },
-      });
-      if (res.status === 403) {
-        const errData = await res.json().catch(() => ({}));
-        if (errData?.code === 'ORG_BLOCKED') {
-          await supabase.auth.signOut().catch(() => {});
-          setSession(null);
-          setUser(null);
-          setOrganization(null);
-          if (typeof window !== 'undefined') {
-            localStorage.removeItem('access_token');
-            localStorage.removeItem('user_role');
-            localStorage.removeItem('org_id');
-            window.location.href = `/login?error=${encodeURIComponent(
-              errData.error || 'Your organization has been blocked. Please contact support.'
-            )}`;
+        const res = await fetch('/api/v1/auth/me', {
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+          },
+        });
+        if (res.status === 403) {
+          const errData = await res.json().catch(() => ({}));
+          if (errData?.code === 'ORG_BLOCKED') {
+            await supabase.auth.signOut().catch(() => {});
+            setSession(null);
+            setUser(null);
+            setOrganization(null);
+            if (typeof window !== 'undefined') {
+              localStorage.removeItem('access_token');
+              localStorage.removeItem('user_role');
+              localStorage.removeItem('org_id');
+              window.location.href = `/login?error=${encodeURIComponent(
+                errData.error || 'Your organization has been blocked. Please contact support.'
+              )}`;
+            }
+            return;
           }
-          return;
         }
+        if (res.ok) {
+          const data = await res.json();
+          if (data.user) {
+            setUser((prev) => ({ ...(prev ?? {}), ...data.user }) as any);
+            if (typeof window !== 'undefined' && data.user.role) {
+              localStorage.setItem('user_role', data.user.role);
+            }
+          }
+          if (data.organization) {
+            setOrganization(data.organization);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('org_id', data.organization.id);
+              if (data.organization.founder_name) {
+                localStorage.setItem('org_founder_name', data.organization.founder_name);
+              }
+              if (data.organization.name) {
+                localStorage.setItem('org_name', data.organization.name);
+              }
+              if (data.organization.subscription_tier) {
+                localStorage.setItem('org_tier', data.organization.subscription_tier);
+              }
+              if (data.organization.billing_cycle) {
+                localStorage.setItem('org_billing_cycle', data.organization.billing_cycle);
+              }
+            }
+          }
+        }
+      } catch {
+        // Fallback
+      } finally {
+        meInFlightRef.current = null;
       }
-      if (res.ok) {
-        const data = await res.json();
-        if (data.user) {
-          setUser((prev) => ({ ...(prev ?? {}), ...data.user }) as any);
-          if (typeof window !== 'undefined' && data.user.role) {
-            localStorage.setItem('user_role', data.user.role);
-          }
-        }
-        if (data.organization) {
-          setOrganization(data.organization);
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('org_id', data.organization.id);
-            if (data.organization.founder_name) {
-              localStorage.setItem('org_founder_name', data.organization.founder_name);
-            }
-            if (data.organization.name) {
-              localStorage.setItem('org_name', data.organization.name);
-            }
-            if (data.organization.subscription_tier) {
-              localStorage.setItem('org_tier', data.organization.subscription_tier);
-            }
-            if (data.organization.billing_cycle) {
-              localStorage.setItem('org_billing_cycle', data.organization.billing_cycle);
-            }
-          }
-        }
-      }
-    } catch {
-      // Fallback
-    }
+    })();
+    meInFlightRef.current = run;
+    return run;
   };
 
   useEffect(() => {
-    // 1. Initial Session Load
+    // 1. Initial Session Load (guard against StrictMode double-fetch)
     const initAuth = async () => {
+      if (initStartedRef.current) return;
+      initStartedRef.current = true;
       try {
         const { data: { session: initialSession }, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) throw sessionError;
@@ -143,8 +156,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (typeof window !== 'undefined') {
             localStorage.setItem('access_token', currentSession.access_token);
           }
-          // Only fetch user org on token refresh or when role is missing, avoiding redundant roundtrips on normal login/signup
-          if (event === 'TOKEN_REFRESHED' || !cachedRole) {
+          // Skip INITIAL_SESSION (handled by initAuth) to avoid duplicate /api/v1/auth/me calls
+          if (event === 'TOKEN_REFRESHED' || (event !== 'INITIAL_SESSION' && !cachedRole)) {
             await fetchUserOrg(currentSession.access_token);
           }
         }
@@ -239,6 +252,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
       }
 
+      // Populate localStorage before setSession so onAuthStateChange sees the cached role
+      // and avoids firing a redundant /api/v1/auth/me round-trip during login.
+      if (typeof window !== 'undefined') {
+        if (data.user?.role) {
+          localStorage.setItem('user_role', data.user.role);
+        }
+        if (data.organization?.id) {
+          localStorage.setItem('org_id', data.organization.id);
+        } else if (data.accepted_organization_id) {
+          localStorage.setItem('org_id', data.accepted_organization_id);
+        }
+        if (data.organization?.founder_name) {
+          localStorage.setItem('org_founder_name', data.organization.founder_name);
+        }
+        if (data.organization?.name) {
+          localStorage.setItem('org_name', data.organization.name);
+        }
+        if (data.organization?.subscription_tier) {
+          localStorage.setItem('org_tier', data.organization.subscription_tier);
+        }
+        if (data.organization?.billing_cycle) {
+          localStorage.setItem('org_billing_cycle', data.organization.billing_cycle);
+        }
+      }
+
       // Keep the browser Supabase client in sync with the API session so
       // protected routes and client-side queries can authenticate.
       if (data.session?.access_token && data.session?.refresh_token) {
@@ -262,30 +300,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setUser(data.user || null);
       setOrganization(data.organization || null);
-
-      // Store organization ID & founder info in localStorage for API requests
-      if (typeof window !== 'undefined') {
-        if (data.user?.role) {
-          localStorage.setItem('user_role', data.user.role);
-        }
-        if (data.organization?.id) {
-          localStorage.setItem('org_id', data.organization.id);
-        } else if (data.accepted_organization_id) {
-          localStorage.setItem('org_id', data.accepted_organization_id);
-        }
-        if (data.organization?.founder_name) {
-          localStorage.setItem('org_founder_name', data.organization.founder_name);
-        }
-        if (data.organization?.name) {
-          localStorage.setItem('org_name', data.organization.name);
-        }
-        if (data.organization?.subscription_tier) {
-          localStorage.setItem('org_tier', data.organization.subscription_tier);
-        }
-        if (data.organization?.billing_cycle) {
-          localStorage.setItem('org_billing_cycle', data.organization.billing_cycle);
-        }
-      }
 
       return {
         success: true,
@@ -331,37 +345,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       // Sync browser Supabase session cleanly
-      try {
-        if (data.session?.access_token && data.session?.refresh_token) {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('access_token', data.session.access_token);
-          }
-          const { data: setSessData } = await supabase.auth.setSession({
-            access_token: data.session.access_token,
-            refresh_token: data.session.refresh_token,
-          });
-          if (setSessData?.session) {
-            setSession(setSessData.session);
-            setUser(setSessData.user);
-          }
-        } else {
-          const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
-            email: email,
-            password: password,
-          });
-          if (signInError) {
-            console.warn('Auto sign-in after signup failed:', signInError);
-          } else if (signInData.session) {
-            if (typeof window !== 'undefined') {
-              localStorage.setItem('access_token', signInData.session.access_token);
-            }
-            setSession(signInData.session);
-            setUser(signInData.user);
-          }
+      if (data.session?.access_token && data.session?.refresh_token) {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('access_token', data.session.access_token);
         }
-      } catch (signInErr) {
-        console.warn('Error during auto sign-in:', signInErr);
+        const { data: setSessData, error: setSessError } = await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+        if (setSessError || !setSessData?.session) {
+          return {
+            success: false,
+            error: 'Account created, but session could not be initialized. Please sign in.',
+          };
+        }
+        setSession(setSessData.session);
+        setUser(setSessData.user);
+        return { success: true };
       }
+
+      if (data.requires_email_verification) {
+        const msg =
+          data.message ||
+          'Account created! Please check your email to confirm your account, then sign in.';
+        setError(msg);
+        return { success: false, error: msg };
+      }
+
+      const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+        email: email,
+        password: password,
+      });
+      if (signInError || !signInData?.session) {
+        const errLower = (signInError?.message || '').toLowerCase();
+        const msg =
+          errLower.includes('confirm') || errLower.includes('verified')
+            ? 'Account created! Please check your email to confirm your account, then sign in.'
+            : signInError?.message || 'Account created, but auto sign-in failed. Please sign in.';
+        setError(msg);
+        return { success: false, error: msg };
+      }
+
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('access_token', signInData.session.access_token);
+      }
+      setSession(signInData.session);
+      setUser(signInData.user);
 
       return { success: true };
     } catch (err: any) {
@@ -397,10 +426,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       'last_applicant_email',
       'last_application_id',
       'incubator_notification_prefs',
+      'founder_startups_count',
+      'selected_startup_id',
+      'selected_startup_name',
     ];
     for (const key of authKeys) {
       localStorage.removeItem(key);
     }
+    clearLegacyTokens();
+    clearAllIncubatorCaches();
 
     // Supabase also persists session blobs under sb-<project-ref>-* keys.
     for (let i = localStorage.length - 1; i >= 0; i--) {

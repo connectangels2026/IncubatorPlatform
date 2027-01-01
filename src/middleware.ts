@@ -36,6 +36,20 @@ function dashboardForRole(role: NormalizedRole, orgId?: string | null, investorI
   }
 }
 
+type RefreshedTokens = { access_token: string; refresh_token: string };
+
+function setAuthCookies(response: NextResponse, tokens: RefreshedTokens) {
+  const cookieOpts = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax' as const,
+    maxAge: 7 * 24 * 60 * 60,
+    path: '/',
+  };
+  response.cookies.set('sb-access-token', tokens.access_token, cookieOpts);
+  response.cookies.set('refresh_token', tokens.refresh_token, cookieOpts);
+}
+
 function clearAuthCookies(response: NextResponse) {
   response.cookies.delete('sb-access-token');
   response.cookies.delete('refresh_token');
@@ -49,16 +63,18 @@ function applyNoStoreHeaders(response: NextResponse) {
   return response;
 }
 
-async function extractAccessToken(req: NextRequest): Promise<string | null> {
+async function extractAccessToken(
+  req: NextRequest
+): Promise<{ token: string | null; refreshed: RefreshedTokens | null }> {
   const authHeader = req.headers.get('authorization') || req.headers.get('Authorization');
   if (authHeader) {
     const t = authHeader.replace(/^Bearer\s+/i, '').trim();
-    if (t) return t;
+    if (t) return { token: t, refreshed: null };
   }
   const directCookie =
     req.cookies.get('sb-access-token')?.value ||
     req.cookies.get('access_token')?.value;
-  if (directCookie) return directCookie;
+  if (directCookie) return { token: directCookie, refreshed: null };
 
   const allCookies = req.cookies.getAll();
   const sbCookie = allCookies.find(
@@ -68,9 +84,9 @@ async function extractAccessToken(req: NextRequest): Promise<string | null> {
     try {
       const parsed = JSON.parse(decodeURIComponent(sbCookie.value));
       const tokenVal = parsed?.access_token || (Array.isArray(parsed) ? parsed[0] : null);
-      if (tokenVal) return String(tokenVal);
+      if (tokenVal) return { token: String(tokenVal), refreshed: null };
     } catch {
-      return sbCookie.value;
+      return { token: sbCookie.value, refreshed: null };
     }
   }
 
@@ -79,10 +95,18 @@ async function extractAccessToken(req: NextRequest): Promise<string | null> {
     try {
       const supabase = createClient(supabaseUrl, supabaseKey);
       const { data: refData } = await supabase.auth.refreshSession({ refresh_token: refreshTokenCookie });
-      if (refData?.session?.access_token) return refData.session.access_token;
+      if (refData?.session?.access_token && refData?.session?.refresh_token) {
+        return {
+          token: refData.session.access_token,
+          refreshed: {
+            access_token: refData.session.access_token,
+            refresh_token: refData.session.refresh_token,
+          },
+        };
+      }
     } catch {}
   }
-  return null;
+  return { token: null, refreshed: null };
 }
 
 async function resolveServerUserRole(
@@ -167,7 +191,7 @@ export async function middleware(req: NextRequest) {
     pathname === '/super-admin/login';
 
   if (isAuthGuestPage) {
-    const token = await extractAccessToken(req);
+    const { token, refreshed } = await extractAccessToken(req);
     if (token && supabaseUrl && supabaseKey) {
       const supabase = createClient(supabaseUrl, supabaseKey);
       const {
@@ -176,9 +200,11 @@ export async function middleware(req: NextRequest) {
       } = await supabase.auth.getUser(token);
       if (!error && user) {
         const { role: normRole, orgId, investorId } = await resolveServerUserRole(user, token);
-        return applyNoStoreHeaders(
+        const redirectRes = applyNoStoreHeaders(
           NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url))
         );
+        if (refreshed) setAuthCookies(redirectRes, refreshed);
+        return redirectRes;
       }
       const cleared = NextResponse.next();
       clearAuthCookies(cleared);
@@ -206,7 +232,7 @@ export async function middleware(req: NextRequest) {
     pathname === '/choose-role';
 
   if (isSuperAdminPage || isProtectedUserPage) {
-    const token = await extractAccessToken(req);
+    const { token, refreshed } = await extractAccessToken(req);
     const redirectToLogin = () => {
       const redirectPath = isSuperAdminPage ? '/super-admin/login' : '/login';
       const loginUrl = new URL(redirectPath, req.url);
@@ -232,28 +258,35 @@ export async function middleware(req: NextRequest) {
 
     const { role: normRole, orgId, investorId } = await resolveServerUserRole(user, token);
 
+    const roleRedirect = (dest: string) => {
+      const r = applyNoStoreHeaders(NextResponse.redirect(new URL(dest, req.url)));
+      if (refreshed) setAuthCookies(r, refreshed);
+      return r;
+    };
+
     if (isSuperAdminPage && normRole !== 'super-admin') {
-      return applyNoStoreHeaders(NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url)));
+      return roleRedirect(dashboardForRole(normRole, orgId, investorId));
     }
     if (isIncubatorPage && normRole !== 'incubator') {
-      return applyNoStoreHeaders(NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url)));
+      return roleRedirect(dashboardForRole(normRole, orgId, investorId));
     }
     if (isMentorPage && normRole !== 'mentor') {
-      return applyNoStoreHeaders(NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url)));
+      return roleRedirect(dashboardForRole(normRole, orgId, investorId));
     }
     if (isStartupPage && normRole !== 'startup') {
-      return applyNoStoreHeaders(NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url)));
+      return roleRedirect(dashboardForRole(normRole, orgId, investorId));
     }
     if (isInvestorPage) {
       if (normRole !== 'investor') {
-        return applyNoStoreHeaders(NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url)));
+        return roleRedirect(dashboardForRole(normRole, orgId, investorId));
       }
       const seg = pathname.split('/')[2];
       if (seg && seg !== 'onboarding' && investorId && seg !== investorId) {
-        return applyNoStoreHeaders(NextResponse.redirect(new URL(`/investor/${investorId}/dashboard`, req.url)));
+        return roleRedirect(`/investor/${investorId}/dashboard`);
       }
     }
 
+    if (refreshed) setAuthCookies(res, refreshed);
     return applyNoStoreHeaders(res);
   }
 
@@ -269,6 +302,8 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith('/api/v1/') &&
     !pathname.includes('/auth/login') &&
     !pathname.includes('/auth/signup') &&
+    !pathname.includes('/auth/me') &&
+    !pathname.includes('/auth/bootstrap') &&
     !pathname.includes('/auth/refresh-token') &&
     !pathname.includes('/auth/forgot-password') &&
     !pathname.includes('/auth/reset-password') &&
@@ -280,6 +315,7 @@ export async function middleware(req: NextRequest) {
 
   if (isProtectedApiRoute) {
     let authHeader = req.headers.get('authorization') || req.headers.get('Authorization');
+    let refreshedApiTokens: RefreshedTokens | null = null;
 
     // If Authorization header is absent, check Supabase auth token cookie or refresh token
     if (!authHeader) {
@@ -314,6 +350,12 @@ export async function middleware(req: NextRequest) {
             const { data: refData } = await supabase.auth.refreshSession({ refresh_token: refreshTokenCookie });
             if (refData?.session?.access_token) {
               authHeader = `Bearer ${refData.session.access_token}`;
+              if (refData.session.refresh_token) {
+                refreshedApiTokens = {
+                  access_token: refData.session.access_token,
+                  refresh_token: refData.session.refresh_token,
+                };
+              }
             }
           } catch {}
         }
@@ -378,11 +420,13 @@ export async function middleware(req: NextRequest) {
     if (authHeader && !requestHeaders.get('authorization')) {
       requestHeaders.set('authorization', authHeader);
     }
-    return NextResponse.next({
+    const apiNextRes = NextResponse.next({
       request: {
         headers: requestHeaders,
       },
     });
+    if (refreshedApiTokens) setAuthCookies(apiNextRes, refreshedApiTokens);
+    return apiNextRes;
   }
 
   return res;

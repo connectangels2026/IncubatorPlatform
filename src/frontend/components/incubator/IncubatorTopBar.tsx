@@ -101,14 +101,14 @@ export function IncubatorTopBar({
 
         {/* Breadcrumb Navigation */}
         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
-          <Link href="/incubator" className="hover:text-blue-600 transition font-medium">
+          <Link href="/incubator" className="hover:text-[#312e81] transition font-medium">
             Dashboard
           </Link>
           {breadcrumbs && breadcrumbs.length > 0 && breadcrumbs.map((crumb, idx) => (
             <React.Fragment key={idx}>
               <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
               {crumb.href ? (
-                <Link href={crumb.href} className="hover:text-blue-600 transition font-medium truncate">
+                <Link href={crumb.href} className="hover:text-[#312e81] transition font-medium truncate">
                   {crumb.label}
                 </Link>
               ) : (
@@ -120,7 +120,7 @@ export function IncubatorTopBar({
 
         {/* Incubator Chip on the Left */}
         <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 ml-2">
-          <Building2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+          <Building2 className="w-3.5 h-3.5 text-[#312e81] shrink-0" />
           <span className="font-semibold text-xs text-slate-800 truncate max-w-[200px]">
             {orgName}
           </span>
@@ -134,11 +134,11 @@ export function IncubatorTopBar({
           <button
             type="button"
             onClick={() => setDropdownOpen((prev) => !prev)}
-            className="flex items-center gap-2 p-1 rounded-full hover:ring-2 hover:ring-blue-100 transition cursor-pointer"
+            className="flex items-center gap-2 p-1 rounded-full hover:ring-2 hover:ring-indigo-100 transition cursor-pointer"
             aria-expanded={dropdownOpen}
             aria-haspopup="true"
           >
-            <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-xs">
+            <div className="w-8 h-8 rounded-full bg-[#312e81] text-white font-bold text-xs flex items-center justify-center shadow-xs">
               {monogram}
             </div>
           </button>
@@ -148,7 +148,7 @@ export function IncubatorTopBar({
               <div className="px-4 py-2 border-b border-slate-100">
                 <p className="text-xs font-semibold text-slate-900 truncate">{userDisplayName}</p>
                 {userEmail && <p className="text-[11px] text-slate-500 truncate mt-0.5">{userEmail}</p>}
-                <div className="mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                <div className="mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-indigo-50 text-[#312e81] border border-indigo-200">
                   Incubator manager
                 </div>
               </div>

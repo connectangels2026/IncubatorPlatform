@@ -146,3 +146,243 @@ export function generateSlotsForDate(params: {
 
   return slots.sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
 }
+
+export const DEFAULT_TIMEZONE = 'Asia/Kolkata';
+
+export function getNowPartsInTimezone(timezone: string = DEFAULT_TIMEZONE): {
+  todayIso: string;
+  year: number;
+  month: number;
+  monthPrefix: string;
+} {
+  const tz = timezone || DEFAULT_TIMEZONE;
+  const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: tz });
+  const [yStr, mStr] = todayIso.split('-');
+  return {
+    todayIso,
+    year: parseInt(yStr, 10),
+    month: parseInt(mStr, 10),
+    monthPrefix: todayIso.slice(0, 7),
+  };
+}
+
+export function normalizeWeeklyRanges(mentor: any): Partial<Record<DayKey, DayAvailability>> {
+  const rawRanges = mentor?.availability_ranges || mentor?.availability_json?.availability_ranges;
+  if (rawRanges && typeof rawRanges === 'object' && Object.keys(rawRanges).length > 0) {
+    const out: Partial<Record<DayKey, DayAvailability>> = {};
+    for (const day of ALL_DAYS) {
+      const cfg = rawRanges[day];
+      if (cfg && typeof cfg === 'object') {
+        out[day] = {
+          enabled: Boolean(cfg.enabled),
+          ranges: Array.isArray(cfg.ranges) ? cfg.ranges.filter((r: any) => r?.start && r?.end) : [],
+        };
+      }
+    }
+    return out;
+  }
+
+  const legacyGrid = mentor?.availability_json?.weekly_grid;
+  const out: Partial<Record<DayKey, DayAvailability>> = {};
+  if (legacyGrid && typeof legacyGrid === 'object') {
+    for (const day of ALL_DAYS) {
+      const arr = legacyGrid[day];
+      if (Array.isArray(arr) && arr.length > 0) {
+        const ranges: TimeRange[] = [];
+        for (const item of arr) {
+          if (typeof item === 'string' && item.includes('-')) {
+            const [s, e] = item.split('-').map((p) => p.trim().slice(0, 5));
+            if (s && e && timeToMinutes(e) > timeToMinutes(s)) ranges.push({ start: s, end: e });
+          }
+        }
+        out[day] = { enabled: ranges.length > 0, ranges };
+      } else {
+        out[day] = { enabled: false, ranges: [] };
+      }
+    }
+  }
+  return out;
+}
+
+function mergeMinuteRanges(ranges: Array<{ s: number; e: number }>): Array<{ s: number; e: number }> {
+  const valid = ranges.filter((r) => r.e > r.s).sort((a, b) => a.s - b.s);
+  const merged: Array<{ s: number; e: number }> = [];
+  for (const r of valid) {
+    const last = merged[merged.length - 1];
+    if (!last || r.s > last.e) merged.push({ s: r.s, e: r.e });
+    else if (r.e > last.e) last.e = r.e;
+  }
+  return merged;
+}
+
+function subtractBlockedRanges(
+  base: Array<{ s: number; e: number }>,
+  blocks: Array<{ s: number; e: number }>
+): Array<{ s: number; e: number }> {
+  if (blocks.length === 0) return base;
+  let current = base;
+  for (const b of blocks) {
+    const next: Array<{ s: number; e: number }> = [];
+    for (const r of current) {
+      if (b.e <= r.s || b.s >= r.e) {
+        next.push(r);
+      } else {
+        if (b.s > r.s) next.push({ s: r.s, e: b.s });
+        if (b.e < r.e) next.push({ s: b.e, e: r.e });
+      }
+    }
+    current = next;
+  }
+  return current;
+}
+
+export function getCurrentWeekDates(
+  timezone: string = DEFAULT_TIMEZONE,
+  referenceDateIso?: string
+): { weekDates: string[]; weekStart: string; weekEnd: string } {
+  const tz = timezone || DEFAULT_TIMEZONE;
+  const anchorIso = referenceDateIso || getNowPartsInTimezone(tz).todayIso;
+  const [y, m, d] = anchorIso.split('-').map(Number);
+  const anchor = new Date(Date.UTC(y, (m || 1) - 1, d || 1, 12, 0, 0));
+  const dow = anchor.getUTCDay(); // 0=Sun..6=Sat
+  const diffToMonday = dow === 0 ? -6 : 1 - dow;
+  const weekDates: string[] = [];
+
+  for (let offset = 0; offset < 7; offset++) {
+    const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + diffToMonday + offset, 12, 0, 0));
+    weekDates.push(
+      `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`
+    );
+  }
+
+  return {
+    weekDates,
+    weekStart: weekDates[0],
+    weekEnd: weekDates[6],
+  };
+}
+
+function computeTargetHoursForDates(
+  dates: string[],
+  timezone: string,
+  weeklyRanges: Partial<Record<string, DayAvailability>>,
+  overrides: AvailabilityOverride[]
+): number {
+  let totalMinutes = 0;
+
+  for (const dateStr of dates) {
+    const isBlockedFullDay = overrides.some((ov) => {
+      if (ov.type === 'leave' && ov.fromDate && ov.toDate) {
+        return dateStr >= ov.fromDate && dateStr <= ov.toDate;
+      }
+      if (ov.type === 'holiday' && Array.isArray(ov.dates)) {
+        return ov.dates.includes(dateStr);
+      }
+      if (ov.type === 'block' && ov.date === dateStr && (!ov.start || !ov.end)) {
+        return true;
+      }
+      return false;
+    });
+    if (isBlockedFullDay) continue;
+
+    const dayKey = getDayShortInTimezone(dateStr, timezone);
+    const dayCfg = weeklyRanges[dayKey];
+    const raw: Array<{ s: number; e: number }> = [];
+    if (dayCfg?.enabled && Array.isArray(dayCfg.ranges)) {
+      for (const r of dayCfg.ranges) {
+        raw.push({ s: timeToMinutes(r.start), e: timeToMinutes(r.end) });
+      }
+    }
+    for (const ov of overrides) {
+      if (ov.type === 'extra' && ov.date === dateStr && ov.start && ov.end) {
+        raw.push({ s: timeToMinutes(ov.start), e: timeToMinutes(ov.end) });
+      }
+    }
+    if (raw.length === 0) continue;
+
+    const merged = mergeMinuteRanges(raw);
+    const blocks = mergeMinuteRanges(
+      overrides
+        .filter((ov) => ov.type === 'block' && ov.date === dateStr && ov.start && ov.end)
+        .map((ov) => ({ s: timeToMinutes(ov.start!), e: timeToMinutes(ov.end!) }))
+    );
+    const effective = subtractBlockedRanges(merged, blocks);
+    for (const r of effective) totalMinutes += r.e - r.s;
+  }
+
+  return Number((totalMinutes / 60).toFixed(1));
+}
+
+export function computeWeeklyTargetHours(params: {
+  timezone?: string;
+  weekDates?: string[];
+  referenceDateIso?: string;
+  weeklyRanges: Partial<Record<string, DayAvailability>>;
+  overrides: AvailabilityOverride[];
+}): number {
+  const { timezone = DEFAULT_TIMEZONE, weekDates, referenceDateIso, weeklyRanges, overrides = [] } = params;
+  const dates = weekDates ?? getCurrentWeekDates(timezone, referenceDateIso).weekDates;
+  return computeTargetHoursForDates(dates, timezone, weeklyRanges, overrides);
+}
+
+export function computeMonthlyTargetHours(params: {
+  year: number;
+  month: number; // 1-12
+  timezone?: string;
+  weeklyRanges: Partial<Record<string, DayAvailability>>;
+  overrides: AvailabilityOverride[];
+}): number {
+  const { year, month, timezone = DEFAULT_TIMEZONE, weeklyRanges, overrides = [] } = params;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const dates: string[] = [];
+  for (let day = 1; day <= daysInMonth; day++) {
+    dates.push(`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
+  }
+  return computeTargetHoursForDates(dates, timezone, weeklyRanges, overrides);
+}
+
+export function getOpenSlotsThisWeek(params: {
+  timezone?: string;
+  weeklyRanges: Partial<Record<string, DayAvailability>>;
+  overrides: AvailabilityOverride[];
+  durationMin: number;
+  bufferMin: number;
+  maxPerDay: number;
+  bookedSessions: Array<{ scheduled_date: string; start_time: string; end_time: string; status: string }>;
+  days?: number;
+}): { total: number; byDate: Array<{ dateStr: string; slots: TimeRange[] }> } {
+  const {
+    timezone = DEFAULT_TIMEZONE,
+    weeklyRanges,
+    overrides = [],
+    durationMin,
+    bufferMin,
+    maxPerDay,
+    bookedSessions,
+    days = 7,
+  } = params;
+
+  const { todayIso } = getNowPartsInTimezone(timezone);
+  const [y, m, d] = todayIso.split('-').map(Number);
+  const byDate: Array<{ dateStr: string; slots: TimeRange[] }> = [];
+  let total = 0;
+
+  for (let offset = 0; offset < days; offset++) {
+    const dt = new Date(Date.UTC(y, m - 1, d + offset, 12, 0, 0));
+    const dateStr = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+    const slots = generateSlotsForDate({
+      dateStr,
+      timezone,
+      weeklyRanges,
+      overrides,
+      durationMin,
+      bufferMin,
+      maxPerDay,
+      bookedSessions,
+    });
+    total += slots.length;
+    if (slots.length > 0) byDate.push({ dateStr, slots });
+  }
+
+  return { total, byDate };
+}

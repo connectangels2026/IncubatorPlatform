@@ -75,14 +75,32 @@ export async function PUT(req: NextRequest, { params }: Params) {
     if (body.primary_expertise !== undefined) updates.primary_expertise = body.primary_expertise;
     if (body.specialization_details !== undefined) updates.specialization_details = body.specialization_details;
     if (body.bio !== undefined) updates.bio = body.bio;
-    if (body.company_background !== undefined) updates.company_background = body.company_background;
+    if (body.company_background !== undefined) {
+      updates.company_background = body.company_background;
+    } else if (body.company !== undefined) {
+      updates.company_background = body.company;
+    }
     if (body.years_of_experience !== undefined) updates.years_of_experience = Number(body.years_of_experience);
     if (body.preferred_meeting_mode !== undefined) updates.preferred_meeting_mode = body.preferred_meeting_mode;
     if (body.timezone !== undefined) updates.timezone = body.timezone;
     if (body.calendar_url !== undefined) updates.calendar_url = body.calendar_url;
     if (body.linkedin_url !== undefined) updates.linkedin_url = body.linkedin_url;
     if (body.is_available !== undefined) updates.is_available = Boolean(body.is_available);
-    if (body.availability_hours_per_month !== undefined) updates.availability_hours_per_month = Number(body.availability_hours_per_month);
+    if (body.is_active !== undefined) {
+      const role = user?.role?.toLowerCase() || '';
+      if (role !== 'admin' && role !== 'super-admin') {
+        return NextResponse.json(
+          { error: 'Forbidden: Only admins can change mentor active status' },
+          { status: 403 }
+        );
+      }
+      updates.is_active = Boolean(body.is_active);
+    }
+    if (body.availability_hours_per_month !== undefined) {
+      updates.availability_hours_per_month = Number(body.availability_hours_per_month);
+    } else if (body.max_hours_per_month !== undefined) {
+      updates.availability_hours_per_month = Number(body.max_hours_per_month);
+    }
 
     if (body.expertise_areas !== undefined) {
       updates.expertise_areas = Array.isArray(body.expertise_areas)
@@ -97,6 +115,22 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
     if (body.availability_json !== undefined) {
       updates.availability_json = body.availability_json;
+    }
+    if (body.title !== undefined) {
+      let existingAvailJson = updates.availability_json;
+      if (existingAvailJson === undefined) {
+        const { data: existingRow } = await supabaseAdmin
+          .from('mentors')
+          .select('availability_json')
+          .eq('id', id)
+          .eq('organization_id', realOrgId)
+          .maybeSingle();
+        existingAvailJson = existingRow?.availability_json || {};
+      }
+      updates.availability_json = {
+        ...(existingAvailJson || {}),
+        job_title: body.title,
+      };
     }
 
     const { data: updatedMentor, error: updateError } = await supabaseAdmin

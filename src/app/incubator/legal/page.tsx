@@ -1,6 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  useIncubatorCachedFetch,
+  useIncubatorHydrated,
+} from '@/frontend/lib/incubatorCache';
 import ProtectedRoute from '@/frontend/components/ProtectedRoute';
 import { DashboardLayout } from '@/frontend/components/layouts/DashboardLayout';
 import { Modal } from '@/frontend/components/ui/Modal';
@@ -167,12 +173,36 @@ function getTemplateIcon(iconName: PolicyTemplate['iconName']) {
 
 function LegalPageContent() {
   const { organization, user } = useAuth();
+  const getOrgId = () =>
+    organization?.id ||
+    (user as any)?.organization_id ||
+    (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null) ||
+    '';
+
   const [activeTab, setActiveTab] = useState<LegalTab>('mou');
-  const [docs, setDocs] = useState<LegalDocument[]>([]);
-  const [startups, setStartups] = useState<StartupOption[]>([]);
-  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+
+  const cacheUserId = user?.id;
+  const cacheOrgId = getOrgId();
+  const docsVariant = `${activeTab || 'mou'}_${statusFilter || 'all'}_${(searchQuery || '').trim()}`;
+  const hydrated = useIncubatorHydrated();
+  const cachedDocs =
+    hydrated && cacheUserId && cacheOrgId
+      ? readIncubatorCache<LegalDocument[]>(
+          makeIncubatorCacheKey(cacheUserId, cacheOrgId, 'legal', docsVariant)
+        )
+      : null;
+  const cachedStartups =
+    hydrated && cacheUserId && cacheOrgId
+      ? readIncubatorCache<StartupOption[]>(
+          makeIncubatorCacheKey(cacheUserId, cacheOrgId, 'legal-startups')
+        )
+      : null;
+
+  const [docs, setDocs] = useState<LegalDocument[]>(cachedDocs?.data || []);
+  const [startups, setStartups] = useState<StartupOption[]>(cachedStartups?.data || []);
+  const [loading, setLoading] = useState(!cachedDocs);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
@@ -205,77 +235,61 @@ function LegalPageContent() {
   const [tmClass, setTmClass] = useState('');
   const [logoFile, setLogoFile] = useState<File | null>(null);
 
-  const getOrgId = () =>
-    organization?.id ||
-    (user as any)?.organization_id ||
-    (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null);
-
   const startupMap = useMemo(() => {
     const m = new Map<string, string>();
     startups.forEach((s) => m.set(s.id, s.name));
     return m;
   }, [startups]);
 
-  const fetchStartupsList = useCallback(async () => {
-    const orgId = getOrgId();
-    if (!orgId) return;
-    try {
+  const startupsSync = useIncubatorCachedFetch<StartupOption[]>({
+    userId: cacheUserId,
+    orgId: cacheOrgId,
+    resource: 'legal-startups',
+    enabled: Boolean(cacheOrgId),
+    fetcher: async () => {
       const res = await apiClient.get('/startups', {
-        headers: { 'x-org-id': orgId },
-        params: { org_id: orgId, page: 1, limit: 200 },
+        headers: { 'x-org-id': cacheOrgId },
+        params: { org_id: cacheOrgId, page: 1, limit: 200 },
       });
       const list = Array.isArray(res.data?.data) ? res.data.data : [];
-      setStartups(
-        list.map((s: any) => ({
-          id: s.id,
-          name: s.startup_name || s.name || 'Startup',
-        }))
-      );
-    } catch {
-      // Ignore quietly
-    }
-  }, [organization?.id, (user as any)?.organization_id]);
+      return list.map((s: any) => ({
+        id: s.id,
+        name: s.startup_name || s.name || 'Startup',
+      }));
+    },
+    onData: (rows) => setStartups(rows),
+  });
 
-  const fetchDocs = useCallback(async () => {
-    const orgId = getOrgId();
-    if (!orgId) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
+  const docsSync = useIncubatorCachedFetch<LegalDocument[]>({
+    userId: cacheUserId,
+    orgId: cacheOrgId,
+    resource: 'legal',
+    variant: docsVariant,
+    enabled: Boolean(cacheOrgId),
+    fetcher: async () => {
       const isFeePendingFilter = activeTab === 'copyright' && statusFilter === 'Fee pending';
       const res = await apiClient.get('/incubator/legal', {
-        headers: { 'x-org-id': orgId },
+        headers: { 'x-org-id': cacheOrgId },
         params: {
-          org_id: orgId,
+          org_id: cacheOrgId,
           type: activeTab,
           status: statusFilter !== 'all' && !isFeePendingFilter ? statusFilter : undefined,
           search: searchQuery.trim() || undefined,
         },
       });
       const rows = Array.isArray(res.data?.data) ? res.data.data : [];
-      setDocs(
-        isFeePendingFilter
-          ? rows.filter((d: LegalDocument) => parseCopyrightMeta(d.party_name).feeStatus === 'Pending')
-          : rows
-      );
-    } catch (err) {
-      console.error('Failed to fetch legal documents:', err);
-      setDocs([]);
-    } finally {
+      return isFeePendingFilter
+        ? rows.filter((d: LegalDocument) => parseCopyrightMeta(d.party_name).feeStatus === 'Pending')
+        : rows;
+    },
+    onData: (rows) => {
+      setDocs(rows);
       setLoading(false);
-    }
-  }, [activeTab, organization?.id, (user as any)?.organization_id, statusFilter, searchQuery]);
+    },
+  });
 
-  useEffect(() => {
-    fetchStartupsList();
-  }, [fetchStartupsList]);
-
-  useEffect(() => {
-    const t = setTimeout(() => fetchDocs(), 200);
-    return () => clearTimeout(t);
-  }, [fetchDocs]);
+  const fetchStartupsList = useCallback(() => startupsSync.refresh(), [startupsSync.refresh]);
+  const fetchDocs = useCallback(() => docsSync.refresh(), [docsSync.refresh]);
 
   const handleTabChange = (tab: LegalTab) => {
     setActiveTab(tab);
@@ -617,7 +631,7 @@ function LegalPageContent() {
                 setIsAddOpen(true);
               }
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-xs hover:shadow-md transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#312e81] hover:bg-[#1e1b4b] text-white rounded-lg shadow-xs hover:shadow-md transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{addButtonLabel}</span>
@@ -907,7 +921,7 @@ function LegalPageContent() {
                           <>
                             <td className="py-3.5 px-4 font-semibold text-slate-900">
                               <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-[#312e81] flex items-center justify-center shrink-0">
                                   <FileText className="w-4 h-4" />
                                 </div>
                                 <div>
@@ -971,7 +985,7 @@ function LegalPageContent() {
                                     target="_blank"
                                     rel="noreferrer"
                                     title="View Payment Receipt"
-                                    className="text-blue-600 hover:text-blue-800 text-[10px] underline"
+                                    className="text-[#312e81] hover:text-[#1e1b4b] text-[10px] underline"
                                   >
                                     Receipt
                                   </a>
@@ -1035,7 +1049,7 @@ function LegalPageContent() {
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   title="View"
-                                  className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                                  className="p-1.5 rounded-lg text-slate-500 hover:text-[#312e81] hover:bg-indigo-50 transition-colors"
                                 >
                                   <Eye className="w-4 h-4" />
                                 </a>
@@ -1043,7 +1057,7 @@ function LegalPageContent() {
                                   href={doc.file_url}
                                   download
                                   title="Download"
-                                  className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                                  className="p-1.5 rounded-lg text-slate-500 hover:text-[#312e81] hover:bg-indigo-50 transition-colors"
                                 >
                                   <Download className="w-4 h-4" />
                                 </a>
@@ -1101,7 +1115,7 @@ function LegalPageContent() {
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="e.g. Co-Incubation Partnership Agreement"
-                    className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81]"
                   />
                 </div>
                 <div>
@@ -1114,7 +1128,7 @@ function LegalPageContent() {
                     value={partyName}
                     onChange={(e) => setPartyName(e.target.value)}
                     placeholder="e.g. TechVentures Hub"
-                    className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#312e81]/20 focus:border-[#312e81]"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
@@ -1151,8 +1165,8 @@ function LegalPageContent() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">PDF Document</label>
-                  <label className="flex items-center justify-center gap-2 w-full border border-dashed border-slate-300 hover:border-blue-400 rounded-xl px-3 py-4 text-xs text-slate-500 cursor-pointer bg-slate-50/50">
-                    <Upload className="w-4 h-4 text-blue-600" />
+                  <label className="flex items-center justify-center gap-2 w-full border border-dashed border-slate-300 hover:border-indigo-400 rounded-xl px-3 py-4 text-xs text-slate-500 cursor-pointer bg-slate-50/50">
+                    <Upload className="w-4 h-4 text-[#312e81]" />
                     <span>{pdfFile ? pdfFile.name : 'Click to upload PDF file'}</span>
                     <input
                       type="file"
@@ -1320,8 +1334,8 @@ function LegalPageContent() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">Certificate Upload</label>
-                  <label className="flex items-center justify-center gap-2 w-full border border-dashed border-slate-300 hover:border-blue-400 rounded-xl px-3 py-4 text-xs text-slate-500 cursor-pointer bg-slate-50/50">
-                    <Upload className="w-4 h-4 text-blue-600" />
+                  <label className="flex items-center justify-center gap-2 w-full border border-dashed border-slate-300 hover:border-indigo-400 rounded-xl px-3 py-4 text-xs text-slate-500 cursor-pointer bg-slate-50/50">
+                    <Upload className="w-4 h-4 text-[#312e81]" />
                     <span>{pdfFile ? pdfFile.name : 'Click to upload certificate (PDF)'}</span>
                     <input
                       type="file"
@@ -1413,8 +1427,8 @@ function LegalPageContent() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">Logo Image</label>
-                    <label className="flex items-center justify-center gap-1.5 w-full border border-dashed border-slate-300 hover:border-blue-400 rounded-xl px-2.5 py-3 text-[11px] text-slate-500 cursor-pointer bg-slate-50/50">
-                      <ImageIcon className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <label className="flex items-center justify-center gap-1.5 w-full border border-dashed border-slate-300 hover:border-indigo-400 rounded-xl px-2.5 py-3 text-[11px] text-slate-500 cursor-pointer bg-slate-50/50">
+                      <ImageIcon className="w-3.5 h-3.5 text-[#312e81] shrink-0" />
                       <span className="truncate">{logoFile ? logoFile.name : 'Upload logo'}</span>
                       <input
                         type="file"
@@ -1426,8 +1440,8 @@ function LegalPageContent() {
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">Certificate Upload</label>
-                    <label className="flex items-center justify-center gap-1.5 w-full border border-dashed border-slate-300 hover:border-blue-400 rounded-xl px-2.5 py-3 text-[11px] text-slate-500 cursor-pointer bg-slate-50/50">
-                      <Upload className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <label className="flex items-center justify-center gap-1.5 w-full border border-dashed border-slate-300 hover:border-indigo-400 rounded-xl px-2.5 py-3 text-[11px] text-slate-500 cursor-pointer bg-slate-50/50">
+                      <Upload className="w-3.5 h-3.5 text-[#312e81] shrink-0" />
                       <span className="truncate">{pdfFile ? pdfFile.name : 'Upload certificate'}</span>
                       <input
                         type="file"
@@ -1464,7 +1478,7 @@ function LegalPageContent() {
                     type="button"
                     disabled={isSubmitting}
                     onClick={() => handleSavePolicy('Published')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#312e81] hover:bg-[#1e1b4b] text-white shadow-xs transition cursor-pointer disabled:opacity-60"
                   >
                     {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     <span>{isSubmitting ? 'Publishing...' : 'Publish'}</span>
@@ -1474,7 +1488,7 @@ function LegalPageContent() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#312e81] hover:bg-[#1e1b4b] text-white shadow-xs transition cursor-pointer disabled:opacity-60"
                 >
                   {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>{isSubmitting ? 'Saving...' : 'Save'}</span>

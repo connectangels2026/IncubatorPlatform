@@ -240,6 +240,7 @@ export default function PreIncubatorApplicationPage() {
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [applicationId, setApplicationId] = useState<string | null>(null);
   const [myAppsModalOpen, setMyAppsModalOpen] = useState(false);
@@ -562,6 +563,7 @@ export default function PreIncubatorApplicationPage() {
   const submitApplication = async () => {
     if (!formData.declarationAgreed || isSubmitting || submitted) return;
     setIsSubmitting(true);
+    setSubmitError(null);
 
     try {
       const targetName = formData.incubatorName.trim();
@@ -593,23 +595,28 @@ export default function PreIncubatorApplicationPage() {
         }),
       });
 
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast(json.error || 'Failed to submit application.');
+        const msg = json.error || 'Failed to submit application.';
+        setSubmitError(msg);
+        showToast(msg);
         return;
       }
 
-      const effectiveAppId = json?.data?.id || `APP-${Date.now().toString().slice(-6)}`;
+      const realAppId = json?.data?.id || null;
       setSubmitted(true);
-      setApplicationId(effectiveAppId);
+      setApplicationId(realAppId);
       if (typeof window !== 'undefined') {
         localStorage.removeItem('arba360_preincubator_draft');
-        localStorage.setItem('last_application_id', effectiveAppId);
+        if (realAppId) localStorage.setItem('last_application_id', realAppId);
         localStorage.setItem('last_applicant_email', formData.email);
       }
       showToast(`Application submitted successfully to ${targetName}!`);
+      router.replace(`/programs/preincubator/status${realAppId ? `?id=${encodeURIComponent(realAppId)}` : ''}`);
     } catch {
-      showToast('Network error submitting application. Please try again.');
+      const msg = 'Network error submitting application. Please try again.';
+      setSubmitError(msg);
+      showToast(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -1863,6 +1870,14 @@ export default function PreIncubatorApplicationPage() {
                           milestones if selected.
                         </label>
                       </div>
+
+                      {/* Submit Error Banner */}
+                      {submitError && (
+                        <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 shrink-0" />
+                          <span>{submitError}</span>
+                        </div>
+                      )}
 
                       {/* Submitted celebration card */}
                       {submitted && (

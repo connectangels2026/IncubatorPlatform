@@ -77,7 +77,9 @@ export default function SuperAdminTopHeader({
       }
     }
     loadSessionProfile();
-    return () => {
+    const displayName = profile.fullName.replace(/\s*\([^)]*\)\s*$/, '').trim() || profile.fullName;
+
+  return () => {
       active = false;
     };
   }, []);
@@ -94,7 +96,9 @@ export default function SuperAdminTopHeader({
     };
     document.addEventListener('mousedown', onOutside);
     window.addEventListener('keydown', onKey);
-    return () => {
+    const displayName = profile.fullName.replace(/\s*\([^)]*\)\s*$/, '').trim() || profile.fullName;
+
+  return () => {
       document.removeEventListener('mousedown', onOutside);
       window.removeEventListener('keydown', onKey);
     };
@@ -112,6 +116,8 @@ export default function SuperAdminTopHeader({
     await supabase.auth.signOut().catch(() => {});
     router.replace('/super-admin/login');
   };
+
+  const displayName = profile.fullName.replace(/\s*\([^)]*\)\s*$/, '').trim() || profile.fullName;
 
   return (
     <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200/80">
@@ -142,7 +148,7 @@ export default function SuperAdminTopHeader({
                 }
                 placeholder={searchPlaceholder}
                 aria-label={searchPlaceholder}
-                className="w-full h-9 pl-10 pr-4 text-xs bg-slate-50/70 border border-slate-200 rounded-full text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-sky-500 focus-visible:ring-2 focus-visible:ring-sky-500/30 transition"
+                className="w-full h-9 pl-10 pr-4 text-xs bg-slate-50/70 border border-slate-200 rounded-full text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-[#28227A] focus-visible:ring-2 focus-visible:ring-[#28227A]/20 transition"
               />
             </form>
           )}
@@ -158,7 +164,7 @@ export default function SuperAdminTopHeader({
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder={searchPlaceholder}
                 aria-label={searchPlaceholder}
-                className="w-full h-9 pl-10 pr-4 text-xs bg-slate-50/70 border border-slate-200 rounded-full text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-sky-500 focus-visible:ring-2 focus-visible:ring-sky-500/30 transition"
+                className="w-full h-9 pl-10 pr-4 text-xs bg-slate-50/70 border border-slate-200 rounded-full text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-[#28227A] focus-visible:ring-2 focus-visible:ring-[#28227A]/20 transition"
               />
             </div>
           )}
@@ -167,7 +173,7 @@ export default function SuperAdminTopHeader({
             type="button"
             onClick={onBellClick}
             aria-label="Notifications"
-            className="relative p-2 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 transition cursor-pointer"
+            className="relative p-2 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] transition cursor-pointer"
           >
             <Bell className="w-4 h-4" />
             {notificationCount > 0 && (
@@ -184,7 +190,7 @@ export default function SuperAdminTopHeader({
               onClick={() => setMenuOpen((v) => !v)}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className={`flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+              className={`flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] ${
                 menuOpen
                   ? 'border-slate-300 bg-slate-100'
                   : 'border-slate-200 bg-white hover:bg-slate-50'
@@ -193,12 +199,17 @@ export default function SuperAdminTopHeader({
               <div className="w-7 h-7 rounded-full bg-slate-200 overflow-hidden border border-slate-300 shrink-0">
                 <img
                   src={profile.avatarUrl}
-                  alt={profile.fullName}
+                  alt={displayName}
                   className="w-full h-full object-cover"
                 />
               </div>
-              <span className="hidden md:block text-xs font-semibold text-slate-800 max-w-[120px] truncate">
-                {profile.fullName}
+              <span className="hidden md:flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-xs font-semibold text-slate-800">
+                  {displayName}
+                </span>
+                <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 text-[#28227A] border border-indigo-200/70 text-[10px] font-medium leading-none">
+                  {profile.role}
+                </span>
               </span>
               <ChevronDown
                 className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
@@ -219,11 +230,11 @@ export default function SuperAdminTopHeader({
                     className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="font-bold text-slate-900 truncate">{profile.fullName}</p>
+                    <p className="font-bold text-slate-900 truncate">{displayName}</p>
                     {profile.email && (
                       <p className="text-[11px] text-slate-400 truncate">{profile.email}</p>
                     )}
-                    <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold">
+                    <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-indigo-50 text-[#28227A] border border-indigo-200 text-[10px] font-semibold">
                       <Shield className="w-2.5 h-2.5" />
                       {profile.role}
                     </span>

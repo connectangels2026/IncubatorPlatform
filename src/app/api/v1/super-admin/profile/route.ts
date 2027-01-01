@@ -83,7 +83,7 @@ export async function PATCH(req: NextRequest) {
     const nowIso = new Date().toISOString();
     const { full_name, phone, avatar_url } = parsed.data;
 
-    await Promise.all([
+    const [saRes, usrRes] = await Promise.all([
       supabaseAdmin
         .from('super_admins')
         .update({
@@ -104,6 +104,13 @@ export async function PATCH(req: NextRequest) {
         .ilike('email', email),
     ]);
 
+    if (saRes.error && usrRes.error) {
+      return NextResponse.json(
+        { success: false, error: saRes.error.message || usrRes.error.message || 'Failed to update profile' },
+        { status: 500 }
+      );
+    }
+
     if (user?.id) {
       await supabaseAdmin.auth.admin
         .updateUserById(user.id, {
@@ -115,6 +122,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({
       success: true,
       message: 'Profile updated successfully',
+      data: { full_name, phone: phone || '', avatar_url: avatar_url || '' },
     });
   } catch (err: any) {
     return NextResponse.json(

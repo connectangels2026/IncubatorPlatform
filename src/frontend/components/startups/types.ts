@@ -157,6 +157,7 @@ export interface StartupItem {
   cin_number?: string;
   pitch_deck_url?: string;
   business_plan_url?: string;
+  mou_signed?: boolean | null;
   incubation_start_date?: string;
   incubation_end_date?: string;
   founded_date?: string;
@@ -173,6 +174,9 @@ export interface StartupItem {
   allocatedMentors?: AllocatedMentor[];
   allocatedInvestors?: AllocatedInvestor[];
   coIncubators?: CoIncubatorItem[];
+  mentor_count?: number | null;
+  investor_count?: number | null;
+  co_incubation_count?: number | null;
   organization_id?: string;
   activity_logs?: Array<{
     id?: string;

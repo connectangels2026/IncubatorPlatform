@@ -67,7 +67,7 @@ export default function SettingsPage() {
         headerActions={
           <Button
             onClick={handleSave}
-            className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs px-3.5 h-9 rounded-lg shadow-xs"
+            className="gap-1.5 bg-[#312e81] hover:bg-[#1e1b4b] text-white font-medium text-xs px-3.5 h-9 rounded-lg shadow-xs"
           >
             <Save className="w-3.5 h-3.5" /> Save
           </Button>
@@ -82,7 +82,7 @@ export default function SettingsPage() {
           {/* Organization Info Card */}
           <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-4">
             <h2 className="text-base font-medium text-slate-900 flex items-center gap-2">
-              <Building className="w-4 h-4 text-blue-600" /> Organization profile
+              <Building className="w-4 h-4 text-[#312e81]" /> Organization profile
             </h2>
             <div className="space-y-4">
               <div>
@@ -91,7 +91,7 @@ export default function SettingsPage() {
                   type="text"
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
-                  className="w-full h-10 border border-slate-200 rounded-lg px-3.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full h-10 border border-slate-200 rounded-lg px-3.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81]"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -101,7 +101,7 @@ export default function SettingsPage() {
                     type="email"
                     value={contactEmail}
                     onChange={(e) => setContactEmail(e.target.value)}
-                    className="w-full h-10 border border-slate-200 rounded-lg px-3.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full h-10 border border-slate-200 rounded-lg px-3.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81]"
                   />
                 </div>
                 <div>
@@ -110,7 +110,7 @@ export default function SettingsPage() {
                     type="text"
                     value={domain}
                     onChange={(e) => setDomain(e.target.value)}
-                    className="w-full h-10 border border-slate-200 rounded-lg px-3.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full h-10 border border-slate-200 rounded-lg px-3.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#312e81]"
                   />
                 </div>
               </div>
@@ -120,7 +120,7 @@ export default function SettingsPage() {
           {/* Notification Preferences Card */}
           <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-4">
             <h2 className="text-base font-medium text-slate-900 flex items-center gap-2">
-              <Bell className="w-4 h-4 text-blue-600" /> Notification & email preferences
+              <Bell className="w-4 h-4 text-[#312e81]" /> Notification & email preferences
             </h2>
             <p className="text-xs text-slate-500">Manage how you receive alerts, meeting reminders, and application updates.</p>
 
@@ -134,7 +134,7 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => setPrefs((prev) => ({ ...prev, email_notifications: !prev.email_notifications }))}
                   className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                    prefs.email_notifications ? 'bg-blue-600' : 'bg-slate-200'
+                    prefs.email_notifications ? 'bg-[#312e81]' : 'bg-slate-200'
                   }`}
                 >
                   <span
@@ -154,7 +154,7 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => setPrefs((prev) => ({ ...prev, in_app_notifications: !prev.in_app_notifications }))}
                   className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                    prefs.in_app_notifications ? 'bg-blue-600' : 'bg-slate-200'
+                    prefs.in_app_notifications ? 'bg-[#312e81]' : 'bg-slate-200'
                   }`}
                 >
                   <span
@@ -174,7 +174,7 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => setPrefs((prev) => ({ ...prev, application_updates: !prev.application_updates }))}
                   className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                    prefs.application_updates ? 'bg-blue-600' : 'bg-slate-200'
+                    prefs.application_updates ? 'bg-[#312e81]' : 'bg-slate-200'
                   }`}
                 >
                   <span
@@ -194,7 +194,7 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => setPrefs((prev) => ({ ...prev, reminder_alerts: !prev.reminder_alerts }))}
                   className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                    prefs.reminder_alerts ? 'bg-blue-600' : 'bg-slate-200'
+                    prefs.reminder_alerts ? 'bg-[#312e81]' : 'bg-slate-200'
                   }`}
                 >
                   <span
@@ -218,7 +218,7 @@ export default function SettingsPage() {
             )}
             <Button
               onClick={handleSave}
-              className="gap-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs h-9 rounded-lg"
+              className="gap-2 bg-[#312e81] hover:bg-[#1e1b4b] text-white font-medium text-xs h-9 rounded-lg"
             >
               <Save className="w-4 h-4" /> Save settings
             </Button>

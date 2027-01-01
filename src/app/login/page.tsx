@@ -42,187 +42,45 @@ function LoginForm() {
 
   const routeUserAfterAuth = async (userEmail?: string, orgId?: string, roleOverride?: string) => {
     if (redirectingToRole.current) return;
+    redirectingToRole.current = true;
 
-    const cachedOrgId = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
-
-    let role = (roleOverride || (user as any)?.role || (user as any)?.user_metadata?.role || '').toLowerCase();
-    const emailToCheck = (userEmail || user?.email || '').trim().toLowerCase();
-    let effectiveOrgId = orgId || cachedOrgId;
-
-    const fetchMeWithAuth = async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const headers: Record<string, string> = {};
-        if (session?.access_token) {
-          headers['Authorization'] = `Bearer ${session.access_token}`;
-        }
-        const res = await fetch('/api/v1/auth/me', { headers });
-        if (res.ok) {
-          return await res.json();
-        }
-      } catch (err) {
-        console.warn('Error fetching auth me:', err);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const headers: Record<string, string> = {};
+      if (session?.access_token) {
+        headers['Authorization'] = `Bearer ${session.access_token}`;
       }
-      return null;
-    };
-
-    // Always resolve authoritative role & first_login_done via /api/v1/auth/me
-    const meData = emailToCheck && emailToCheck !== 'shadmannc0516@gmail.com' ? await fetchMeWithAuth() : null;
-    if (meData?.user?.first_login_done === false) {
-      router.push('/auth/reset-password?forced=1');
-      return;
-    }
-
-    if (!role && emailToCheck && emailToCheck !== 'shadmannc0516@gmail.com') {
-      if (meData?.user?.role) {
-        role = meData.user.role.toLowerCase();
-        if (typeof window !== 'undefined') localStorage.setItem('user_role', role);
-      }
-      if (meData?.organization?.id) {
-        effectiveOrgId = meData.organization.id;
-        if (typeof window !== 'undefined' && effectiveOrgId) localStorage.setItem('org_id', effectiveOrgId);
-      }
-
-      if (!role) {
-        router.push('/auth/choose-role');
-        return;
-      }
-    }
-
-    if (redirectTo && redirectTo.startsWith('/')) {
-      const allowRedirect =
-        role === 'super-admin' ||
-        role === 'super_admin' ||
-        (role === 'mentor' && redirectTo.startsWith('/mentor')) ||
-        ((role === 'startup' || role === 'founder') && (redirectTo.startsWith('/startup') || redirectTo.startsWith('/programs'))) ||
-        (['admin', 'incubator_admin', 'incubator'].includes(role) && redirectTo.startsWith('/incubator'));
-      if (allowRedirect) {
-        router.push(redirectTo);
-        return;
-      }
-    }
-
-    if (emailToCheck) {
-      // 1. Super Admin account routing
-      if (
-        emailToCheck === 'shadmannc0516@gmail.com' ||
-        role === 'super-admin' ||
-        role === 'super_admin'
-      ) {
-        router.push('/super-admin/dashboard');
-        return;
-      }
-
-      // 2. Incubator admin routing (connect to incubator dashboard, separate from super-admin)
-      const isIncubatorRole =
-        role === 'admin' ||
-        role === 'incubator_admin' ||
-        role === 'incubator';
-
-      let effectiveOrgId = orgId || (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null);
-
-      if (isIncubatorRole) {
-        if (!effectiveOrgId) {
-          const meData = await fetchMeWithAuth();
-          if (meData?.organization?.id) {
-            effectiveOrgId = meData.organization.id;
-            if (typeof window !== 'undefined' && effectiveOrgId) localStorage.setItem('org_id', effectiveOrgId);
-          }
-        }
-        router.push(effectiveOrgId ? `/incubator?org=${effectiveOrgId}` : '/incubator');
-        return;
-      }
-
-      if (role === 'mentor') {
-        try {
-          const { data: { session } } = await supabase.auth.getSession();
-          const mRes = await fetch('/api/v1/mentors/apply', {
-            headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
-          });
-          if (mRes.ok) {
-            const mData = await mRes.json();
-            router.push(mData?.existingApplication ? '/mentor/dashboard' : '/mentor/application-form');
-            return;
-          }
-        } catch {
-          // fallback below
-        }
-        router.push('/mentor/dashboard');
-        return;
-      }
-
-      // 3. Check if user owns an incubator organization in database
-      try {
-        const meRes = await fetch('/api/v1/auth/me');
-        const meData = await meRes.json();
-        if (meData?.organization?.id) {
-          if (typeof window !== 'undefined') localStorage.setItem('org_id', meData.organization.id);
-          router.push(`/incubator?org=${meData.organization.id}`);
-          return;
-        }
-      } catch (e) {
-        // Fallback to startup application checks
-      }
-
-      // 4. Startup routing: check if user has an active startup record
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const headers: Record<string, string> = {};
-        if (session?.access_token) {
-          headers['Authorization'] = `Bearer ${session.access_token}`;
-        }
-        const res = await fetch('/api/v1/startups/me', { headers });
+      const res = await fetch('/api/v1/auth/bootstrap', { headers });
+      if (res.ok) {
         const data = await res.json();
-
-        if (res.ok && data?.has_assigned_dashboard && data?.startup?.id) {
-          // If founder has multiple startups, send to choose-startup
-          try {
-            const fsRes = await fetch('/api/founder/startups', { headers });
-            if (fsRes.ok) {
-              const fsData = await fsRes.json();
-              if ((fsData?.startups?.length || 0) >= 2 || (fsData?.total || 0) >= 2) {
-                router.push('/choose-startup');
-                return;
-              }
-            }
-          } catch {}
-
-          if (typeof window !== 'undefined' && data.startup.organization_id) {
-            localStorage.setItem('org_id', data.startup.organization_id);
-          }
-
-          // Check if startup track (software, hardware, or both) has been selected
-          const existingTrack =
-            data.startup.track ||
-            data.application?.form_data?.startup_track ||
-            (session?.user as any)?.user_metadata?.startup_track ||
-            (typeof window !== 'undefined' ? localStorage.getItem('startup_track') : null);
-
-          if (!existingTrack) {
-            router.push('/choose-role');
-            return;
-          }
-
-          router.push('/startup/dashboard');
-          return;
+        const role = (data?.user?.role || roleOverride || '').toLowerCase();
+        if (role && typeof window !== 'undefined') localStorage.setItem('user_role', role);
+        if (data?.user?.organization_id && typeof window !== 'undefined') {
+          localStorage.setItem('org_id', data.user.organization_id);
         }
 
-        // If no active startup record, redirect strictly to the Review page
-        router.push('/programs/preincubator/status');
-        return;
-      } catch (e) {
-        console.warn('Startup check error on login:', e);
-        router.push('/programs/preincubator/status');
+        let target: string = data?.redirect_to || '/programs/preincubator/status';
+        if (data?.user?.first_login_done !== false && redirectTo && redirectTo.startsWith('/')) {
+          const allowRedirect =
+            role === 'super-admin' ||
+            role === 'super_admin' ||
+            (role === 'mentor' && redirectTo.startsWith('/mentor')) ||
+            (role === 'investor' && redirectTo.startsWith('/investor')) ||
+            ((role === 'startup' || role === 'founder') && (redirectTo.startsWith('/startup') || redirectTo.startsWith('/programs') || redirectTo.startsWith('/choose-startup'))) ||
+            (['admin', 'incubator_admin', 'incubator'].includes(role) && redirectTo.startsWith('/incubator'));
+          if (allowRedirect) target = redirectTo;
+        }
+        router.replace(target);
         return;
       }
-    }
+    } catch {}
 
-    // Default fallback
-    router.push('/programs/preincubator/status');
+    redirectingToRole.current = false;
   };
 
-  // Redirect if already logged in
+  // Redirect if already logged in (skip when bounced back with ?next= to avoid localStorage vs cookie 307 loops)
   useEffect(() => {
+    if (redirectTo) return;
     if (user && !isLoading && !authLoading && !redirectingToRole.current) {
       routeUserAfterAuth(user.email, undefined, (user as any)?.role);
     }
@@ -230,52 +88,58 @@ function LoginForm() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    redirectingToRole.current = true;
     setIsLoading(true);
     setError(null);
-    const res = await login(email, password);
+    try {
+      const res = await login(email, password);
 
-    if (res.success) {
-      redirectingToRole.current = true;
-      if ((res.user as any)?.first_login_done === false || res.redirect_to?.startsWith('/auth/reset-password')) {
-        router.push('/auth/reset-password?forced=1');
-        return;
-      }
-      const userRole = (res.user?.role || '').toLowerCase();
-      const isStaffOrAdmin =
-        userRole === 'admin' ||
-        userRole === 'incubator' ||
-        userRole === 'incubator_admin' ||
-        userRole === 'super-admin' ||
-        userRole === 'super_admin' ||
-        userRole === 'organization';
-
-      let targetDestination = res.redirect_to || '/programs/preincubator/status';
-      if (redirectTo && redirectTo.startsWith('/')) {
-        const isAllowedForRole =
+      if (res.success) {
+        if ((res.user as any)?.first_login_done === false || res.redirect_to?.startsWith('/auth/reset-password')) {
+          router.replace('/auth/reset-password?forced=1');
+          return;
+        }
+        const userRole = (res.user?.role || '').toLowerCase();
+        const isStaffOrAdmin =
+          userRole === 'admin' ||
+          userRole === 'incubator' ||
+          userRole === 'incubator_admin' ||
           userRole === 'super-admin' ||
           userRole === 'super_admin' ||
-          (isStaffOrAdmin && redirectTo.startsWith('/incubator')) ||
-          (userRole === 'mentor' && redirectTo.startsWith('/mentor')) ||
-          (userRole === 'investor' && redirectTo.startsWith('/investor')) ||
-          ((userRole === 'startup' || userRole === 'founder') &&
-            (redirectTo.startsWith('/startup') || redirectTo.startsWith('/programs') || redirectTo.startsWith('/choose-startup')));
-        if (isAllowedForRole) {
-          targetDestination = redirectTo;
+          userRole === 'organization';
+
+        let targetDestination = res.redirect_to || '/programs/preincubator/status';
+        if (redirectTo && redirectTo.startsWith('/')) {
+          const isAllowedForRole =
+            userRole === 'super-admin' ||
+            userRole === 'super_admin' ||
+            (isStaffOrAdmin && redirectTo.startsWith('/incubator')) ||
+            (userRole === 'mentor' && redirectTo.startsWith('/mentor')) ||
+            (userRole === 'investor' && redirectTo.startsWith('/investor')) ||
+            ((userRole === 'startup' || userRole === 'founder') &&
+              (redirectTo.startsWith('/startup') || redirectTo.startsWith('/programs') || redirectTo.startsWith('/choose-startup')));
+          if (isAllowedForRole) {
+            targetDestination = redirectTo;
+          }
         }
+        router.replace(targetDestination);
+        return;
+      } else if (res.code === 'ROLE_NOT_SELECTED') {
+        setIsLoading(false);
+        router.replace(res.next_step || '/auth/choose-role');
+        return;
+      } else if (res.error?.includes('verify')) {
+        setError(res.error || 'Please verify your email before logging in');
+      } else {
+        setError(res.error || 'Invalid credentials');
       }
-      router.push(targetDestination);
-      return;
-    } else if (res.code === 'ROLE_NOT_SELECTED') {
-      redirectingToRole.current = true;
+      redirectingToRole.current = false;
+    } catch (err: any) {
+      redirectingToRole.current = false;
+      setError(err?.message || 'Invalid credentials');
+    } finally {
       setIsLoading(false);
-      window.location.replace(res.next_step || '/auth/choose-role');
-      return;
-    } else if (res.error?.includes('verify')) {
-      setError(res.error || 'Please verify your email before logging in');
-    } else {
-      setError(res.error || 'Invalid credentials');
     }
-    setIsLoading(false);
   };
 
   const handleGoogleLogin = async () => {

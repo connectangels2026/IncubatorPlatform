@@ -74,6 +74,10 @@ export function StartupProfileEdit({
   const [teamList, setTeamList] = useState<TeamMember[]>(initialTeam);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const stageLower = String(formData.stage || '').trim().toLowerCase();
+  const isIdeaStage = stageLower === 'idea';
+  const isMvpStage = stageLower === 'mvp';
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target;
     setFormData((prev) => ({
@@ -142,11 +146,15 @@ export function StartupProfileEdit({
         market: formData.target_market.trim(),
         business_model: formData.business_model.trim(),
         revenue_model: formData.revenue_model.trim(),
-        mrr: Number(formData.mrr) || 0,
-        arr: (Number(formData.mrr) || 0) * 12,
-        monthly_revenue: Number(formData.mrr) || 0,
-        annual_revenue: (Number(formData.mrr) || 0) * 12,
-        revenue: Number(formData.mrr) || 0,
+        ...(!isIdeaStage
+          ? {
+              mrr: Number(formData.mrr) || 0,
+              arr: (Number(formData.mrr) || 0) * 12,
+              monthly_revenue: Number(formData.mrr) || 0,
+              annual_revenue: (Number(formData.mrr) || 0) * 12,
+              revenue: Number(formData.mrr) || 0,
+            }
+          : {}),
         funding_raised: Number(formData.funding_raised) || 0,
         funding: `$${(Number(formData.funding_raised) || 0).toLocaleString()}`,
         customer_count: Number(formData.customer_count) || 0,
@@ -395,18 +403,22 @@ export function StartupProfileEdit({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Monthly MRR ($)</label>
-            <input
-              type="number"
-              name="mrr"
-              min="0"
-              value={formData.mrr}
-              onChange={handleInputChange}
-              className="w-full text-xs px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none transition"
-              placeholder="50000"
-            />
-          </div>
+          {!isIdeaStage && (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Monthly MRR ($){isMvpStage ? ' (optional, if any)' : ''}
+              </label>
+              <input
+                type="number"
+                name="mrr"
+                min="0"
+                value={formData.mrr}
+                onChange={handleInputChange}
+                className="w-full text-xs px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 outline-none transition"
+                placeholder="50000"
+              />
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">Funding Raised ($)</label>

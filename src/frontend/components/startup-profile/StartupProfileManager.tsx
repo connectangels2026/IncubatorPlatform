@@ -48,6 +48,23 @@ import { mutate as globalMutate } from 'swr';
 import StartupLogo, { LOGO_SWATCH_COLORS, getDerivedColor, getDerivedInitials } from '@/frontend/components/ui/StartupLogo';
 import { FileViewerModal } from '@/frontend/components/common/FileViewerModal';
 
+const MANDATORY_FIELDS: ReadonlyArray<{ key: string; label: string; section: string }> = [
+  { key: 'startup_name', label: 'Startup Name', section: 'basic' },
+  { key: 'sector', label: 'Industry Sector', section: 'basic' },
+  { key: 'founded_date', label: 'Founded Date', section: 'basic' },
+  { key: 'tagline', label: 'Elevator Tagline', section: 'basic' },
+  { key: 'problem_statement', label: 'Problem Statement', section: 'overview' },
+  { key: 'solution_description', label: 'Solution Description', section: 'overview' },
+  { key: 'founder_name', label: 'Founder Name', section: 'team' },
+  { key: 'founder_email', label: 'Founder Email', section: 'team' },
+  { key: 'founder_phone', label: 'Founder Phone', section: 'team' },
+];
+
+const isFieldEmpty = (obj: any, key: string): boolean => {
+  const raw = key === 'startup_name' ? (obj?.startup_name ?? obj?.name) : obj?.[key];
+  return raw === null || raw === undefined || String(raw).trim() === '';
+};
+
 const SCOPE_LABELS: Record<string, string> = {
   lab: 'Lab & equipment',
   mentors: 'Mentors',
@@ -135,6 +152,19 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
   };
 
   const handleSaveSection = async (section: string) => {
+    const missingInSection = MANDATORY_FIELDS.filter(
+      (f) => f.section === section && isFieldEmpty(formData, f.key)
+    );
+    if (missingInSection.length > 0) {
+      showToast(`Please add: ${missingInSection.map((f) => f.label).join(', ')}`, 'error');
+      const first = missingInSection[0];
+      setTimeout(() => {
+        const el = document.getElementById(`field-${first.key}`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el?.focus();
+      }, 30);
+      return;
+    }
     setIsSaving(true);
     try {
       // Build section-specific payload
@@ -184,9 +214,11 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
           setIsSaving(false);
           return;
         }
-        payload.mrr = Number(formData.mrr) || 0;
-        payload.monthly_revenue = Number(formData.monthly_revenue) || 0;
-        payload.annual_revenue = Number(formData.annual_revenue) || (Number(formData.monthly_revenue) || 0) * 12;
+        if (String(formData.stage ?? startup?.stage ?? '').trim().toLowerCase() !== 'idea') {
+          payload.mrr = Number(formData.mrr) || 0;
+          payload.monthly_revenue = Number(formData.monthly_revenue) || 0;
+          payload.annual_revenue = Number(formData.annual_revenue) || (Number(formData.monthly_revenue) || 0) * 12;
+        }
         payload.funding_raised = Number(formData.funding_raised) || 0;
         payload.customer_count = Number(formData.customer_count) || 0;
       } else if (section === 'documents') {
@@ -200,30 +232,50 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
       }
 
       const endpoint = startup?.id ? `/startups/${startup.id}` : '/startups/me';
-      const res = await apiClient.put(endpoint, payload);
+      const previousStartup = startup;
+      const optimisticStartup = { ...startup, ...payload };
 
-      if (res.data?.success && (res.data?.startup || res.data?.data)) {
-        const updatedStartup = res.data.startup || res.data.data;
-        setStartup(updatedStartup);
-        setFormData(updatedStartup);
-        onStartupUpdate?.(updatedStartup);
+      // Optimistic update: reflect changes immediately while syncing with backend
+      setStartup(optimisticStartup);
+      setFormData(optimisticStartup);
+      onStartupUpdate?.(optimisticStartup);
+      globalMutate('/startups/me', optimisticStartup, false);
+      if (optimisticStartup?.id) {
+        globalMutate(`/startups/${optimisticStartup.id}`, optimisticStartup, false);
+      }
+      setSaveSuccessSection(section);
+      setTimeout(() => setSaveSuccessSection(null), 2000);
+      setActiveEditingSection(null);
+      showToast('Saved! Syncing in background…', 'success');
 
-        // Update global SWR cache across views
-        globalMutate('/startups/me', updatedStartup, false);
-        if (updatedStartup?.id) {
-          globalMutate(`/startups/${updatedStartup.id}`, updatedStartup, false);
-        }
+      try {
+        const res = await apiClient.put(endpoint, payload);
+        if (res.data?.success && (res.data?.startup || res.data?.data)) {
+          const updatedStartup = res.data.startup || res.data.data;
+          setStartup(updatedStartup);
+          setFormData(updatedStartup);
+          onStartupUpdate?.(updatedStartup);
 
-        setSaveSuccessSection(section);
-        setTimeout(() => setSaveSuccessSection(null), 2500);
-        showToast('Section updated and saved successfully!', 'success');
-        if (section !== 'documents') {
-          setActiveEditingSection(null);
+          globalMutate('/startups/me', updatedStartup, false);
+          if (updatedStartup?.id) {
+            globalMutate(`/startups/${updatedStartup.id}`, updatedStartup, false);
+          }
+          showToast('Section updated and saved successfully!', 'success');
         } else {
-          setTimeout(() => setActiveEditingSection(null), 1200);
+          throw new Error(res.data?.error || 'Failed to update startup section');
         }
-      } else {
-        throw new Error(res.data?.error || 'Failed to update startup section');
+      } catch (syncErr: any) {
+        // Roll back optimistic state on server failure
+        setStartup(previousStartup);
+        setFormData(previousStartup);
+        onStartupUpdate?.(previousStartup);
+        globalMutate('/startups/me', previousStartup, false);
+        if (previousStartup?.id) {
+          globalMutate(`/startups/${previousStartup.id}`, previousStartup, false);
+        }
+        setActiveEditingSection(section);
+        const msg = syncErr?.response?.data?.error || syncErr.message || 'Error updating section';
+        showToast(msg, 'error');
       }
     } catch (err: any) {
       const msg = err?.response?.data?.error || err.message || 'Error updating section';
@@ -281,6 +333,33 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
+
+  const liveData = activeEditingSection ? formData : startup;
+  const missingMandatoryFields = MANDATORY_FIELDS.filter((f) => isFieldEmpty(liveData, f.key));
+  const sectionsWithMissing = new Set(missingMandatoryFields.map((f) => f.section));
+
+  const jumpToField = (section: string, key: string) => {
+    if (!isReadOnly && activeEditingSection !== section) {
+      handleStartEdit(section);
+    }
+    setActiveSection(section);
+    setTimeout(() => {
+      const el = document.getElementById(`field-${key}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+      } else {
+        scrollToSection(section);
+      }
+    }, 60);
+  };
+
+  const mandatoryInputClass = (key: string) =>
+    `w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 ${
+      isFieldEmpty(formData, key)
+        ? 'border-rose-500 focus:ring-rose-500 bg-rose-50/30'
+        : 'border-slate-300 focus:ring-blue-500'
+    }`;
 
   const [activeSection, setActiveSection] = useState<string>('basic');
 
@@ -371,6 +450,29 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
       {/* Dynamic Profile Completeness Widget */}
       <ProfileCompletionWidget startup={startup} onFocusSection={scrollToSection} />
 
+      {/* Live Mandatory Fields Summary */}
+      {!isReadOnly && missingMandatoryFields.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 flex flex-wrap items-center gap-1.5"
+        >
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span className="font-semibold">Please add:</span>
+          {missingMandatoryFields.map((f, idx) => (
+            <React.Fragment key={f.key}>
+              <button
+                type="button"
+                onClick={() => jumpToField(f.section, f.key)}
+                className="font-semibold text-rose-700 underline underline-offset-2 hover:text-rose-900 cursor-pointer"
+              >
+                {f.label}
+              </button>
+              {idx < missingMandatoryFields.length - 1 && <span>,</span>}
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+
       {/* 2-Column Layout: Left Sticky Navigation + Right Divider Sections */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-2">
         {/* Sticky Left Section Nav */}
@@ -396,13 +498,19 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
                   setActiveSection(item.id);
                   scrollToSection(item.id);
                 }}
-                className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition cursor-pointer ${
+                className={`w-full text-left px-3 py-1.5 rounded-lg text-xs transition cursor-pointer flex items-center justify-between ${
                   activeSection === item.id
                     ? 'bg-blue-50 font-semibold text-blue-600'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70 font-medium'
                 }`}
               >
-                {item.label}
+                <span>{item.label}</span>
+                {sectionsWithMissing.has(item.id) && (
+                  <span
+                    aria-label="Has missing required fields"
+                    className="w-2 h-2 rounded-full bg-rose-500 shrink-0"
+                  />
+                )}
               </button>
             ))}
           </div>
@@ -418,7 +526,10 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
                   <Building2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Basic information</h3>
+                  <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                    Basic information
+                    {sectionsWithMissing.has('basic') && <span className="w-2 h-2 rounded-full bg-rose-500" aria-label="Missing required fields" />}
+                  </h3>
                   <p className="text-xs text-slate-500 font-normal">Core company identity, stage, branding, and web presence.</p>
                 </div>
               </div>
@@ -437,22 +548,32 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
           <div className="space-y-4 pt-2">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Startup Name *</label>
+                <label htmlFor="field-startup_name" className="block text-xs font-bold text-slate-700 mb-1">
+                  Startup Name <span className="text-rose-600">*</span>
+                </label>
                 <input
+                  id="field-startup_name"
                   type="text"
                   value={formData.startup_name || formData.name || ''}
                   onChange={(e) => handleFieldChange('startup_name', e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className={mandatoryInputClass('startup_name')}
                   placeholder="e.g. Acme Innovations"
                 />
+                {isFieldEmpty(formData, 'startup_name') && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">Required</p>
+                )}
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Industry Sector *</label>
+                <label htmlFor="field-sector" className="block text-xs font-bold text-slate-700 mb-1">
+                  Industry Sector <span className="text-rose-600">*</span>
+                </label>
                 <select
-                  value={formData.sector || 'Technology'}
+                  id="field-sector"
+                  value={formData.sector || ''}
                   onChange={(e) => handleFieldChange('sector', e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  className={`${mandatoryInputClass('sector')} bg-white`}
                 >
+                  <option value="">Select sector</option>
                   <option value="Technology">Technology</option>
                   <option value="AI & Machine Learning">AI & Machine Learning</option>
                   <option value="FinTech">FinTech</option>
@@ -465,6 +586,9 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
                   <option value="Consumer">Consumer</option>
                   <option value="Other">Other</option>
                 </select>
+                {isFieldEmpty(formData, 'sector') && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">Required</p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -485,13 +609,19 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Founded Date</label>
+                <label htmlFor="field-founded_date" className="block text-xs font-bold text-slate-700 mb-1">
+                  Founded Date <span className="text-rose-600">*</span>
+                </label>
                 <input
+                  id="field-founded_date"
                   type="date"
                   value={formData.founded_date ? formData.founded_date.split('T')[0] : ''}
                   onChange={(e) => handleFieldChange('founded_date', e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className={mandatoryInputClass('founded_date')}
                 />
+                {isFieldEmpty(formData, 'founded_date') && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">Required</p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Website URL</label>
@@ -504,14 +634,20 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-700 mb-1">Elevator Tagline</label>
+                <label htmlFor="field-tagline" className="block text-xs font-bold text-slate-700 mb-1">
+                  Elevator Tagline <span className="text-rose-600">*</span>
+                </label>
                 <input
+                  id="field-tagline"
                   type="text"
                   value={formData.tagline || ''}
                   onChange={(e) => handleFieldChange('tagline', e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className={mandatoryInputClass('tagline')}
                   placeholder="e.g. Next-generation AI copilot for hardware lab engineering"
                 />
+                {isFieldEmpty(formData, 'tagline') && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">Required</p>
+                )}
               </div>
               <div className="sm:col-span-2 space-y-3">
                 <div className="flex items-center justify-between">
@@ -754,7 +890,10 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
                   <Target className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Executive overview</h3>
+                  <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                    Executive overview
+                    {sectionsWithMissing.has('overview') && <span className="w-2 h-2 rounded-full bg-rose-500" aria-label="Missing required fields" />}
+                  </h3>
                   <p className="text-xs text-slate-500 font-normal">Problem statement, solution pitch, target audience, and summary.</p>
                 </div>
               </div>
@@ -782,24 +921,36 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Problem Statement</label>
+              <label htmlFor="field-problem_statement" className="block text-xs font-bold text-slate-700 mb-1">
+                Problem Statement <span className="text-rose-600">*</span>
+              </label>
               <textarea
+                id="field-problem_statement"
                 rows={3}
                 value={formData.problem_statement || ''}
                 onChange={(e) => handleFieldChange('problem_statement', e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className={mandatoryInputClass('problem_statement')}
                 placeholder="What critical pain point does your customer experience?"
               />
+              {isFieldEmpty(formData, 'problem_statement') && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">Required</p>
+              )}
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Solution Description / Unique Value Prop</label>
+              <label htmlFor="field-solution_description" className="block text-xs font-bold text-slate-700 mb-1">
+                Solution Description / Unique Value Prop <span className="text-rose-600">*</span>
+              </label>
               <textarea
+                id="field-solution_description"
                 rows={3}
                 value={formData.solution_description || ''}
                 onChange={(e) => handleFieldChange('solution_description', e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className={mandatoryInputClass('solution_description')}
                 placeholder="How does your product solve this pain point 10x better than existing alternatives?"
               />
+              {isFieldEmpty(formData, 'solution_description') && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">Required</p>
+              )}
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Target Market & Customer Profile</label>
@@ -860,7 +1011,10 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
                   <Users className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Team &amp; leadership</h3>
+                  <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                    Team &amp; leadership
+                    {sectionsWithMissing.has('team') && <span className="w-2 h-2 rounded-full bg-rose-500" aria-label="Missing required fields" />}
+                  </h3>
                   <p className="text-xs text-slate-500 font-normal">Primary founder details, co-founders roster, and team members.</p>
                 </div>
               </div>
@@ -879,32 +1033,50 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
           <div className="space-y-5 pt-2">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Founder Full Name *</label>
+                <label htmlFor="field-founder_name" className="block text-xs font-bold text-slate-700 mb-1">
+                  Founder Full Name <span className="text-rose-600">*</span>
+                </label>
                 <input
+                  id="field-founder_name"
                   type="text"
                   value={formData.founder_name || ''}
                   onChange={(e) => handleFieldChange('founder_name', e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className={mandatoryInputClass('founder_name')}
                 />
+                {isFieldEmpty(formData, 'founder_name') && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">Required</p>
+                )}
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Founder Email</label>
+                <label htmlFor="field-founder_email" className="block text-xs font-bold text-slate-700 mb-1">
+                  Founder Email <span className="text-rose-600">*</span>
+                </label>
                 <input
+                  id="field-founder_email"
                   type="email"
                   value={formData.founder_email || ''}
                   onChange={(e) => handleFieldChange('founder_email', e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className={mandatoryInputClass('founder_email')}
                 />
+                {isFieldEmpty(formData, 'founder_email') && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">Required</p>
+                )}
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Founder Phone</label>
+                <label htmlFor="field-founder_phone" className="block text-xs font-bold text-slate-700 mb-1">
+                  Founder Phone <span className="text-rose-600">*</span>
+                </label>
                 <input
+                  id="field-founder_phone"
                   type="tel"
                   value={formData.founder_phone || ''}
                   onChange={(e) => handleFieldChange('founder_phone', e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className={mandatoryInputClass('founder_phone')}
                   placeholder="+91 98765 43210"
                 />
+                {isFieldEmpty(formData, 'founder_phone') && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600">Required</p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Total Team Size</label>
@@ -1218,28 +1390,41 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
             {activeEditingSection === 'financials' ? (
               <div className="space-y-4 pt-2">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Monthly recurring revenue ($)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={formData.mrr !== undefined ? formData.mrr : 0}
-                      onChange={(e) => handleFieldChange('mrr', e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Monthly revenue ($)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={formData.monthly_revenue !== undefined ? formData.monthly_revenue : 0}
-                      onChange={(e) => handleFieldChange('monthly_revenue', e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
+                  {(() => {
+                    const stageLower = String(formData.stage ?? startup?.stage ?? '').trim().toLowerCase();
+                    if (stageLower === 'idea') return null;
+                    const optSuffix = stageLower === 'mvp' ? ' (optional, if any)' : '';
+                    return (
+                      <>
+                        <div>
+                          <label className="block text-xs font-medium text-slate-600 mb-1">
+                            Monthly recurring revenue ($){optSuffix}
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={formData.mrr !== undefined ? formData.mrr : 0}
+                            onChange={(e) => handleFieldChange('mrr', e.target.value)}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-slate-600 mb-1">
+                            Monthly revenue ($){optSuffix}
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={formData.monthly_revenue ?? ""}
+                            onChange={(e) => handleFieldChange('monthly_revenue', e.target.value)}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          />
+                        </div>
+                      </>
+                    );
+                  })()}
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1">
                       Total funding raised (₹ / $)

@@ -27,7 +27,7 @@ export default function ReportsPage() {
             {reports.map((r, i) => (
               <div key={i} className="bg-white rounded-xl border border-slate-200 p-5 flex items-center justify-between shadow-xs hover:border-slate-300 transition">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-lg bg-indigo-50 text-[#312e81] flex items-center justify-center shrink-0">
                     <FileText className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">

@@ -28,7 +28,7 @@ export default function SuperAdminSidebar() {
       icon: LayoutDashboard,
     },
     {
-      name: 'Applications Review',
+      name: 'Applications & Startups',
       href: '/super-admin/applications',
       icon: FileText,
       badge: 'Live',
@@ -103,21 +103,21 @@ export default function SuperAdminSidebar() {
                 <Link
                   key={item.name}
                   href={item.href}
-                  className={`group relative flex items-center h-11 rounded-xl text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                  className={`group relative flex items-center h-11 rounded-xl text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] ${
                     isActive
-                      ? 'bg-sky-50 text-sky-700 font-bold'
+                      ? 'bg-indigo-50 text-[#28227A] font-bold'
                       : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                   } ${isHovered ? 'px-3.5 justify-start' : 'justify-center px-0'}`}
                   title={item.name}
                 >
                   {/* Active Indicator Bar on Left */}
                   {isActive && (
-                    <span className="absolute left-1 top-1/2 -translate-y-1/2 w-1 h-5 bg-sky-500 rounded-r-full" />
+                    <span className="absolute left-1 top-1/2 -translate-y-1/2 w-1 h-5 bg-[#28227A] rounded-r-full" />
                   )}
 
                   <div className="flex items-center min-w-0">
                     <Icon
-                      className={`w-5 h-5 shrink-0 transition ${isActive ? 'text-sky-600' : 'text-slate-400 group-hover:text-slate-600'
+                      className={`w-5 h-5 shrink-0 transition ${isActive ? 'text-[#28227A]' : 'text-slate-400 group-hover:text-slate-600'
                         }`}
                     />
                     <span
@@ -156,7 +156,7 @@ export default function SuperAdminSidebar() {
           <button
             type="button"
             onClick={() => router.push('/super-admin/login')}
-            className={`group relative w-full py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-xs font-semibold text-slate-700 transition shadow-2xs flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer ${
+            className={`group relative w-full py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-xs font-semibold text-slate-700 transition shadow-2xs flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] cursor-pointer ${
               !isHovered ? 'px-0' : 'px-3'
             }`}
             title="Sign out"

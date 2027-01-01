@@ -456,13 +456,13 @@ export class StartupService {
   /**
    * Updates startup fields with strict server-side RBAC and activity logging
    */
-  static async updateStartup(id: string, fields: Record<string, any>, user: any): Promise<any> {
+  static async updateStartup(id: string, fields: Record<string, any>, user: any, existingStartup?: any): Promise<any> {
     if (!user) {
       throw new Error('Unauthorized: User authentication required');
     }
 
-    // 1. Fetch current startup state
-    const current = await this.getStartup(id, user);
+    // 1. Reuse pre-fetched startup state when provided (avoids duplicate SELECT *)
+    const current = existingStartup || (await this.getStartup(id, user));
     if (!current) {
       throw new Error('Startup not found');
     }
@@ -546,15 +546,33 @@ export class StartupService {
       cleanPayload.stage = normalizeStage(cleanPayload.stage);
     }
 
-    // Sync startup_name and name
-    if (cleanPayload.startup_name && !cleanPayload.name) {
-      cleanPayload.name = cleanPayload.startup_name;
-    } else if (cleanPayload.name && !cleanPayload.startup_name) {
+    // Sync `name` alias into canonical `startup_name` (avoid writing nonexistent `name` column / PGRST204 retry)
+    if (cleanPayload.name && !cleanPayload.startup_name) {
       cleanPayload.startup_name = cleanPayload.name;
     }
+    delete cleanPayload.name;
 
     if (Object.keys(cleanPayload).length === 0) {
       return current;
+    }
+
+    // Server-side guard: mandatory profile fields present in payload cannot be saved blank
+    const MANDATORY_PROFILE_FIELDS: Record<string, string> = {
+      startup_name: 'Startup Name',
+      sector: 'Industry Sector',
+      founded_date: 'Founded Date',
+      tagline: 'Elevator Tagline',
+      problem_statement: 'Problem Statement',
+      solution_description: 'Solution Description',
+      founder_name: 'Founder Name',
+      founder_email: 'Founder Email',
+      founder_phone: 'Founder Phone',
+    };
+    const missingMandatory = Object.entries(MANDATORY_PROFILE_FIELDS)
+      .filter(([key]) => key in cleanPayload && (cleanPayload[key] === null || cleanPayload[key] === undefined || String(cleanPayload[key]).trim() === ''))
+      .map(([, label]) => label);
+    if (missingMandatory.length > 0) {
+      throw new Error(`Required fields missing: ${missingMandatory.join(', ')}`);
     }
 
     const effectiveFunding = Number(
@@ -675,24 +693,30 @@ export class StartupService {
       throw error;
     }
 
-    // 4. Log change to organization_activity_log
+    // 4. Queue activity log write in background so response isn't blocked
+    const modifiedKeys = Object.keys(cleanPayload).filter((k) => k !== 'updated_at');
+    const logPayload = {
+      organization_id: current.organization_id,
+      action: 'startup_updated',
+      description: `${user.email || 'User'} updated ${modifiedKeys.join(', ')} on startup ${current.startup_name || current.name}`,
+      triggered_by: user.email || 'User',
+      triggered_by_id: user.id || null,
+      metadata: {
+        startup_id: current.id,
+        modified_fields: modifiedKeys,
+        role: isStaff ? 'incubator' : 'startup',
+        timestamp: new Date().toISOString(),
+      },
+    };
+    const writeLog = () =>
+      Promise.resolve(supabaseAdmin.from('organization_activity_log').insert(logPayload)).catch((logErr) =>
+        console.warn('Startup activity log warning:', logErr)
+      );
     try {
-      const modifiedKeys = Object.keys(cleanPayload).filter((k) => k !== 'updated_at');
-      await supabaseAdmin.from('organization_activity_log').insert({
-        organization_id: current.organization_id,
-        action: 'startup_updated',
-        description: `${user.email || 'User'} updated ${modifiedKeys.join(', ')} on startup ${current.startup_name || current.name}`,
-        triggered_by: user.email || 'User',
-        triggered_by_id: user.id || null,
-        metadata: {
-          startup_id: current.id,
-          modified_fields: modifiedKeys,
-          role: isStaff ? 'incubator' : 'startup',
-          timestamp: new Date().toISOString(),
-        },
-      });
-    } catch (logErr) {
-      console.warn('Startup activity log warning:', logErr);
+      const { after } = await import('next/server');
+      after(writeLog);
+    } catch {
+      void writeLog();
     }
 
     return updated;

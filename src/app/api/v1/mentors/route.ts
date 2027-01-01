@@ -3,6 +3,14 @@ import { verifyAuth } from '@/backend/middleware/auth';
 import { requireOrg } from '@/backend/middleware/tenant';
 import { handleApiError } from '@/backend/middleware/errorHandler';
 import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
+import {
+  DEFAULT_TIMEZONE,
+  computeMonthlyTargetHours,
+  computeWeeklyTargetHours,
+  getNowPartsInTimezone,
+  getOpenSlotsThisWeek,
+  normalizeWeeklyRanges,
+} from '@/shared/mentorAvailability';
 
 const DEFAULT_ORG_ID = '6f0ac9a7-4c1d-48df-81ba-f9d34f1eb279';
 const isValidUUID = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
@@ -65,7 +73,7 @@ export async function GET(req: NextRequest) {
       query,
       supabaseAdmin
         .from('mentorship_sessions')
-        .select('id, mentor_id, startup_id, scheduled_date, start_time, end_time, duration_minutes, status, startup_rating')
+        .select('id, mentor_id, startup_id, session_title, scheduled_date, start_time, end_time, duration_minutes, status, startup_rating, startup_feedback')
         .eq('organization_id', realOrgId),
       supabaseAdmin
         .from('startup_mentors')
@@ -118,9 +126,8 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Compute per-mentor and org-wide real aggregates from DB rows
-    const todayIso = new Date().toISOString().split('T')[0];
-    const monthPrefix = todayIso.slice(0, 7);
+    // Compute per-mentor and org-wide real aggregates from DB rows in Asia/Kolkata
+    const { todayIso, year: curYear, month: curMonth, monthPrefix } = getNowPartsInTimezone(DEFAULT_TIMEZONE);
     const allSessions = sessionsRes.data || [];
     const allAllocs = allocationsRes.data || [];
 
@@ -176,26 +183,96 @@ export async function GET(req: NextRequest) {
           ? Number((ratingVals.reduce((a, b) => a + b, 0) / ratingVals.length).toFixed(1))
           : 0;
 
-      const weeklyGrid = m.availability_json?.weekly_grid || {};
-      const weeklySlotCount = Object.values(weeklyGrid).reduce(
-        (acc: number, arr: any) => acc + (Array.isArray(arr) ? arr.length : 0),
-        0
-      );
-      const openSlotsCount = m.is_available && m.is_active ? Math.max(0, weeklySlotCount - upcomingSessions.length) : 0;
+      const tz = m.timezone || DEFAULT_TIMEZONE;
+      const weeklyRanges = normalizeWeeklyRanges(m);
+      const overrides = Array.isArray(m.availability_overrides)
+        ? m.availability_overrides
+        : Array.isArray(m.availability_json?.availability_overrides)
+        ? m.availability_json.availability_overrides
+        : [];
+      const durationMin = Number(m.session_duration || m.availability_json?.session_duration || 45);
+      const bufferMin = Number(m.buffer_minutes ?? m.availability_json?.buffer_minutes ?? 15);
+      const maxPerDay = Number(m.max_sessions_per_day || m.availability_json?.max_sessions_per_day || 4);
+
+      const monthlyTargetHours = computeMonthlyTargetHours({
+        year: curYear,
+        month: curMonth,
+        timezone: tz,
+        weeklyRanges,
+        overrides,
+      });
+      const weeklyTargetHours = computeWeeklyTargetHours({
+        timezone: tz,
+        weeklyRanges,
+        overrides,
+      });
+
+      const openSlotsCount =
+        m.is_available && m.is_active
+          ? getOpenSlotsThisWeek({
+              timezone: tz,
+              weeklyRanges,
+              overrides,
+              durationMin,
+              bufferMin,
+              maxPerDay,
+              bookedSessions: mSessions.map((s: any) => ({
+                scheduled_date: String(s.scheduled_date || '').slice(0, 10),
+                start_time: String(s.start_time || '').slice(0, 5),
+                end_time: String(s.end_time || s.start_time || '').slice(0, 5),
+                status: s.status,
+              })),
+            }).total
+          : 0;
+
       const matchedList = matchedByMentor.get(m.id) || [];
+      const reviews = hideOtherRatings
+        ? []
+        : mSessions
+            .filter((s: any) => Number(s.startup_rating) >= 1 && Number(s.startup_rating) <= 5)
+            .sort((a: any, b: any) => String(b.scheduled_date || '').localeCompare(String(a.scheduled_date || '')))
+            .slice(0, 5)
+            .map((s: any) => ({
+              rating: Number(s.startup_rating),
+              comment: s.startup_feedback || '',
+              date: String(s.scheduled_date || '').slice(0, 10),
+            }));
+
+      const upcomingList = upcomingSessions
+        .slice()
+        .sort((a: any, b: any) =>
+          `${a.scheduled_date} ${a.start_time}`.localeCompare(`${b.scheduled_date} ${b.start_time}`)
+        )
+        .slice(0, 8)
+        .map((s: any) => ({
+          id: s.id,
+          date: String(s.scheduled_date || '').slice(0, 10),
+          startTime: String(s.start_time || '').slice(0, 5),
+          endTime: s.end_time ? String(s.end_time).slice(0, 5) : undefined,
+          title: s.session_title || 'Mentorship Session',
+          status: s.status,
+        }));
 
       return {
         ...m,
         average_rating: avgRating,
         total_reviews: hideOtherRatings ? 0 : ratingVals.length,
+        reviews,
         sessions_count: activeMonthSessions.length,
         upcoming_count: upcomingSessions.length,
+        upcoming_sessions: upcomingList,
         completed_sessions_count: completedSessions.length,
         completed_hours: Number((completedMin / 60).toFixed(1)),
         open_slots_count: openSlotsCount,
+        monthly_target_hours: monthlyTargetHours,
+        weekly_target_hours: weeklyTargetHours,
+        weekly_ranges: weeklyRanges,
+        session_duration: durationMin,
+        buffer_minutes: bufferMin,
+        max_sessions_per_day: maxPerDay,
         matched_startups: matchedList,
         matched_count: matchedList.length,
-        max_hours_per_month: m.availability_hours_per_month || 10,
+        max_hours_per_month: monthlyTargetHours,
         company: m.company_background || '',
         title: m.job_title || m.availability_json?.job_title || '',
       };
@@ -251,40 +328,70 @@ export async function POST(req: NextRequest) {
 
     const {
       user_id,
+      email,
       mentor_type,
       expertise_areas,
       primary_expertise,
       specialization_details,
       bio,
       company_background,
+      company,
+      title,
       years_of_experience,
       availability_hours_per_month,
+      max_hours_per_month,
+      linkedin_url,
     } = body;
 
-    if (!user_id) {
-      return NextResponse.json({ error: 'Validation Error: user_id is required' }, { status: 400 });
+    let resolvedUserId = user_id;
+    let targetUser: any = null;
+
+    if (!resolvedUserId && email) {
+      const normalizedEmail = String(email).trim().toLowerCase();
+      const { data: userByEmail, error: emailError } = await supabaseAdmin
+        .from('users')
+        .select('id, organization_id, email, first_name, last_name')
+        .eq('email', normalizedEmail)
+        .eq('organization_id', realOrgId)
+        .maybeSingle();
+
+      if (emailError || !userByEmail) {
+        return NextResponse.json(
+          { error: 'User with this email was not found in this organization' },
+          { status: 404 }
+        );
+      }
+      resolvedUserId = userByEmail.id;
+      targetUser = userByEmail;
+    }
+
+    if (!resolvedUserId) {
+      return NextResponse.json({ error: 'Validation Error: user_id or email is required' }, { status: 400 });
     }
 
     // Verify user exists and belongs to org
-    const { data: targetUser, error: userError } = await supabaseAdmin
-      .from('users')
-      .select('id, organization_id, email, first_name, last_name')
-      .eq('id', user_id)
-      .eq('organization_id', realOrgId)
-      .single();
+    if (!targetUser) {
+      const { data: fetchedUser, error: userError } = await supabaseAdmin
+        .from('users')
+        .select('id, organization_id, email, first_name, last_name')
+        .eq('id', resolvedUserId)
+        .eq('organization_id', realOrgId)
+        .single();
 
-    if (userError || !targetUser) {
-      return NextResponse.json(
-        { error: 'User not found in this organization' },
-        { status: 404 }
-      );
+      if (userError || !fetchedUser) {
+        return NextResponse.json(
+          { error: 'User not found in this organization' },
+          { status: 404 }
+        );
+      }
+      targetUser = fetchedUser;
     }
 
     // Check if mentor profile already exists for this user
     const { data: existingMentor } = await supabaseAdmin
       .from('mentors')
       .select('id')
-      .eq('user_id', user_id)
+      .eq('user_id', resolvedUserId)
       .eq('organization_id', realOrgId)
       .maybeSingle();
 
@@ -302,25 +409,31 @@ export async function POST(req: NextRequest) {
       ? expertise_areas.split(',').map((e) => e.trim()).filter(Boolean)
       : [];
 
-    const hoursCapacity = availability_hours_per_month !== undefined ? Number(availability_hours_per_month) : 10;
+    const rawHours = availability_hours_per_month ?? max_hours_per_month;
+    const hoursCapacity = rawHours !== undefined ? Number(rawHours) : 10;
     const resolvedType = mentor_type === 'subject_matter_expert' || mentor_type === 'sme' || mentor_type === 'SME'
       ? 'subject_matter_expert'
       : 'general';
+    const availabilityJson = {
+      ...(body.availability_json || {}),
+      ...(title ? { job_title: title } : {}),
+    };
 
     const { data: mentor, error: insertError } = await supabaseAdmin
       .from('mentors')
       .insert({
         organization_id: realOrgId,
-        user_id,
+        user_id: resolvedUserId,
         mentor_type: resolvedType,
         expertise_areas: formattedExpertise,
         primary_expertise: primary_expertise || formattedExpertise[0] || null,
         specialization_details: specialization_details || null,
         bio: bio || null,
-        company_background: company_background || null,
+        company_background: company_background ?? company ?? null,
         years_of_experience: years_of_experience ? Number(years_of_experience) : null,
         availability_hours_per_month: hoursCapacity,
-        availability_json: body.availability_json || {},
+        linkedin_url: linkedin_url || null,
+        availability_json: availabilityJson,
         is_available: body.is_available !== undefined ? Boolean(body.is_available) : true,
         is_active: true,
       })
