@@ -102,7 +102,7 @@ export default function SuperAdminLayout({
     return (
       <div className="min-h-screen bg-[#0A0E26] flex flex-col items-center justify-center p-4 text-white">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 text-cyan-400 animate-spin" />
+          <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
           <p className="text-xs font-medium text-slate-400">
             Verifying Super Admin Authorization...
           </p>

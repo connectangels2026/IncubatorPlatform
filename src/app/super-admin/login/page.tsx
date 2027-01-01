@@ -69,7 +69,7 @@ export default function SuperAdminLoginPage() {
         <div className="flex items-center justify-center mb-8">
           <Link
             href="/"
-            className="text-4xl font-extrabold tracking-tight bg-gradient-to-r from-blue-600 via-cyan-500 to-blue-600 bg-clip-text text-transparent hover:opacity-90 transition"
+            className="text-4xl font-extrabold tracking-tight bg-[#28227A] bg-clip-text text-transparent hover:opacity-90 transition"
           >
             Arba Incubator
           </Link>
@@ -100,7 +100,7 @@ export default function SuperAdminLoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Super Admin Work Email"
-                  className="w-full h-12 px-4 pr-11 rounded-xl border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 transition bg-slate-50/30 focus:bg-white"
+                  className="w-full h-12 px-4 pr-11 rounded-xl border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#28227A] focus:ring-2 focus:ring-[#28227A]/20 transition bg-slate-50/30 focus:bg-white"
                 />
                 <Mail className="absolute right-4 w-4 h-4 text-slate-400 pointer-events-none" />
               </div>
@@ -115,7 +115,7 @@ export default function SuperAdminLoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Security Password / Passkey"
-                  className="w-full h-12 px-4 pr-16 rounded-xl border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 transition bg-slate-50/30 focus:bg-white"
+                  className="w-full h-12 px-4 pr-16 rounded-xl border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#28227A] focus:ring-2 focus:ring-[#28227A]/20 transition bg-slate-50/30 focus:bg-white"
                 />
                 <div className="absolute right-3.5 flex items-center gap-1.5 text-slate-400">
                   <button
@@ -137,11 +137,11 @@ export default function SuperAdminLoginPage() {
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-cyan-500 cursor-pointer"
+                  className="w-4 h-4 rounded border-slate-300 text-[#28227A] accent-[#28227A] focus:ring-[#28227A]/20 cursor-pointer"
                 />
                 <span>Remember me</span>
               </label>
-              <a href="#" className="font-medium text-slate-500 hover:text-blue-600 transition">
+              <a href="#" className="font-medium text-slate-500 hover:text-[#28227A] transition">
                 Forgot Master Credentials?
               </a>
             </div>
@@ -151,7 +151,7 @@ export default function SuperAdminLoginPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-12 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-[0_6px_20px_rgba(6,182,212,0.35)] hover:shadow-[0_8px_25px_rgba(6,182,212,0.45)] transition-all cursor-pointer disabled:opacity-75 active:scale-[0.99]"
+                className="w-full h-12 rounded-xl bg-[#28227A] hover:bg-[#1E1960] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-[0_6px_20px_rgba(6,182,212,0.35)] hover:shadow-[0_8px_25px_rgba(6,182,212,0.45)] transition-all cursor-pointer disabled:opacity-75 active:scale-[0.99]"
               >
                 {isLoading ? (
                   <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />

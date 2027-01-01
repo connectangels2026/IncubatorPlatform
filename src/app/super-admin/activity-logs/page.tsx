@@ -176,7 +176,7 @@ export default function SuperAdminActivityLogsPage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search by organization, admin email, or event description..."
-                  className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200/80 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-500 transition"
+                  className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200/80 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#28227A]/20 transition"
                 />
               </div>
 
@@ -190,7 +190,7 @@ export default function SuperAdminActivityLogsPage() {
               <select
                 value={actionFilter}
                 onChange={(e) => setActionFilter(e.target.value)}
-                className="bg-white border border-slate-200 font-medium text-slate-700 px-3 py-1.5 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="bg-white border border-slate-200 font-medium text-slate-700 px-3 py-1.5 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-[#28227A]/20"
               >
                 <option value="All">Action Type: All (Upgrades, Payments, Blocks, Creations)</option>
                 <option value="upgrades">Upgrades</option>
@@ -199,7 +199,7 @@ export default function SuperAdminActivityLogsPage() {
                 <option value="creations">Tenant Creations</option>
               </select>
 
-              <select className="bg-white border border-slate-200 font-medium text-slate-700 px-3 py-1.5 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-sky-500">
+              <select className="bg-white border border-slate-200 font-medium text-slate-700 px-3 py-1.5 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-[#28227A]/20">
                 <option>Organization: All Tenants</option>
                 <option>NurtureCave</option>
                 <option>XYZ Accelerator</option>
@@ -207,14 +207,14 @@ export default function SuperAdminActivityLogsPage() {
                 <option>Startup Hub</option>
               </select>
 
-              <select className="bg-white border border-slate-200 font-medium text-slate-700 px-3 py-1.5 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-sky-500">
+              <select className="bg-white border border-slate-200 font-medium text-slate-700 px-3 py-1.5 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-[#28227A]/20">
                 <option>Triggered By: All (System, Super Admin, Org Admin)</option>
                 <option>Super Admin</option>
                 <option>System Automation</option>
                 <option>Org Admin</option>
               </select>
 
-              <select className="bg-white border border-slate-200 font-medium text-slate-700 px-3 py-1.5 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-sky-500 ml-auto">
+              <select className="bg-white border border-slate-200 font-medium text-slate-700 px-3 py-1.5 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-[#28227A]/20 ml-auto">
                 <option>Date Range: Last 30 Days</option>
                 <option>Date Range: Last 90 Days</option>
                 <option>Date Range: Year to Date</option>
@@ -231,13 +231,13 @@ export default function SuperAdminActivityLogsPage() {
                 let IconComponent = TrendingUp;
 
                 if (evt.category === 'payment') {
-                  iconColor = 'bg-cyan-500 text-white';
+                  iconColor = 'bg-[#28227A] text-white';
                   IconComponent = CreditCard;
                 } else if (evt.category === 'security') {
                   iconColor = 'bg-rose-500 text-white';
                   IconComponent = Ban;
                 } else if (evt.category === 'tenant') {
-                  iconColor = 'bg-blue-600 text-white';
+                  iconColor = 'bg-[#28227A] text-white';
                   IconComponent = Building;
                 } else if (evt.category === 'user') {
                   iconColor = 'bg-slate-600 text-white';
@@ -279,7 +279,7 @@ export default function SuperAdminActivityLogsPage() {
                             if (tag.variant === 'purple') {
                               badgeStyle = 'bg-purple-50 text-purple-700 border-purple-200';
                             } else if (tag.variant === 'cyan') {
-                              badgeStyle = 'bg-cyan-50 text-cyan-700 border-cyan-200';
+                              badgeStyle = 'bg-[#28227A]/10 text-[#28227A] border-[#28227A]/30';
                             } else if (tag.variant === 'slate') {
                               badgeStyle = 'bg-slate-100 text-slate-800 border-slate-200';
                             }
@@ -319,7 +319,7 @@ export default function SuperAdminActivityLogsPage() {
                 <button className="px-3 py-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600">
                   Previous
                 </button>
-                <button className="px-3 py-1.5 rounded-lg bg-sky-500 text-white font-bold">
+                <button className="px-3 py-1.5 rounded-lg bg-[#28227A] text-white font-bold">
                   1
                 </button>
                 <button className="px-3 py-1.5 border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600">
@@ -389,7 +389,7 @@ export default function SuperAdminActivityLogsPage() {
               </button>
               <button
                 onClick={() => setSelectedEvent(null)}
-                className="px-4 py-1.5 bg-sky-500 hover:bg-sky-600 text-white font-bold rounded-lg"
+                className="px-4 py-1.5 bg-[#28227A] hover:bg-[#1E1960] text-white font-bold rounded-lg"
               >
                 Done
               </button>

@@ -160,7 +160,7 @@ export default function PaymentRemindersPage() {
                     setAutomationActive(!automationActive);
                     showToast(automationActive ? 'Automation paused' : 'Automation enabled');
                   }}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] ${
                     automationActive ? 'bg-emerald-500' : 'bg-slate-300'
                   }`}
                 >
@@ -177,7 +177,7 @@ export default function PaymentRemindersPage() {
               <button
                 type="button"
                 onClick={() => setIsRuleModalOpen(true)}
-                className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-xs transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
+                className="flex items-center gap-1.5 px-4 py-2 bg-[#28227A] hover:bg-[#1E1960] text-white text-xs font-semibold rounded-xl shadow-xs transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Custom Reminder Rule</span>
@@ -204,9 +204,9 @@ export default function PaymentRemindersPage() {
               {/* 3 Rule Cards Row */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
                 {/* Rule 1 */}
-                <div className="p-4 rounded-xl border border-sky-200/80 bg-sky-50/40 flex items-center justify-between gap-3">
+                <div className="p-4 rounded-xl border border-[#28227A]/30 bg-[#28227A]/5 flex items-center justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#28227A]/10 text-[#28227A] flex items-center justify-center shrink-0">
                       <Clock className="w-4 h-4" />
                     </div>
                     <div>
@@ -221,7 +221,7 @@ export default function PaymentRemindersPage() {
                     aria-label="Toggle Rule 1"
                     onClick={() => setRule1(!rule1)}
                     className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                      rule1 ? 'bg-blue-600' : 'bg-slate-300'
+                      rule1 ? 'bg-[#28227A]' : 'bg-slate-300'
                     }`}
                   >
                     <span
@@ -233,9 +233,9 @@ export default function PaymentRemindersPage() {
                 </div>
 
                 {/* Rule 2 */}
-                <div className="p-4 rounded-xl border border-blue-200/80 bg-blue-50/40 flex items-center justify-between gap-3">
+                <div className="p-4 rounded-xl border border-[#28227A]/30 bg-[#28227A]/5 flex items-center justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#28227A]/10 text-[#28227A] flex items-center justify-center shrink-0">
                       <Mail className="w-4 h-4" />
                     </div>
                     <div>
@@ -250,7 +250,7 @@ export default function PaymentRemindersPage() {
                     aria-label="Toggle Rule 2"
                     onClick={() => setRule2(!rule2)}
                     className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                      rule2 ? 'bg-blue-600' : 'bg-slate-300'
+                      rule2 ? 'bg-[#28227A]' : 'bg-slate-300'
                     }`}
                   >
                     <span
@@ -279,7 +279,7 @@ export default function PaymentRemindersPage() {
                     aria-label="Toggle Rule 3"
                     onClick={() => setRule3(!rule3)}
                     className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                      rule3 ? 'bg-blue-600' : 'bg-slate-300'
+                      rule3 ? 'bg-[#28227A]' : 'bg-slate-300'
                     }`}
                   >
                     <span
@@ -340,7 +340,7 @@ export default function PaymentRemindersPage() {
                               Action Needed
                             </span>
                           ) : item.status === 'Auto-scheduled' ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-medium bg-sky-50 text-sky-700 border border-sky-200 text-[11px]">
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-medium bg-[#28227A]/10 text-[#28227A] border border-[#28227A]/30 text-[11px]">
                               Auto-scheduled
                             </span>
                           ) : (
@@ -353,10 +353,10 @@ export default function PaymentRemindersPage() {
                           <button
                             type="button"
                             onClick={() => setPreviewReminder(item)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer ${
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] cursor-pointer ${
                               item.isUrgent
                                 ? 'border-rose-300 text-rose-600 hover:bg-rose-50'
-                                : 'border-blue-300 text-blue-600 hover:bg-blue-50'
+                                : 'border-[#28227A]/30 text-[#28227A] hover:bg-[#28227A]/10'
                             }`}
                           >
                             {item.isUrgent ? 'Send Urgent Notice' : 'Send Email Now'}
@@ -423,7 +423,7 @@ export default function PaymentRemindersPage() {
                               Delivered &amp; Opened
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-semibold bg-sky-50 text-sky-700 border border-sky-200 text-[11px]">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-semibold bg-[#28227A]/10 text-[#28227A] border border-[#28227A]/30 text-[11px]">
                               Delivered
                             </span>
                           )}
@@ -491,7 +491,7 @@ export default function PaymentRemindersPage() {
                   showToast('Custom reminder rule added to automation queue.');
                   setIsRuleModalOpen(false);
                 }}
-                className="px-4 py-1.5 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700"
+                className="px-4 py-1.5 bg-[#28227A] text-white font-bold rounded-lg hover:bg-blue-700"
               >
                 Save Rule
               </button>
@@ -531,7 +531,7 @@ export default function PaymentRemindersPage() {
                   Your account has an outstanding invoice {previewReminder.invoiceNum} of {previewReminder.amountInr} ({previewReminder.amountUsd}) {previewReminder.dueDate}.
                 </p>
                 <p>Please settle this invoice using the secure link below:</p>
-                <p className="text-blue-600 font-mono text-[11px]">https://pay.arba.internal/inv/{previewReminder.invoiceNum.replace('#', '')}</p>
+                <p className="text-[#28227A] font-mono text-[11px]">https://pay.arba.internal/inv/{previewReminder.invoiceNum.replace('#', '')}</p>
                 <p className="pt-2">Sincerely,<br />Arba Incubator Finance</p>
               </div>
             </div>
@@ -549,7 +549,7 @@ export default function PaymentRemindersPage() {
                   setPreviewReminder(null);
                 }}
                 className={`px-4 py-1.5 font-bold rounded-lg text-white shadow-sm transition ${
-                  previewReminder.isUrgent ? 'bg-rose-600 hover:bg-rose-700' : 'bg-blue-600 hover:bg-blue-700'
+                  previewReminder.isUrgent ? 'bg-rose-600 hover:bg-rose-700' : 'bg-[#28227A] hover:bg-[#1E1960]'
                 }`}
               >
                 Confirm &amp; Send Now

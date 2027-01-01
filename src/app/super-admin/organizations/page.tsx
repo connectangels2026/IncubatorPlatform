@@ -627,7 +627,7 @@ export default function OrganizationsPage() {
               onClick={() => setIsAddOrgOpen(true)}
               aria-label="Add Organization"
               title="Add Organization"
-              className="h-10 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 shrink-0 ml-auto cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              className="h-10 px-3 sm:px-4 rounded-xl bg-[#28227A] hover:bg-[#1E1960] text-white text-xs font-semibold shadow-2xs flex items-center justify-center gap-1.5 shrink-0 ml-auto cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A]"
             >
               <Plus className="w-4 h-4" />
               <span className="hidden sm:inline">Add Organization</span>
@@ -647,7 +647,7 @@ export default function OrganizationsPage() {
                     setPage(1);
                   }}
                   placeholder="Search by org name, admin email..."
-                  className="w-full h-9 pl-10 pr-4 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-cyan-500 focus-visible:ring-2 focus-visible:ring-sky-500/30 transition"
+                  className="w-full h-9 pl-10 pr-4 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-[#28227A]/30 focus-visible:ring-2 focus-visible:ring-[#28227A] transition"
                 />
               </div>
 
@@ -659,7 +659,7 @@ export default function OrganizationsPage() {
                     setTierFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
+                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] cursor-pointer"
                 >
                   <option value="All">Tier: All</option>
                   <option value="Free Tier">Tier: Free Tier</option>
@@ -677,7 +677,7 @@ export default function OrganizationsPage() {
                     setStatusFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
+                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] cursor-pointer"
                 >
                   <option value="All">Status: All</option>
                   <option value="Active">Status: Active</option>
@@ -695,7 +695,7 @@ export default function OrganizationsPage() {
                     setPaymentFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
+                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] cursor-pointer"
                 >
                   <option value="All">Payment: All</option>
                   <option value="Paid">Payment: Paid</option>
@@ -718,7 +718,7 @@ export default function OrganizationsPage() {
                       setPaymentFilter('All');
                       setPage(1);
                     }}
-                    className="text-xs font-semibold text-blue-600 hover:underline px-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded"
+                    className="text-xs font-semibold text-[#28227A] hover:underline px-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] rounded"
                   >
                     Clear filters
                   </button>
@@ -733,7 +733,7 @@ export default function OrganizationsPage() {
                     setSortBy(e.target.value as any);
                     setPage(1);
                   }}
-                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
+                  className="appearance-none h-9 pl-3 pr-8 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] cursor-pointer"
                 >
                   <option value="recent">Sort: Recent</option>
                   <option value="name_asc">Sort: Name (A–Z)</option>
@@ -751,7 +751,7 @@ export default function OrganizationsPage() {
                   aria-haspopup="menu"
                   aria-expanded={exportMenuOpen}
                   onClick={() => setExportMenuOpen((v) => !v)}
-                  className="h-9 flex items-center gap-1.5 px-3 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                  className="h-9 flex items-center gap-1.5 px-3 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A]"
                 >
                   {exportingType ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -782,7 +782,7 @@ export default function OrganizationsPage() {
                       onClick={handleExportPdf}
                       className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 font-medium flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:bg-slate-50"
                     >
-                      <FileDown className="w-3.5 h-3.5 text-blue-600" />
+                      <FileDown className="w-3.5 h-3.5 text-[#28227A]" />
                       <span>Export as PDF</span>
                     </button>
                   </div>
@@ -794,12 +794,12 @@ export default function OrganizationsPage() {
           {/* Organizations Data Table */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
             {allOnPageSelected && totalCount > orgs.length && selectedIds.length < totalCount && (
-              <div className="px-4 py-2 bg-sky-50 border-b border-sky-100 text-xs text-sky-900 flex items-center justify-center gap-2">
+              <div className="px-4 py-2 bg-[#28227A]/10 border-b border-[#28227A]/30 text-xs text-[#28227A] flex items-center justify-center gap-2">
                 <span>All {orgs.length} organizations on this page are selected.</span>
                 <button
                   type="button"
                   onClick={handleSelectAllMatching}
-                  className="font-bold text-blue-600 hover:underline cursor-pointer"
+                  className="font-bold text-[#28227A] hover:underline cursor-pointer"
                 >
                   Select all {totalCount}
                 </button>
@@ -815,7 +815,7 @@ export default function OrganizationsPage() {
                         aria-label="Select current page organizations"
                         checked={allOnPageSelected}
                         onChange={(e) => toggleSelectAllOrgs(e.target.checked)}
-                        className="w-4 h-4 rounded border-slate-300 text-sky-600 accent-sky-600 focus:ring-sky-500 cursor-pointer"
+                        className="w-4 h-4 rounded border-slate-300 text-[#28227A] accent-[#28227A] focus:ring-[#28227A]/20 cursor-pointer"
                       />
                     </th>
                     <th className="py-4 px-3">Organization Name</th>
@@ -877,7 +877,7 @@ export default function OrganizationsPage() {
                         <tr
                           key={org.id}
                           onClick={() => openOrgDrawer(org.id, org)}
-                          className={`hover:bg-slate-50/90 transition cursor-pointer group ${isRowChecked ? 'bg-sky-50/50' : isSelected ? 'bg-cyan-50/50' : ''
+                          className={`hover:bg-slate-50/90 transition cursor-pointer group ${isRowChecked ? 'bg-[#28227A]/5' : isSelected ? 'bg-[#28227A]/5' : ''
                             }`}
                         >
                           <td className="p-4" onClick={(e) => e.stopPropagation()}>
@@ -886,7 +886,7 @@ export default function OrganizationsPage() {
                               aria-label={`Select ${org.name}`}
                               checked={isRowChecked}
                               onChange={() => toggleSelectOrg(org.id)}
-                              className="w-4 h-4 rounded border-slate-300 text-sky-600 accent-sky-600 focus:ring-sky-500 cursor-pointer"
+                              className="w-4 h-4 rounded border-slate-300 text-[#28227A] accent-[#28227A] focus:ring-[#28227A]/20 cursor-pointer"
                             />
                           </td>
                           <td className="py-4 px-3">
@@ -899,7 +899,7 @@ export default function OrganizationsPage() {
                                   .slice(0, 2)
                                   .toUpperCase()}
                               </div>
-                              <span className="font-bold text-slate-900 group-hover:text-blue-600 transition truncate">
+                              <span className="font-bold text-slate-900 group-hover:text-[#28227A] transition truncate">
                                 {org.name}
                               </span>
                             </div>
@@ -967,7 +967,7 @@ export default function OrganizationsPage() {
                                 onClick={() => openOrgDrawer(org.id, org)}
                                 title="View organization"
                                 aria-label={`View ${org.name}`}
-                                className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                                className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-[#28227A] hover:bg-[#28227A]/10 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A]"
                               >
                                 <Eye className="w-3.5 h-3.5" />
                               </button>
@@ -977,7 +977,7 @@ export default function OrganizationsPage() {
                                 onClick={() => setOpenKebabId(openKebabId === org.id ? null : org.id)}
                                 title="More actions"
                                 aria-label={`More actions for ${org.name}`}
-                                className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                                className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A]"
                               >
                                 <MoreVertical className="w-3.5 h-3.5" />
                               </button>
@@ -1077,7 +1077,7 @@ export default function OrganizationsPage() {
                       >
                         Previous
                       </button>
-                      <span className="px-2.5 py-1 rounded-lg bg-cyan-50 border border-cyan-300 text-blue-600 font-bold text-xs tabular-nums">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#28227A]/10 border border-[#28227A]/30 text-[#28227A] font-bold text-xs tabular-nums">
                         {page} / {totalPages}
                       </span>
                       <button
@@ -1225,7 +1225,7 @@ export default function OrganizationsPage() {
                     setCreatedCredentials(null);
                     openOrgDrawer(newId);
                   }}
-                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#28227A] hover:bg-[#1E1960] text-white font-semibold cursor-pointer"
                 >
                   Done &amp; Open
                 </button>
@@ -1442,7 +1442,7 @@ export default function OrganizationsPage() {
                 onClick={confirmState.onConfirm}
                 className={`px-3.5 py-2 rounded-xl text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${confirmState.destructive
                     ? 'bg-rose-600 hover:bg-rose-700'
-                    : 'bg-blue-600 hover:bg-blue-700'
+                    : 'bg-[#28227A] hover:bg-[#1E1960]'
                   }`}
               >
                 {actionBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -1522,7 +1522,7 @@ export default function OrganizationsPage() {
                             href={selectedOrg.website}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline ml-0.5"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#28227A] hover:underline ml-0.5"
                           >
                             <Globe className="w-3 h-3" />
                             <span>Website</span>
@@ -1563,7 +1563,7 @@ export default function OrganizationsPage() {
                     type="button"
                     aria-label="Close drawer"
                     onClick={closeOrgDrawer}
-                    className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                    className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A]"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1611,8 +1611,8 @@ export default function OrganizationsPage() {
                 <>
                   {/* Edit Mode Controls */}
                   {isDrawerEditing && (
-                    <div className="rounded-xl border border-blue-200/80 bg-blue-50/40 p-4 space-y-3 text-xs">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-700">
+                    <div className="rounded-xl border border-[#28227A]/30 bg-[#28227A]/5 p-4 space-y-3 text-xs">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#28227A]">
                         Manage Organization
                       </p>
                       <div className="flex items-center gap-2 flex-wrap">
@@ -1640,7 +1640,7 @@ export default function OrganizationsPage() {
                               },
                             })
                           }
-                          className="h-8 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer"
+                          className="h-8 px-3 rounded-lg bg-[#28227A] hover:bg-[#1E1960] text-white font-semibold cursor-pointer"
                         >
                           Apply
                         </button>
@@ -1747,11 +1747,11 @@ export default function OrganizationsPage() {
                               navigator.clipboard.writeText(selectedOrg.adminEmail);
                               showToast(`Copied ${selectedOrg.adminEmail}`);
                             }}
-                            className="font-semibold text-slate-900 hover:text-blue-600 inline-flex items-center gap-1.5 mt-0.5 group cursor-pointer truncate max-w-full"
+                            className="font-semibold text-slate-900 hover:text-[#28227A] inline-flex items-center gap-1.5 mt-0.5 group cursor-pointer truncate max-w-full"
                             title="Copy email"
                           >
                             <span className="truncate">{selectedOrg.adminEmail}</span>
-                            <Copy className="w-3 h-3 text-slate-400 group-hover:text-blue-600 shrink-0" />
+                            <Copy className="w-3 h-3 text-slate-400 group-hover:text-[#28227A] shrink-0" />
                           </button>
                         ) : (
                           <p className="text-slate-400 mt-0.5">—</p>
@@ -1824,7 +1824,7 @@ export default function OrganizationsPage() {
                           <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
                             <div
                               style={{ width: `${pct}%` }}
-                              className="h-full bg-gradient-to-r from-blue-600 to-cyan-400 rounded-full transition-all"
+                              className="h-full bg-[#28227A] rounded-full transition-all"
                             />
                           </div>
                         </div>
@@ -1841,7 +1841,7 @@ export default function OrganizationsPage() {
                       <button
                         type="button"
                         onClick={() => router.push(`/super-admin/invoices?org=${selectedOrg.id}`)}
-                        className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                        className="text-xs font-semibold text-[#28227A] hover:underline cursor-pointer"
                       >
                         View All →
                       </button>
@@ -1892,7 +1892,7 @@ export default function OrganizationsPage() {
                       <div className="relative pl-4 border-l border-slate-200 space-y-3 text-xs">
                         {selectedOrg.activityLogs.map((log) => (
                           <div key={log.id} className="relative">
-                            <span className="absolute -left-[21px] top-1.5 w-2 h-2 rounded-full bg-blue-500 ring-4 ring-white" />
+                            <span className="absolute -left-[21px] top-1.5 w-2 h-2 rounded-full bg-[#28227A] ring-4 ring-white" />
                             <div className="flex items-start justify-between gap-2">
                               <p className="text-slate-700 font-medium leading-snug">
                                 {log.description || log.action}
@@ -1931,13 +1931,13 @@ export default function OrganizationsPage() {
                             if (e.key === 'Enter') handleAddNote();
                           }}
                           placeholder="Add private internal note..."
-                          className="flex-1 h-9 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+                          className="flex-1 h-9 px-3 rounded-xl border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#28227A]/30"
                         />
                         <button
                           type="button"
                           onClick={handleAddNote}
                           disabled={!newNoteText.trim()}
-                          className="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer shrink-0"
+                          className="h-9 px-3.5 rounded-xl bg-[#28227A] hover:bg-[#1E1960] disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer shrink-0"
                         >
                           Add Note
                         </button>

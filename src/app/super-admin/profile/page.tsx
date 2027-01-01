@@ -411,7 +411,7 @@ export default function SuperAdminProfilePage() {
                   <button
                     type="submit"
                     disabled={savingPassword}
-                    className="h-9 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-4 rounded-xl bg-[#28227A] hover:bg-[#1E1960] disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     {savingPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     <span>Update Password</span>

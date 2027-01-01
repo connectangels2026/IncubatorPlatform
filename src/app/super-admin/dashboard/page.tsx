@@ -81,9 +81,9 @@ export default function SuperAdminDashboard() {
               <button
                 type="button"
                 onClick={() => setActiveFilter('month')}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                className={`px-4 py-1.5 rounded-full text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] ${
                   activeFilter === 'month'
-                    ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
+                    ? 'bg-[#28227A] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -92,9 +92,9 @@ export default function SuperAdminDashboard() {
               <button
                 type="button"
                 onClick={() => setActiveFilter('quarter')}
-                className={`px-4 py-1.5 rounded-full text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                className={`px-4 py-1.5 rounded-full text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] ${
                   activeFilter === 'quarter'
-                    ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
+                    ? 'bg-[#28227A] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -103,9 +103,9 @@ export default function SuperAdminDashboard() {
               <button
                 type="button"
                 onClick={() => setActiveFilter('year')}
-                className={`px-4 py-1.5 rounded-full text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                className={`px-4 py-1.5 rounded-full text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] ${
                   activeFilter === 'year'
-                    ? 'bg-gradient-to-r from-blue-500 to-cyan-400 text-white shadow-xs'
+                    ? 'bg-[#28227A] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -117,7 +117,7 @@ export default function SuperAdminDashboard() {
             <button
               type="button"
               onClick={() => alert('Platform summary report exported successfully.')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A]"
             >
               <Download className="w-3.5 h-3.5 text-slate-500" />
               <span>Export Report</span>
@@ -136,7 +136,7 @@ export default function SuperAdminDashboard() {
                   <span className="text-xs font-medium text-slate-400 ml-1.5">$2,998</span>
                 </p>
               </div>
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#28227A]/10 text-[#28227A] flex items-center justify-center">
                 <Wallet className="w-5 h-5" />
               </div>
             </div>
@@ -155,7 +155,7 @@ export default function SuperAdminDashboard() {
                 <p className="text-xs font-semibold text-slate-500">Active Organizations</p>
                 <p className="text-3xl font-extrabold text-slate-900 tracking-tight mt-1">5</p>
               </div>
-              <div className="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-500 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#28227A]/10 text-[#28227A] flex items-center justify-center">
                 <Building2 className="w-5 h-5" />
               </div>
             </div>
@@ -363,7 +363,7 @@ export default function SuperAdminDashboard() {
             className="flex items-center justify-between px-5 py-4 rounded-2xl border border-slate-200/90 bg-white hover:border-slate-300 transition shadow-xs group cursor-pointer text-left"
           >
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-700 group-hover:text-blue-600 transition">
+              <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-700 group-hover:text-[#28227A] transition">
                 <FileText className="w-4 h-4" />
               </div>
               <span className="text-xs sm:text-sm font-semibold text-slate-800">
@@ -381,7 +381,7 @@ export default function SuperAdminDashboard() {
             className="flex items-center justify-between px-5 py-4 rounded-2xl border border-slate-200/90 bg-white hover:border-slate-300 transition shadow-xs group cursor-pointer text-left"
           >
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-700 group-hover:text-cyan-600 transition">
+              <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-700 group-hover:text-[#28227A] transition">
                 <Mail className="w-4 h-4" />
               </div>
               <span className="text-xs sm:text-sm font-semibold text-slate-800">
@@ -396,10 +396,10 @@ export default function SuperAdminDashboard() {
           {/* Action 3: Manage Pricing Tiers */}
           <button
             onClick={() => setActiveModal('pricing')}
-            className="flex items-center justify-between px-5 py-4 rounded-2xl border-2 border-cyan-400 bg-cyan-50/40 hover:bg-cyan-50/70 transition shadow-xs group cursor-pointer text-left"
+            className="flex items-center justify-between px-5 py-4 rounded-2xl border-2 border-[#28227A]/30 bg-[#28227A]/5 hover:bg-[#28227A]/10 transition shadow-xs group cursor-pointer text-left"
           >
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-cyan-100 text-cyan-600 flex items-center justify-center group-hover:scale-105 transition">
+              <div className="w-8 h-8 rounded-lg bg-[#28227A]/10 text-[#28227A] flex items-center justify-center group-hover:scale-105 transition">
                 <Sliders className="w-4 h-4" />
               </div>
               <span className="text-xs sm:text-sm font-bold text-slate-900">
@@ -437,7 +437,7 @@ export default function SuperAdminDashboard() {
             {/* Item 3 */}
             <div className="flex items-center gap-2">
               <span className="text-slate-700">Beta Hub registered as a new organization</span>
-              <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold text-[10px]">
+              <span className="px-2 py-0.5 rounded-full bg-[#28227A]/10 text-[#28227A] font-bold text-[10px]">
                 New Org
               </span>
             </div>
@@ -451,7 +451,7 @@ export default function SuperAdminDashboard() {
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <FileText className="w-5 h-5 text-blue-600" />
+                <FileText className="w-5 h-5 text-[#28227A]" />
                 <h3 className="font-bold text-slate-900">Pending & Overdue Invoices</h3>
               </div>
               <button onClick={() => setActiveModal(null)} className="text-slate-400 hover:text-slate-600">
@@ -502,7 +502,7 @@ export default function SuperAdminDashboard() {
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <Mail className="w-5 h-5 text-cyan-600" />
+                <Mail className="w-5 h-5 text-[#28227A]" />
                 <h3 className="font-bold text-slate-900">Send Payment Reminders</h3>
               </div>
               <button onClick={() => { setActiveModal(null); setReminderSent(false); }} className="text-slate-400 hover:text-slate-600">
@@ -540,7 +540,7 @@ export default function SuperAdminDashboard() {
               {!reminderSent && (
                 <button
                   onClick={() => setReminderSent(true)}
-                  className="px-4 py-2 bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-xs font-bold rounded-lg shadow-sm hover:from-blue-700 hover:to-cyan-600 transition flex items-center gap-1.5"
+                  className="px-4 py-2 bg-gradient-to-r from-[#28227A] to-[#1E1960] text-white text-xs font-bold rounded-lg shadow-sm hover:from-blue-700 hover:to-cyan-600 transition flex items-center gap-1.5"
                 >
                   <Send className="w-3.5 h-3.5" />
                   Send Batch Email
@@ -556,7 +556,7 @@ export default function SuperAdminDashboard() {
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <Sliders className="w-5 h-5 text-cyan-600" />
+                <Sliders className="w-5 h-5 text-[#28227A]" />
                 <h3 className="font-bold text-slate-900">Manage Pricing Tiers</h3>
               </div>
               <button onClick={() => setActiveModal(null)} className="text-slate-400 hover:text-slate-600">
@@ -571,25 +571,25 @@ export default function SuperAdminDashboard() {
                 </div>
                 <span className="text-xs font-extrabold text-slate-800">$0/mo</span>
               </div>
-              <div className="p-3.5 rounded-xl border border-cyan-300 bg-cyan-50/40 flex items-center justify-between">
+              <div className="p-3.5 rounded-xl border border-[#28227A]/30 bg-[#28227A]/5 flex items-center justify-between">
                 <div>
                   <p className="text-xs font-bold text-slate-800">Incubator Pro</p>
                   <p className="text-[11px] text-slate-500">Up to 100 Startups</p>
                 </div>
-                <span className="text-xs font-extrabold text-blue-700">$499/mo</span>
+                <span className="text-xs font-extrabold text-[#28227A]">$499/mo</span>
               </div>
-              <div className="p-3.5 rounded-xl border border-blue-200 bg-blue-50/30 flex items-center justify-between">
+              <div className="p-3.5 rounded-xl border border-[#28227A]/30 bg-[#28227A]/5 flex items-center justify-between">
                 <div>
                   <p className="text-xs font-bold text-slate-800">Enterprise Cluster</p>
                   <p className="text-[11px] text-slate-500">Unlimited Startups</p>
                 </div>
-                <span className="text-xs font-extrabold text-blue-800">$1,299/mo</span>
+                <span className="text-xs font-extrabold text-[#28227A]">$1,299/mo</span>
               </div>
             </div>
             <div className="pt-2 flex justify-end">
               <button
                 onClick={() => setActiveModal(null)}
-                className="px-4 py-2 bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-xs font-bold rounded-lg shadow-sm hover:from-blue-700 hover:to-cyan-600 transition"
+                className="px-4 py-2 bg-gradient-to-r from-[#28227A] to-[#1E1960] text-white text-xs font-bold rounded-lg shadow-sm hover:from-blue-700 hover:to-cyan-600 transition"
               >
                 Save Tier Changes
               </button>

@@ -134,7 +134,7 @@ export default function SuperAdminInvoicesPage() {
           <button
             type="button"
             onClick={() => setIsGenerateOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-sky-500 to-blue-600 text-white font-medium text-xs rounded-xl hover:from-sky-600 hover:to-blue-700 shadow-xs active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-sky-500 to-blue-600 text-white font-medium text-xs rounded-xl hover:from-sky-600 hover:to-blue-700 shadow-xs active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28227A] cursor-pointer"
           >
             <span className="text-base font-bold leading-none">+</span>
             <span>Generate Invoice</span>
@@ -266,12 +266,12 @@ export default function SuperAdminInvoicesPage() {
             {/* Legend */}
             <div className="flex flex-col gap-2 text-sm font-medium pr-6">
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-sm bg-cyan-500"></span>
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#28227A]"></span>
                 <span className="text-slate-600">Enterprise</span>
                 <span className="font-bold text-slate-900 ml-auto">60%</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-sm bg-blue-600"></span>
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#28227A]"></span>
                 <span className="text-slate-600">Pro</span>
                 <span className="font-bold text-slate-900 ml-auto">30%</span>
               </div>
@@ -290,7 +290,7 @@ export default function SuperAdminInvoicesPage() {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-white border border-slate-200 text-xs font-semibold text-slate-700 px-3 py-2 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-sky-500 cursor-pointer"
+              className="bg-white border border-slate-200 text-xs font-semibold text-slate-700 px-3 py-2 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-[#28227A]/20 cursor-pointer"
             >
               <option value="All">Status: All (Paid, Unpaid, Failed, Cancelled)</option>
               <option value="Paid">Status: Paid</option>
@@ -298,13 +298,13 @@ export default function SuperAdminInvoicesPage() {
               <option value="Failed">Status: Failed</option>
             </select>
 
-            <select className="bg-white border border-slate-200 text-xs font-semibold text-slate-700 px-3 py-2 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-sky-500 cursor-pointer">
+            <select className="bg-white border border-slate-200 text-xs font-semibold text-slate-700 px-3 py-2 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-[#28227A]/20 cursor-pointer">
               <option>Date Range: Last 30 Days</option>
               <option>Date Range: Last 90 Days</option>
               <option>Date Range: Year to Date</option>
             </select>
 
-            <select className="bg-white border border-slate-200 text-xs font-semibold text-slate-700 px-3 py-2 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-sky-500 cursor-pointer">
+            <select className="bg-white border border-slate-200 text-xs font-semibold text-slate-700 px-3 py-2 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-[#28227A]/20 cursor-pointer">
               <option>Amount: All Tiers</option>
               <option>Above ₹50,000</option>
               <option>Below ₹50,000</option>
@@ -333,7 +333,7 @@ export default function SuperAdminInvoicesPage() {
             >
               <Mail className="w-3.5 h-3.5 text-slate-500" />
               <span>Send Payment Reminder</span>
-              <span className="bg-blue-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums">
+              <span className="bg-[#28227A] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums">
                 {selectedIds.length}
               </span>
             </button>
@@ -367,7 +367,7 @@ export default function SuperAdminInvoicesPage() {
                       type="checkbox"
                       onChange={handleSelectAll}
                       checked={selectedIds.length === invoices.length}
-                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      className="rounded border-slate-300 text-[#28227A] focus:ring-[#28227A]/20 cursor-pointer"
                     />
                   </th>
                   <th className="py-3 px-4">Invoice Number</th>
@@ -387,7 +387,7 @@ export default function SuperAdminInvoicesPage() {
                       key={inv.id}
                       onClick={() => setSelectedInvoice(inv)}
                       className={`hover:bg-slate-50/90 cursor-pointer transition ${
-                        isChecked ? 'bg-sky-50/70' : ''
+                        isChecked ? 'bg-[#28227A]/10' : ''
                       }`}
                     >
                       <td
@@ -401,7 +401,7 @@ export default function SuperAdminInvoicesPage() {
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => {}}
-                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                          className="rounded border-slate-300 text-[#28227A] focus:ring-[#28227A]/20 cursor-pointer"
                         />
                       </td>
 
@@ -507,7 +507,7 @@ export default function SuperAdminInvoicesPage() {
                 <button className="px-2.5 py-1 border border-slate-200 rounded text-slate-600 hover:bg-slate-50">
                   Previous
                 </button>
-                <button className="px-2.5 py-1 rounded bg-sky-500 text-white font-bold">
+                <button className="px-2.5 py-1 rounded bg-[#28227A] text-white font-bold">
                   1
                 </button>
                 <button className="px-2.5 py-1 border border-slate-200 rounded text-slate-600 hover:bg-slate-50">
@@ -581,7 +581,7 @@ export default function SuperAdminInvoicesPage() {
                     showToast(`Downloading PDF for ${selectedInvoice.invoiceNumber}...`);
                     setSelectedInvoice(null);
                   }}
-                  className="px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 text-xs font-bold rounded-lg transition"
+                  className="px-4 py-2 bg-[#28227A] text-white hover:bg-blue-700 text-xs font-bold rounded-lg transition"
                 >
                   Download PDF
                 </button>
@@ -651,7 +651,7 @@ export default function SuperAdminInvoicesPage() {
                     showToast('New invoice INV-006 generated successfully.');
                     setIsGenerateOpen(false);
                   }}
-                  className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-700 transition"
+                  className="px-4 py-2 bg-[#28227A] text-white text-xs font-bold rounded-lg hover:bg-blue-700 transition"
                 >
                   Create Invoice
                 </button>

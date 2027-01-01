@@ -787,7 +787,7 @@ export default function SuperAdminApplicationsPage() {
             ? 'border-emerald-400/40'
             : toast.type === 'rose'
               ? 'border-rose-400/40'
-              : 'border-cyan-400/40'
+              : 'border-[#28227A]/30'
             }`}
         >
           <div
@@ -795,7 +795,7 @@ export default function SuperAdminApplicationsPage() {
               ? 'bg-emerald-500'
               : toast.type === 'rose'
                 ? 'bg-rose-500'
-                : 'bg-cyan-400'
+                : 'bg-[#28227A]'
               }`}
           />
           <span>{toast.message}</span>

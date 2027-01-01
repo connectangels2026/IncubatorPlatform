@@ -181,7 +181,7 @@ export default function AddOrganizationDrawer({
         {/* Sticky Header */}
         <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+            <div className="w-8 h-8 rounded-xl bg-[#28227A]/10 text-[#28227A] flex items-center justify-center border border-[#28227A]/30">
               <Building2 className="w-4 h-4" />
             </div>
             <div>
@@ -225,7 +225,7 @@ export default function AddOrganizationDrawer({
                 {...register('name')}
                 placeholder="e.g. Growth Accelerate"
                 className={`w-full px-3 py-2 rounded-xl border bg-white text-slate-900 focus:outline-none focus:ring-1 ${
-                  errors.name ? 'border-rose-400 focus:ring-rose-500' : 'border-slate-200 focus:ring-sky-500'
+                  errors.name ? 'border-rose-400 focus:ring-rose-500' : 'border-slate-200 focus:ring-[#28227A]/20'
                 }`}
               />
               {errors.name && <p className="text-[11px] text-rose-600 mt-1">{errors.name.message}</p>}
@@ -235,7 +235,7 @@ export default function AddOrganizationDrawer({
               <label className="block font-semibold text-slate-700 mb-1">Type</label>
               <select
                 {...register('org_type')}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20"
               >
                 <option value="Incubator">Incubator</option>
                 <option value="Accelerator">Accelerator</option>
@@ -248,7 +248,7 @@ export default function AddOrganizationDrawer({
                 type="text"
                 {...register('website')}
                 placeholder="https://example.org"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20"
               />
             </div>
 
@@ -275,7 +275,7 @@ export default function AddOrganizationDrawer({
                 {...register('admin_name')}
                 placeholder="e.g. Ananya Rao"
                 className={`w-full px-3 py-2 rounded-xl border bg-white text-slate-900 focus:outline-none focus:ring-1 ${
-                  errors.admin_name ? 'border-rose-400 focus:ring-rose-500' : 'border-slate-200 focus:ring-sky-500'
+                  errors.admin_name ? 'border-rose-400 focus:ring-rose-500' : 'border-slate-200 focus:ring-[#28227A]/20'
                 }`}
               />
               {errors.admin_name && (
@@ -292,7 +292,7 @@ export default function AddOrganizationDrawer({
                 {...register('admin_email')}
                 placeholder="admin@incubator.org"
                 className={`w-full px-3 py-2 rounded-xl border bg-white text-slate-900 focus:outline-none focus:ring-1 ${
-                  errors.admin_email ? 'border-rose-400 focus:ring-rose-500' : 'border-slate-200 focus:ring-sky-500'
+                  errors.admin_email ? 'border-rose-400 focus:ring-rose-500' : 'border-slate-200 focus:ring-[#28227A]/20'
                 }`}
               />
               {errors.admin_email && (
@@ -306,7 +306,7 @@ export default function AddOrganizationDrawer({
                 type="text"
                 {...register('phone')}
                 placeholder="+91 98765 43210"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20"
               />
             </div>
 
@@ -316,7 +316,7 @@ export default function AddOrganizationDrawer({
                 type="text"
                 {...register('address')}
                 placeholder="City, State"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20"
               />
             </div>
           </div>
@@ -329,7 +329,7 @@ export default function AddOrganizationDrawer({
               </label>
               <select
                 {...register('tier')}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20"
               >
                 {tierOptions.map((t) => (
                   <option key={t.tier_name} value={t.tier_name}>
@@ -346,7 +346,7 @@ export default function AddOrganizationDrawer({
                 <input
                   type="number"
                   {...register('trial_days')}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 tabular-nums"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20 tabular-nums"
                 />
                 {errors.trial_days && (
                   <p className="text-[11px] text-rose-600 mt-1">{errors.trial_days.message}</p>
@@ -360,7 +360,7 @@ export default function AddOrganizationDrawer({
                 type="email"
                 {...register('billing_email')}
                 placeholder="Defaults to admin email"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20"
               />
               {errors.billing_email && (
                 <p className="text-[11px] text-rose-600 mt-1">{errors.billing_email.message}</p>
@@ -371,7 +371,7 @@ export default function AddOrganizationDrawer({
               <label className="block font-semibold text-slate-700 mb-1">Status</label>
               <select
                 {...register('status')}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20"
               >
                 <option value="Active">Active</option>
                 <option value="Suspended">Suspended</option>
@@ -394,7 +394,7 @@ export default function AddOrganizationDrawer({
             type="submit"
             form="add-org-form"
             disabled={isSubmitting}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 disabled:opacity-60 text-white text-xs font-semibold shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-[#28227A] hover:bg-[#1E1960] disabled:opacity-60 text-white text-xs font-semibold shadow-2xs inline-flex items-center gap-1.5 cursor-pointer"
           >
             {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             <span>{isSubmitting ? 'Creating...' : 'Create Organization'}</span>

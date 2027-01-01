@@ -125,7 +125,7 @@ Arba Incubator Platform`
               onClick={() => setActiveTab('all')}
               className={`pb-1 px-1 transition ${
                 activeTab === 'all'
-                  ? 'text-sky-600 border-b-2 border-sky-500 font-bold'
+                  ? 'text-[#28227A] border-b-2 border-[#28227A] font-bold'
                   : 'hover:text-slate-800'
               }`}
             >
@@ -136,7 +136,7 @@ Arba Incubator Platform`
               onClick={() => setActiveTab('profile')}
               className={`pb-1 px-1 transition ${
                 activeTab === 'profile'
-                  ? 'text-sky-600 border-b-2 border-sky-500 font-bold'
+                  ? 'text-[#28227A] border-b-2 border-[#28227A] font-bold'
                   : 'hover:text-slate-800'
               }`}
             >
@@ -147,7 +147,7 @@ Arba Incubator Platform`
               onClick={() => setActiveTab('email')}
               className={`pb-1 px-1 transition ${
                 activeTab === 'email'
-                  ? 'text-sky-600 border-b-2 border-sky-500 font-bold'
+                  ? 'text-[#28227A] border-b-2 border-[#28227A] font-bold'
                   : 'hover:text-slate-800'
               }`}
             >
@@ -158,7 +158,7 @@ Arba Incubator Platform`
               onClick={() => setActiveTab('webhooks')}
               className={`pb-1 px-1 transition ${
                 activeTab === 'webhooks'
-                  ? 'text-sky-600 border-b-2 border-sky-500 font-bold'
+                  ? 'text-[#28227A] border-b-2 border-[#28227A] font-bold'
                   : 'hover:text-slate-800'
               }`}
             >
@@ -169,7 +169,7 @@ Arba Incubator Platform`
               onClick={() => setActiveTab('api')}
               className={`pb-1 px-1 transition ${
                 activeTab === 'api'
-                  ? 'text-sky-600 border-b-2 border-sky-500 font-bold'
+                  ? 'text-[#28227A] border-b-2 border-[#28227A] font-bold'
                   : 'hover:text-slate-800'
               }`}
             >
@@ -180,7 +180,7 @@ Arba Incubator Platform`
               onClick={() => setActiveTab('sessions')}
               className={`pb-1 px-1 transition ${
                 activeTab === 'sessions'
-                  ? 'text-sky-600 border-b-2 border-sky-500 font-bold'
+                  ? 'text-[#28227A] border-b-2 border-[#28227A] font-bold'
                   : 'hover:text-slate-800'
               }`}
             >
@@ -198,7 +198,7 @@ Arba Incubator Platform`
                   <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm overflow-hidden">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
+                        <div className="w-7 h-7 rounded-lg bg-[#28227A]/10 text-[#28227A] flex items-center justify-center">
                           <User className="w-4 h-4" />
                         </div>
                         <div>
@@ -226,7 +226,7 @@ Arba Incubator Platform`
                             type="text"
                             value={fullName}
                             onChange={(e) => setFullName(e.target.value)}
-                            className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                            className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20"
                           />
                         </div>
                         <div>
@@ -237,7 +237,7 @@ Arba Incubator Platform`
                             type="email"
                             value={workEmail}
                             onChange={(e) => setWorkEmail(e.target.value)}
-                            className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                            className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20"
                           />
                         </div>
                       </div>
@@ -254,7 +254,7 @@ Arba Incubator Platform`
                               value={currentKey}
                               onChange={(e) => setCurrentKey(e.target.value)}
                               placeholder="Current Master Key"
-                              className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 pr-7"
+                              className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20 pr-7"
                             />
                             <button
                               type="button"
@@ -270,14 +270,14 @@ Arba Incubator Platform`
                               value={newPassword}
                               onChange={(e) => setNewPassword(e.target.value)}
                               placeholder="New Password"
-                              className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                              className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20"
                             />
                             <input
                               type={showPassword ? 'text' : 'password'}
                               value={confirmPassword}
                               onChange={(e) => setConfirmPassword(e.target.value)}
                               placeholder="Confirm New"
-                              className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                              className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20"
                             />
                           </div>
                         </div>
@@ -313,7 +313,7 @@ Arba Incubator Platform`
                           disabled={savingCreds}
                           className="w-full py-2 bg-white border border-slate-200 hover:bg-slate-50 font-bold text-xs text-slate-700 rounded-lg shadow-sm transition flex items-center justify-center gap-1.5"
                         >
-                          {savingCreds && <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500" />}
+                          {savingCreds && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#28227A]" />}
                           <span>Update Credentials</span>
                         </button>
                       </div>
@@ -403,7 +403,7 @@ Arba Incubator Platform`
                 <div>
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                      <div className="w-7 h-7 rounded-lg bg-[#28227A]/10 text-[#28227A] flex items-center justify-center">
                         <Mail className="w-4 h-4" />
                       </div>
                       <div>
@@ -466,7 +466,7 @@ Arba Incubator Platform`
                         type="text"
                         value={templateSubject}
                         onChange={(e) => setTemplateSubject(e.target.value)}
-                        className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 font-medium"
+                        className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20 font-medium"
                       />
                     </div>
 
@@ -479,7 +479,7 @@ Arba Incubator Platform`
                         rows={7}
                         value={templateBody}
                         onChange={(e) => setTemplateBody(e.target.value)}
-                        className="w-full border border-slate-200 rounded-lg p-3 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 font-sans leading-relaxed resize-none"
+                        className="w-full border border-slate-200 rounded-lg p-3 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#28227A]/20 font-sans leading-relaxed resize-none"
                       />
                     </div>
 
@@ -514,13 +514,13 @@ Arba Incubator Platform`
                     disabled={sendingTestEmail}
                     className="px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-lg transition flex items-center gap-1.5"
                   >
-                    {sendingTestEmail && <Loader2 className="w-3 h-3 animate-spin text-sky-500" />}
+                    {sendingTestEmail && <Loader2 className="w-3 h-3 animate-spin text-[#28227A]" />}
                     <span>Send Test Email</span>
                   </button>
                   <button
                     onClick={handleSaveTemplate}
                     disabled={savingTemplate}
-                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg shadow-sm active:scale-95 transition flex items-center gap-1.5"
+                    className="px-4 py-2 bg-[#28227A] hover:bg-[#1E1960] text-white text-xs font-bold rounded-lg shadow-sm active:scale-95 transition flex items-center gap-1.5"
                   >
                     {savingTemplate && <Loader2 className="w-3 h-3 animate-spin text-white" />}
                     <span>Save Template Changes</span>
