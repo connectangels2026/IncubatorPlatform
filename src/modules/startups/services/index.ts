@@ -305,11 +305,11 @@ export class StartupService {
       query = query.or(searchClauses.join(','));
     }
 
-    // Sorting
+    // Sorting (deterministic tie-breaker on id prevents shuffling across page/limit changes)
     const sortField = filter.sort === 'revenue' ? 'monthly_revenue' : filter.sort === 'name' ? 'name' : filter.sort || 'created_at';
     const isAsc = filter.order === 'asc';
     try {
-      query = query.order(sortField, { ascending: isAsc });
+      query = query.order(sortField, { ascending: isAsc }).order('id', { ascending: true });
     } catch { }
 
     query = applyIncubationDateFilter(query, filter);
@@ -341,6 +341,9 @@ export class StartupService {
         retryQuery = retryQuery.or(`startup_name.ilike."%${term}%",founder_name.ilike."%${term}%",founder_email.ilike."%${term}%"`);
       }
       retryQuery = applyIncubationDateFilter(retryQuery, filter);
+      try {
+        retryQuery = retryQuery.order(sortField, { ascending: isAsc }).order('id', { ascending: true });
+      } catch { }
       const retryRes = await retryQuery.range(offset, offset + limit - 1);
       data = retryRes.data;
       count = retryRes.count;

@@ -52,11 +52,18 @@ export const StartupLogo: React.FC<StartupLogoProps> = ({
   className = 'w-9 h-9 rounded-lg text-xs',
   alt,
 }) => {
-  if (logoUrl && logoUrl.trim()) {
+  const [imgFailed, setImgFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgFailed(false);
+  }, [logoUrl]);
+
+  if (logoUrl && logoUrl.trim() && !imgFailed) {
     return (
       <img
         src={logoUrl}
         alt={alt || name || 'Startup logo'}
+        onError={() => setImgFailed(true)}
         className={`object-cover shrink-0 select-none ${className}`}
       />
     );
