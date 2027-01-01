@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import SuperAdminSidebar from '@/frontend/components/super-admin/Sidebar';
 import SuperAdminTopHeader from '@/frontend/components/super-admin/TopHeader';
@@ -81,6 +81,8 @@ export default function SuperAdminApplicationsPage() {
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [startups, setStartups] = useState<StartupRecord[]>([]);
   const [isLoadingStartups, setIsLoadingStartups] = useState(true);
+  const [hasLoadedStartups, setHasLoadedStartups] = useState(false);
+  const hasLoadedStartupsRef = useRef(false);
   const [startupSearch, setStartupSearch] = useState('');
   const [startupStatusFilter, setStartupStatusFilter] = useState<string>('ALL');
   const [startupIncubatorFilter, setStartupIncubatorFilter] = useState<string>('ALL');
@@ -89,6 +91,8 @@ export default function SuperAdminApplicationsPage() {
   const [reassignStartup, setReassignStartup] = useState<StartupRecord | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<StartupRecord | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadedApps, setHasLoadedApps] = useState(false);
+  const hasLoadedAppsRef = useRef(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [programFilter, setProgramFilter] = useState<string>('ALL');
@@ -205,7 +209,9 @@ export default function SuperAdminApplicationsPage() {
 
   // Load applications from API
   const fetchApplications = async () => {
-    setIsLoading(true);
+    if (!hasLoadedAppsRef.current) {
+      setIsLoading(true);
+    }
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token ? `Bearer ${session.access_token}` : '';
@@ -220,6 +226,8 @@ export default function SuperAdminApplicationsPage() {
     } catch (err: any) {
       console.warn('Super Admin fetch error:', err?.message);
     } finally {
+      hasLoadedAppsRef.current = true;
+      setHasLoadedApps(true);
       setIsLoading(false);
     }
   };
@@ -278,7 +286,9 @@ export default function SuperAdminApplicationsPage() {
   };
 
   const fetchStartups = async () => {
-    setIsLoadingStartups(true);
+    if (!hasLoadedStartupsRef.current) {
+      setIsLoadingStartups(true);
+    }
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const headers: Record<string, string> = {};
@@ -291,6 +301,8 @@ export default function SuperAdminApplicationsPage() {
     } catch (err: any) {
       console.warn('Super Admin startups fetch error:', err?.message);
     } finally {
+      hasLoadedStartupsRef.current = true;
+      setHasLoadedStartups(true);
       setIsLoadingStartups(false);
     }
   };
@@ -773,8 +785,12 @@ export default function SuperAdminApplicationsPage() {
                 }`}
               >
                 <span>Applications</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold tabular-nums leading-none">
-                  {applications.length}
+                <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold tabular-nums leading-none min-w-[1.25rem] inline-flex items-center justify-center">
+                  {isLoading && !hasLoadedApps ? (
+                    <span className="inline-block h-2.5 w-3.5 rounded-full bg-slate-200 animate-pulse" />
+                  ) : (
+                    applications.length
+                  )}
                 </span>
               </button>
               <button
@@ -787,8 +803,12 @@ export default function SuperAdminApplicationsPage() {
                 }`}
               >
                 <span>Startups</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold tabular-nums leading-none">
-                  {startups.length}
+                <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold tabular-nums leading-none min-w-[1.25rem] inline-flex items-center justify-center">
+                  {isLoadingStartups && !hasLoadedStartups ? (
+                    <span className="inline-block h-2.5 w-3.5 rounded-full bg-slate-200 animate-pulse" />
+                  ) : (
+                    startups.length
+                  )}
                 </span>
               </button>
             </div>
@@ -806,7 +826,11 @@ export default function SuperAdminApplicationsPage() {
                     </div>
                   </div>
                   <div className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
-                    {startupStats.total}
+                    {isLoadingStartups && !hasLoadedStartups ? (
+                      <span className="inline-block h-7 w-12 rounded-md bg-slate-200 animate-pulse" />
+                    ) : (
+                      startupStats.total
+                    )}
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] text-slate-400 truncate">Onboarded across platform</span>
@@ -824,7 +848,11 @@ export default function SuperAdminApplicationsPage() {
                     </div>
                   </div>
                   <div className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
-                    {startupStats.active}
+                    {isLoadingStartups && !hasLoadedStartups ? (
+                      <span className="inline-block h-7 w-12 rounded-md bg-slate-200 animate-pulse" />
+                    ) : (
+                      startupStats.active
+                    )}
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] text-slate-400 truncate">Assigned to incubators</span>
@@ -842,7 +870,11 @@ export default function SuperAdminApplicationsPage() {
                     </div>
                   </div>
                   <div className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
-                    {startupStats.unassigned}
+                    {isLoadingStartups && !hasLoadedStartups ? (
+                      <span className="inline-block h-7 w-12 rounded-md bg-slate-200 animate-pulse" />
+                    ) : (
+                      startupStats.unassigned
+                    )}
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] text-slate-400 truncate">No incubator assigned</span>
@@ -860,7 +892,11 @@ export default function SuperAdminApplicationsPage() {
                     </div>
                   </div>
                   <div className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
-                    {startupStats.graduatedOrInactive}
+                    {isLoadingStartups && !hasLoadedStartups ? (
+                      <span className="inline-block h-7 w-12 rounded-md bg-slate-200 animate-pulse" />
+                    ) : (
+                      startupStats.graduatedOrInactive
+                    )}
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] text-slate-400 truncate">Completed or archived</span>
@@ -954,7 +990,7 @@ export default function SuperAdminApplicationsPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs font-medium">
-                      {isLoadingStartups ? (
+                      {isLoadingStartups && !hasLoadedStartups ? (
                         [1, 2, 3].map((i) => (
                           <tr key={i} className="animate-pulse">
                             <td className="py-4 px-5"><div className="h-4 bg-slate-200 rounded w-36" /></td>
@@ -1066,7 +1102,13 @@ export default function SuperAdminApplicationsPage() {
                 </div>
                 <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-500 font-semibold">
                   <span>
-                    Showing <strong className="text-[#1A2151]">{filteredStartups.length}</strong> startup record(s)
+                    Showing{' '}
+                    {isLoadingStartups && !hasLoadedStartups ? (
+                      <span className="inline-block h-3 w-6 rounded bg-slate-200 animate-pulse align-middle" />
+                    ) : (
+                      <strong className="text-[#1A2151]">{filteredStartups.length}</strong>
+                    )}{' '}
+                    startup record(s)
                   </span>
                   <span className="text-[11px] text-slate-400">Live data</span>
                 </div>
@@ -1085,7 +1127,11 @@ export default function SuperAdminApplicationsPage() {
                 </div>
               </div>
               <div className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
-                {stats.pendingCount}
+                {isLoading && !hasLoadedApps ? (
+                  <span className="inline-block h-7 w-12 rounded-md bg-slate-200 animate-pulse" />
+                ) : (
+                  stats.pendingCount
+                )}
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-400 truncate">Pending review</span>
@@ -1104,7 +1150,11 @@ export default function SuperAdminApplicationsPage() {
                 </div>
               </div>
               <div className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
-                {stats.forwardedCount}
+                {isLoading && !hasLoadedApps ? (
+                  <span className="inline-block h-7 w-12 rounded-md bg-slate-200 animate-pulse" />
+                ) : (
+                  stats.forwardedCount
+                )}
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-400 truncate">Assigned for evaluation</span>
@@ -1123,12 +1173,20 @@ export default function SuperAdminApplicationsPage() {
                 </div>
               </div>
               <div className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
-                {stats.admittedCount}
+                {isLoading && !hasLoadedApps ? (
+                  <span className="inline-block h-7 w-12 rounded-md bg-slate-200 animate-pulse" />
+                ) : (
+                  stats.admittedCount
+                )}
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-400 truncate">Cohort seats granted</span>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[10px] font-medium whitespace-nowrap">
-                  {stats.acceptanceRate}% Accepted
+                  {isLoading && !hasLoadedApps ? (
+                    <span className="inline-block h-2.5 w-14 rounded bg-emerald-200/70 animate-pulse align-middle" />
+                  ) : (
+                    `${stats.acceptanceRate}% Accepted`
+                  )}
                 </span>
               </div>
             </div>
@@ -1142,7 +1200,11 @@ export default function SuperAdminApplicationsPage() {
                 </div>
               </div>
               <div className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
-                {stats.totalCount}
+                {isLoading && !hasLoadedApps ? (
+                  <span className="inline-block h-7 w-12 rounded-md bg-slate-200 animate-pulse" />
+                ) : (
+                  stats.totalCount
+                )}
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-slate-400 truncate">Pre-Incubator &amp; Cohorts</span>
@@ -1226,7 +1288,7 @@ export default function SuperAdminApplicationsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs font-medium">
-                  {isLoading ? (
+                  {isLoading && !hasLoadedApps ? (
                     [1, 2, 3].map((i) => (
                       <tr key={i} className="animate-pulse">
                         <td className="py-4 px-5">
@@ -1447,7 +1509,12 @@ export default function SuperAdminApplicationsPage() {
             {/* Footer Summary */}
             <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-500 font-semibold">
               <span>
-                Showing <strong className="text-[#1A2151]">{filteredApplications.length}</strong>{' '}
+                Showing{' '}
+                {isLoading && !hasLoadedApps ? (
+                  <span className="inline-block h-3 w-6 rounded bg-slate-200 animate-pulse align-middle" />
+                ) : (
+                  <strong className="text-[#1A2151]">{filteredApplications.length}</strong>
+                )}{' '}
                 application record(s)
               </span>
               <span className="text-[11px] text-slate-400">

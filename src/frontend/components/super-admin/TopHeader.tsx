@@ -16,6 +16,48 @@ interface SuperAdminTopHeaderProps {
   actions?: React.ReactNode;
 }
 
+interface SuperAdminProfile {
+  fullName: string;
+  email: string;
+  avatarUrl: string;
+  role: string;
+}
+
+const PROFILE_CACHE_KEY = 'sa_topbar_profile_v1';
+let memoryProfileCache: SuperAdminProfile | null = null;
+
+function readCachedProfile(): SuperAdminProfile | null {
+  try {
+    const raw = sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.fullName === 'string') {
+      return {
+        fullName: parsed.fullName,
+        email: typeof parsed.email === 'string' ? parsed.email : '',
+        avatarUrl: typeof parsed.avatarUrl === 'string' ? parsed.avatarUrl : '',
+        role: typeof parsed.role === 'string' ? parsed.role : 'Super Admin',
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writeCachedProfile(next: SuperAdminProfile | null) {
+  memoryProfileCache = next;
+  try {
+    if (next) {
+      sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(next));
+    } else {
+      sessionStorage.removeItem(PROFILE_CACHE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export default function SuperAdminTopHeader({
   title,
   subtitle,
@@ -31,55 +73,64 @@ export default function SuperAdminTopHeader({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const [profile, setProfile] = useState<{
-    fullName: string;
-    email: string;
-    avatarUrl: string;
-    role: string;
-  }>({
-    fullName: 'Super Admin',
-    email: '',
-    avatarUrl:
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
-    role: 'Super Admin',
-  });
+  const [profile, setProfile] = useState<SuperAdminProfile | null>(() => memoryProfileCache);
 
   useEffect(() => {
     let active = true;
+    const cached = readCachedProfile();
+    if (cached && active) {
+      memoryProfileCache = cached;
+      setProfile(cached);
+    }
+
     async function loadSessionProfile() {
       try {
         const { data: { session } } = await supabase.auth.getSession();
-        if (!session?.user) return;
+        if (!session?.user) {
+          writeCachedProfile(null);
+          if (active) setProfile(null);
+          return;
+        }
+        const sessionEmail = (session.user.email || '').toLowerCase().trim();
+        if (cached && cached.email && cached.email.toLowerCase().trim() !== sessionEmail) {
+          writeCachedProfile(null);
+          if (active) setProfile(null);
+        }
+
         const headers: Record<string, string> = {};
         if (session.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
         const res = await fetch('/api/v1/super-admin/profile', { headers });
         if (res.ok) {
           const json = await res.json();
           if (active && json?.data) {
-            setProfile((prev) => ({
+            const nextProfile: SuperAdminProfile = {
               fullName: json.data.full_name || session.user.user_metadata?.full_name || 'Super Admin',
               email: json.data.email || session.user.email || '',
-              avatarUrl: json.data.avatar_url || prev.avatarUrl,
+              avatarUrl: json.data.avatar_url || '',
               role: json.data.role || 'Super Admin',
-            }));
+            };
+            writeCachedProfile(nextProfile);
+            setProfile(nextProfile);
             return;
           }
         }
         if (active) {
-          setProfile((prev) => ({
-            ...prev,
+          const fallbackProfile: SuperAdminProfile = {
             fullName: session.user.user_metadata?.full_name || 'Super Admin',
             email: session.user.email || '',
-          }));
+            avatarUrl: '',
+            role: 'Super Admin',
+          };
+          writeCachedProfile(fallbackProfile);
+          setProfile(fallbackProfile);
         }
       } catch {
         // ignore
       }
     }
     loadSessionProfile();
-    const displayName = profile.fullName.replace(/\s*\([^)]*\)\s*$/, '').trim() || profile.fullName;
 
-  return () => {
+    return () => {
       active = false;
     };
   }, []);
@@ -96,9 +147,8 @@ export default function SuperAdminTopHeader({
     };
     document.addEventListener('mousedown', onOutside);
     window.addEventListener('keydown', onKey);
-    const displayName = profile.fullName.replace(/\s*\([^)]*\)\s*$/, '').trim() || profile.fullName;
 
-  return () => {
+    return () => {
       document.removeEventListener('mousedown', onOutside);
       window.removeEventListener('keydown', onKey);
     };
@@ -113,11 +163,16 @@ export default function SuperAdminTopHeader({
 
   const handleSignOut = async () => {
     setMenuOpen(false);
+    writeCachedProfile(null);
+    setProfile(null);
     await supabase.auth.signOut().catch(() => {});
     router.replace('/super-admin/login');
   };
 
-  const displayName = profile.fullName.replace(/\s*\([^)]*\)\s*$/, '').trim() || profile.fullName;
+  const displayName = profile
+    ? profile.fullName.replace(/\s*\([^)]*\)\s*$/, '').trim() || profile.fullName
+    : '';
+  const initial = displayName ? displayName.charAt(0).toUpperCase() : '';
 
   return (
     <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200/80">
@@ -196,21 +251,37 @@ export default function SuperAdminTopHeader({
                   : 'border-slate-200 bg-white hover:bg-slate-50'
               }`}
             >
-              <div className="w-7 h-7 rounded-full bg-slate-200 overflow-hidden border border-slate-300 shrink-0">
-                <img
-                  src={profile.avatarUrl}
-                  alt={displayName}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <span className="hidden md:flex items-center gap-1.5 whitespace-nowrap">
-                <span className="text-xs font-semibold text-slate-800">
-                  {displayName}
-                </span>
-                <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 text-[#28227A] border border-indigo-200/70 text-[10px] font-medium leading-none">
-                  {profile.role}
-                </span>
-              </span>
+              {!profile ? (
+                <>
+                  <div className="w-7 h-7 rounded-full bg-slate-200 animate-pulse shrink-0" />
+                  <span className="hidden md:flex items-center gap-1.5 whitespace-nowrap">
+                    <span className="h-3 w-16 rounded bg-slate-200 animate-pulse" />
+                    <span className="h-4 w-16 rounded-md bg-slate-100 animate-pulse" />
+                  </span>
+                </>
+              ) : (
+                <>
+                  <div className="w-7 h-7 rounded-full bg-slate-200 overflow-hidden border border-slate-300 shrink-0 flex items-center justify-center">
+                    {profile.avatarUrl ? (
+                      <img
+                        src={profile.avatarUrl}
+                        alt={displayName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-[11px] font-semibold text-slate-600">{initial}</span>
+                    )}
+                  </div>
+                  <span className="hidden md:flex items-center gap-1.5 whitespace-nowrap">
+                    <span className="text-xs font-semibold text-slate-800">
+                      {displayName}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 text-[#28227A] border border-indigo-200/70 text-[10px] font-medium leading-none">
+                      {profile.role}
+                    </span>
+                  </span>
+                </>
+              )}
               <ChevronDown
                 className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
                   menuOpen ? 'rotate-180' : ''
@@ -224,21 +295,39 @@ export default function SuperAdminTopHeader({
                 className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-2rem)] bg-white rounded-2xl border border-slate-200 shadow-lg py-2 z-50 text-xs"
               >
                 <div className="px-4 py-2.5 border-b border-slate-100 flex items-center gap-3">
-                  <img
-                    src={profile.avatarUrl}
-                    alt={profile.fullName}
-                    className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-bold text-slate-900 truncate">{displayName}</p>
-                    {profile.email && (
-                      <p className="text-[11px] text-slate-400 truncate">{profile.email}</p>
-                    )}
-                    <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-indigo-50 text-[#28227A] border border-indigo-200 text-[10px] font-semibold">
-                      <Shield className="w-2.5 h-2.5" />
-                      {profile.role}
-                    </span>
-                  </div>
+                  {!profile ? (
+                    <>
+                      <div className="w-9 h-9 rounded-full bg-slate-200 animate-pulse shrink-0" />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="h-3 w-24 rounded bg-slate-200 animate-pulse" />
+                        <div className="h-2.5 w-32 rounded bg-slate-100 animate-pulse" />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {profile.avatarUrl ? (
+                        <img
+                          src={profile.avatarUrl}
+                          alt={displayName}
+                          className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 shrink-0 flex items-center justify-center font-semibold text-slate-600">
+                          {initial}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-slate-900 truncate">{displayName}</p>
+                        {profile.email && (
+                          <p className="text-[11px] text-slate-400 truncate">{profile.email}</p>
+                        )}
+                        <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-indigo-50 text-[#28227A] border border-indigo-200 text-[10px] font-semibold">
+                          <Shield className="w-2.5 h-2.5" />
+                          {profile.role}
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <div className="py-1">
