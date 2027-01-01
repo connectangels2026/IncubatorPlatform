@@ -22,14 +22,17 @@ export async function requireSuperAdmin(req: NextRequest) {
 
 import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
 
-export const featureFlagsSchema = z.object({
-  csv_export: z.boolean().optional(),
-  mentorship: z.boolean().optional(),
-  ai_features: z.boolean().optional(),
-  api_access: z.boolean().optional(),
-  reports: z.boolean().optional(),
-  evaluations: z.boolean().optional(),
-});
+export const featureFlagsSchema = z.record(z.string(), z.boolean());
+
+export const tierStatusSchema = z.enum(['draft', 'published', 'unpublished']);
+
+export function computeFinalPrice(actualPrice: number, discountPercent = 0): number {
+  const safeActual = Number.isFinite(actualPrice) && actualPrice >= 0 ? actualPrice : 0;
+  const safeDiscount = Number.isFinite(discountPercent)
+    ? Math.min(100, Math.max(0, discountPercent))
+    : 0;
+  return Math.round(safeActual * (1 - safeDiscount / 100));
+}
 
 export async function checkOrgQuota(
   orgId: string,
@@ -136,7 +139,9 @@ export async function hasOrgFeature(
 export const createTierSchema = z.object({
   tier_name: z.string().trim().min(1).max(50).optional(),
   display_name: z.string().trim().min(1, 'Tier name is required').max(100),
-  monthly_price: z.number().finite().min(0),
+  monthly_price: z.number().finite().min(0).optional(),
+  actual_price: z.number().finite().min(0).optional(),
+  discount_percent: z.number().finite().min(0).max(100).optional(),
   annual_price: z.number().finite().min(0).nullable().optional(),
   currency: z.string().trim().min(3).max(3).optional(),
   max_startups: z.union([z.number().int().min(0), z.string(), z.null()]).optional(),
@@ -144,6 +149,7 @@ export const createTierSchema = z.object({
   max_users: z.union([z.number().int().min(0), z.string(), z.null()]).optional(),
   description: z.string().trim().max(1000).optional().nullable(),
   is_active: z.boolean().optional(),
+  status: tierStatusSchema.optional(),
   display_order: z.number().int().optional(),
   features: featureFlagsSchema.optional(),
 });
