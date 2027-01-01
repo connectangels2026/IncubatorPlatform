@@ -236,6 +236,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
 
+    const hasPossibleStoredSession = (): boolean => {
+      if (typeof window === 'undefined') return false;
+      try {
+        if (localStorage.getItem('access_token')) return true;
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith('sb-')) return true;
+        }
+        return /(?:^|;\s*)(refresh_token|sb-access-token|access_token)=/.test(document.cookie);
+      } catch {
+        return false;
+      }
+    };
+
     // 1. Initial Session Load (verify with /api/v1/auth/me before trusting cached tokens)
     const initAuth = async () => {
       if (initStartedRef.current) return;
@@ -245,6 +259,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (sessionError) throw sessionError;
 
         if (!initialSession?.access_token) {
+          if (!hasPossibleStoredSession()) {
+            clearAllClientAuthState();
+            return;
+          }
           const refreshed = await trySilentRefresh();
           if (!refreshed?.access_token) {
             clearAllClientAuthState();
@@ -331,6 +349,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const expiresAtMs = current?.expires_at ? current.expires_at * 1000 : 0;
         const needsRefresh = !current?.access_token || (expiresAtMs > 0 && expiresAtMs - Date.now() < 5 * 60 * 1000);
         if (needsRefresh) {
+          if (!current?.access_token && !hasPossibleStoredSession()) return;
           const refreshed = await trySilentRefresh();
           if (active && refreshed?.access_token) {
             setSession(refreshed);
@@ -348,6 +367,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       active = false;
+      initStartedRef.current = false;
       subscription.unsubscribe();
       window.removeEventListener('auth:unauthorized', onUnauthorized);
       document.removeEventListener('visibilitychange', onVisibilityChange);
