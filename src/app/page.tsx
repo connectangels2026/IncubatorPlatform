@@ -36,26 +36,24 @@ export default function Home() {
     };
   }, [mobileMenuOpen]);
 
-  const { user, logout, organization } = useAuth();
+  const { user, session, isLoading: authLoading, logout, organization } = useAuth();
 
-  // Read cached role only after mount so SSR HTML matches initial client render (prevents hydration mismatch)
-  const cachedRole = mounted ? localStorage.getItem('user_role') : null;
-  // The only trustworthy signal for "is this user logged in" is the AuthContext
-  // user/session. localStorage leftovers (user_role, access_token) are written
-  // by application pages as a side effect and are NOT proof of a live session,
-  // so they must never gate the navbar branch — only the real user does.
-  const isLoggedIn = mounted && Boolean(user);
-  const userRole = ((user as any)?.role || (user as any)?.user_metadata?.role || cachedRole || '').toLowerCase();
-  const emailLower = (user?.email || '').toLowerCase().trim();
-  const isSuperAdmin = (user as any)?.is_super_admin === true || userRole === 'super-admin' || userRole === 'super_admin' || emailLower === 'shadmannc0516@gmail.com';
-  const isStartup = !isSuperAdmin && (userRole === 'startup' || userRole === 'founder');
-  const isIncubator = !isSuperAdmin && !isStartup && (userRole === 'admin' || userRole === 'incubator_admin' || userRole === 'incubator');
+  // Only trust the verified AuthContext user + session once initial auth check completes.
+  const authReady = mounted && !authLoading;
+  const isLoggedIn = authReady && Boolean(user && session);
+  const userRole = isLoggedIn
+    ? String((user as any)?.role || (user as any)?.user_metadata?.role || '').toLowerCase()
+    : '';
+  const emailLower = isLoggedIn ? (user?.email || '').toLowerCase().trim() : '';
+  const isSuperAdmin = isLoggedIn && ((user as any)?.is_super_admin === true || userRole === 'super-admin' || userRole === 'super_admin' || emailLower === 'shadmannc0516@gmail.com');
+  const isStartup = isLoggedIn && !isSuperAdmin && (userRole === 'startup' || userRole === 'founder');
+  const isIncubator = isLoggedIn && !isSuperAdmin && !isStartup && (userRole === 'admin' || userRole === 'incubator_admin' || userRole === 'incubator');
 
   const getDashboardUrl = () => {
     if (isSuperAdmin) return '/super-admin/dashboard';
     if (userRole === 'mentor') return '/mentor/dashboard';
     if (isStartup) return '/startup/dashboard';
-    const orgId = typeof window !== 'undefined' ? localStorage.getItem('org_id') : null;
+    const orgId = organization?.id || (user as any)?.organization_id || null;
     return orgId ? `/incubator?org=${orgId}` : '/incubator';
   };
 
@@ -84,7 +82,12 @@ export default function Home() {
 
             {/* Right Actions (Desktop >= 1024px) */}
             <div className="hidden lg:flex items-center gap-4 min-w-0 shrink-0">
-              {isLoggedIn ? (
+              {!authReady ? (
+                <div className="flex items-center gap-3" aria-hidden="true">
+                  <span className="h-9 w-20 rounded-full bg-slate-100 animate-pulse" />
+                  <span className="h-9 w-28 rounded-full bg-slate-200 animate-pulse" />
+                </div>
+              ) : isLoggedIn ? (
                 // Logged in - show actions based on verified role
                 <>
                   {!isSuperAdmin && !isStartup && organization?.name && (
@@ -174,7 +177,12 @@ export default function Home() {
             </div>
 
             <div className="pt-4 border-t border-slate-100 space-y-2.5">
-              {isLoggedIn ? (
+              {!authReady ? (
+                <div className="space-y-2.5" aria-hidden="true">
+                  <div className="h-11 w-full rounded-xl bg-slate-100 animate-pulse" />
+                  <div className="h-11 w-full rounded-xl bg-slate-200 animate-pulse" />
+                </div>
+              ) : isLoggedIn ? (
                 <>
                   {!isSuperAdmin && !isStartup && organization?.name && (
                     <div className="px-3 py-1.5 text-xs font-medium text-slate-500 truncate">

@@ -207,15 +207,30 @@ apiClient.interceptors.response.use(
       processQueue(error, null);
 
       try {
-        localStorage.removeItem('token');
-        localStorage.removeItem('auth_token');
-        localStorage.removeItem('org_id');
-        localStorage.removeItem('org_founder_name');
-        localStorage.removeItem('org_name');
-        localStorage.removeItem('user_role');
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('token_expires_at');
-        localStorage.removeItem('startup_track');
+        const authKeys = [
+          'token',
+          'auth_token',
+          'org_id',
+          'org_founder_name',
+          'org_name',
+          'org_tier',
+          'org_billing_cycle',
+          'user_role',
+          'user_email',
+          'access_token',
+          'token_expires_at',
+          'startup_track',
+          'last_applicant_email',
+          'last_application_id',
+          'incubator_notification_prefs',
+          'founder_startups_count',
+          'selected_startup_id',
+          'selected_startup_name',
+          'selected_program_type',
+        ];
+        for (const key of authKeys) {
+          localStorage.removeItem(key);
+        }
         // Also drop any leftover Supabase session blob the client may have cached.
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const key = localStorage.key(i);
@@ -223,7 +238,15 @@ apiClient.interceptors.response.use(
             localStorage.removeItem(key);
           }
         }
+        try {
+          sessionStorage.clear();
+        } catch {}
+        const cookieAuthKeys = ['access_token', 'token', 'auth_token', 'refresh_token', 'sb-access-token'];
+        for (const key of cookieAuthKeys) {
+          document.cookie = `${key}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+        }
         await supabase.auth.signOut().catch(() => {});
+        window.dispatchEvent(new Event('auth:unauthorized'));
       } catch {}
 
       const currentPath = window.location.pathname;

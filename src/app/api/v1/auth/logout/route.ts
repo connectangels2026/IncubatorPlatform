@@ -12,18 +12,15 @@ export async function POST(req: Request) {
     }
 
     const { error } = await signOut();
-
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: error.status || 500 });
+      console.warn('Supabase server signOut error (continuing cookie cleanup):', error.message);
     }
 
-    await logAuthEvent('logout');
+    await logAuthEvent('logout').catch(() => {});
 
     const response = NextResponse.json({ message: 'Logged out successfully' }, { status: 200 });
 
-    // Clear every auth cookie the app and Supabase set. Supabase stores the
-    // session in a JSON blob under sb-<project-ref>-auth-token, so enumerate
-    // the incoming Cookie header and wipe anything matching, plus the named fallbacks.
+    // Always clear every auth cookie the app and Supabase set, even if server signOut errored.
     const authCookieNames = new Set([
       'refresh_token',
       'sb-access-token',
@@ -34,9 +31,18 @@ export async function POST(req: Request) {
     const cookieHeader = req.headers.get('cookie') || '';
     for (const pair of cookieHeader.split(';')) {
       const name = pair.split('=')[0]?.trim();
-      if (name && (name.startsWith('sb-') || authCookieNames.has(name))) {
-        response.cookies.set(name, '', { path: '/', maxAge: 0 });
+      if (name && name.startsWith('sb-')) {
+        authCookieNames.add(name);
       }
+    }
+    for (const name of authCookieNames) {
+      response.cookies.set(name, '', {
+        path: '/',
+        maxAge: 0,
+        expires: new Date(0),
+        httpOnly: true,
+        sameSite: 'lax',
+      });
     }
 
     return response;

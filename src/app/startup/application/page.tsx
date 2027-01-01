@@ -20,36 +20,45 @@ export default function StartupApplicationPage() {
   useEffect(() => {
     let isMounted = true;
 
+    const redirectToLogin = (expired = false) => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('auth:unauthorized'));
+      }
+      router.replace(expired ? '/login?expired=true&next=/startup/application' : '/login?next=/startup/application');
+    };
+
     const verifyAuthAndRole = async () => {
+      if (authLoading) return;
       try {
         const { data: { session } } = await supabase.auth.getSession();
-        if (!session?.user) {
-          if (!authLoading && !user) {
-            router.replace('/login?redirect=/startup/application');
-          }
+        if (!session?.user || !session.access_token) {
+          redirectToLogin(false);
           return;
+        }
+
+        // Verify the active token against the server before trusting any cached role/state
+        const meAuthRes = await fetch('/api/v1/auth/me', {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          cache: 'no-store',
+        });
+        if (meAuthRes.status === 401) {
+          redirectToLogin(true);
+          return;
+        }
+
+        let role: string | null = null;
+        if (meAuthRes.ok) {
+          const meAuthData = await meAuthRes.json();
+          role = meAuthData?.user?.role || null;
+          if (role && typeof window !== 'undefined') {
+            localStorage.setItem('user_role', role);
+          }
         }
 
         setSessionUser(session.user);
 
-        // Check if role is selected (check cached local storage, user context, token, and API)
-        const cachedRole = typeof window !== 'undefined' ? localStorage.getItem('user_role') : null;
-        let role = session.user.user_metadata?.role || (user as any)?.role || cachedRole || null;
         if (!role) {
-          try {
-            const res = await fetch('/api/v1/auth/me', {
-              headers: session.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
-            });
-            if (res.ok) {
-              const data = await res.json();
-              role = data?.user?.role || null;
-              if (role && typeof window !== 'undefined') {
-                localStorage.setItem('user_role', role);
-              }
-            }
-          } catch (e) {
-            console.warn('Error checking role:', e);
-          }
+          role = session.user.user_metadata?.role || (user as any)?.role || null;
         }
 
         if (!role && session?.user?.id) {
@@ -76,9 +85,10 @@ export default function StartupApplicationPage() {
             }
 
             if (uRec?.role) {
-              role = uRec.role;
+              const resolvedRole = String(uRec.role);
+              role = resolvedRole;
               if (typeof window !== 'undefined') {
-                localStorage.setItem('user_role', role);
+                localStorage.setItem('user_role', resolvedRole);
               }
             }
           } catch {
@@ -97,7 +107,12 @@ export default function StartupApplicationPage() {
         if (normRole === 'startup' || normRole === 'founder') {
           const meRes = await fetch('/api/v1/startups/me', {
             headers: session.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+            cache: 'no-store',
           });
+          if (meRes.status === 401) {
+            redirectToLogin(true);
+            return;
+          }
           if (meRes.status === 403 || meRes.status === 404) {
             if (isMounted) {
               setCheckError(null);

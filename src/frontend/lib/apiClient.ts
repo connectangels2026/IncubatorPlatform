@@ -72,7 +72,11 @@ export const ensureFreshToken = async (): Promise<string | null> => {
   } catch (err) {
     clearTokens();
     if (typeof window !== 'undefined') {
-      window.location.href = '/login';
+      try {
+        sessionStorage.clear();
+      } catch {}
+      window.dispatchEvent(new Event('auth:unauthorized'));
+      window.location.href = '/login?expired=true';
     }
     return null;
   }
@@ -91,8 +95,26 @@ export const apiClient = async (url: string, options: RequestInit = {}): Promise
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  return fetch(url, {
+  const res = await fetch(url, {
     ...options,
     headers,
   });
+
+  if (res.status === 401 && typeof window !== 'undefined') {
+    clearTokens();
+    try {
+      sessionStorage.clear();
+    } catch {}
+    const cookieAuthKeys = ['access_token', 'token', 'auth_token', 'refresh_token', 'sb-access-token'];
+    for (const key of cookieAuthKeys) {
+      document.cookie = `${key}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+    }
+    window.dispatchEvent(new Event('auth:unauthorized'));
+    const currentPath = window.location.pathname;
+    if (!currentPath.startsWith('/login') && !currentPath.startsWith('/auth')) {
+      window.location.href = `/login?expired=true&redirect=${encodeURIComponent(currentPath + window.location.search)}`;
+    }
+  }
+
+  return res;
 };

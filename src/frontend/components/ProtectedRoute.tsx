@@ -11,7 +11,7 @@ interface ProtectedRouteProps {
 }
 
 export default function ProtectedRoute({ children, requiredRole }: ProtectedRouteProps) {
-  const { user, organization, isLoading } = useAuth();
+  const { user, session, organization, isLoading } = useAuth();
   const router = useRouter();
   const [isCheckingApplication, setIsCheckingApplication] = React.useState(true);
   const [mustChangePassword, setMustChangePassword] = React.useState(false);
@@ -23,7 +23,7 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
   useEffect(() => {
     let active = true;
     async function checkMustChangePassword() {
-      if (!user || isLoading) return;
+      if (!user || !session || isLoading) return;
       const u = user as any;
       if (u.first_login_done === false) {
         router.replace('/auth/reset-password?forced=1');
@@ -51,7 +51,15 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
         if (!session?.access_token) return;
         const res = await fetch('/api/v1/auth/me', {
           headers: { Authorization: `Bearer ${session.access_token}` },
+          cache: 'no-store',
         });
+        if (res.status === 401) {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new Event('auth:unauthorized'));
+            router.replace(`/login?expired=true&next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+          }
+          return;
+        }
         if (res.ok) {
           const d = await res.json();
           if (active && d?.user?.first_login_done === false) {
@@ -112,15 +120,16 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
     let isMounted = true;
 
     async function checkAccess() {
-      if (!isLoading && !user) {
-        router.push('/login');
+      if (isLoading) return;
+      if (!user || !session) {
+        const nextUrl = typeof window !== 'undefined' ? window.location.pathname + window.location.search : '';
+        router.replace(nextUrl ? `/login?next=${encodeURIComponent(nextUrl)}` : '/login');
         return;
       }
 
       if (user) {
         const emailLower = (user.email || '').toLowerCase();
-        const cachedRole = typeof window !== 'undefined' ? localStorage.getItem('user_role') : null;
-        const role = (user as any)?.role || (user as any)?.user_metadata?.role || cachedRole;
+        const role = (user as any)?.role || (user as any)?.user_metadata?.role || null;
 
         // Admins, super-admins, and incubator staff bypass review gating
         if (
@@ -169,7 +178,14 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
           }
 
           // 3. Check if user has an organization_id assigned (incubators / staff)
-          const meRes = await fetch('/api/v1/auth/me', { headers: authHeaders });
+          const meRes = await fetch('/api/v1/auth/me', { headers: authHeaders, cache: 'no-store' });
+          if (meRes.status === 401) {
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new Event('auth:unauthorized'));
+              router.replace(`/login?expired=true&next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+            }
+            return;
+          }
           let hasOrg = false;
           if (meRes.ok) {
             const meData = await meRes.json();
@@ -232,9 +248,9 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
     return () => {
       isMounted = false;
     };
-  }, [user, isLoading, router]);
+  }, [user, session, isLoading, router]);
 
-  if (isLoading || (user && isCheckingApplication)) {
+  if (isLoading || (user && session && isCheckingApplication)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#f8fafc]">
         <div className="flex flex-col items-center gap-3">
@@ -245,7 +261,7 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
     );
   }
 
-  if (!user) {
+  if (!user || !session) {
     return null;
   }
 

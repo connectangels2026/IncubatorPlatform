@@ -45,33 +45,98 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const meInFlightRef = React.useRef<Promise<void> | null>(null);
   const initStartedRef = React.useRef(false);
 
-  const fetchUserOrg = async (token?: string) => {
-    if (meInFlightRef.current) return meInFlightRef.current;
+  const clearAllClientAuthState = () => {
+    setUser(null);
+    setSession(null);
+    setOrganization(null);
+    if (typeof window === 'undefined') return;
+
+    // Every key the app writes to prove/refresh a session must go, otherwise
+    // stale leftovers re-hydrate the "logged in" state on the next page visit.
+    const authKeys = [
+      'access_token',
+      'token',
+      'auth_token',
+      'token_expires_at',
+      'user_role',
+      'org_id',
+      'org_founder_name',
+      'org_name',
+      'org_tier',
+      'org_billing_cycle',
+      'startup_track',
+      'user_email',
+      'last_applicant_email',
+      'last_application_id',
+      'incubator_notification_prefs',
+      'founder_startups_count',
+      'selected_startup_id',
+      'selected_startup_name',
+      'selected_program_type',
+    ];
+    for (const key of authKeys) {
+      localStorage.removeItem(key);
+    }
+    try {
+      sessionStorage.clear();
+    } catch {
+      // ignore
+    }
+    clearLegacyTokens();
+    clearAllIncubatorCaches();
+
+    // Supabase also persists session blobs under sb-<project-ref>-* keys.
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('sb-')) {
+        localStorage.removeItem(key);
+      }
+    }
+
+    // Non-httpOnly auth cookies the client is allowed to touch.
+    const cookieAuthKeys = ['access_token', 'token', 'auth_token', 'refresh_token', 'sb-access-token'];
+    for (const key of cookieAuthKeys) {
+      document.cookie = `${key}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+    }
+  };
+
+  const fetchUserOrg = async (token?: string): Promise<'ok' | 'unauthorized' | 'blocked' | 'error'> => {
+    if (meInFlightRef.current) {
+      await meInFlightRef.current;
+      return 'ok';
+    }
+    let outcome: 'ok' | 'unauthorized' | 'blocked' | 'error' = 'error';
     const run = (async () => {
       try {
         const authToken = token || session?.access_token;
-        if (!authToken) return;
+        if (!authToken) {
+          outcome = 'unauthorized';
+          return;
+        }
 
         const res = await fetch('/api/v1/auth/me', {
           headers: {
             Authorization: `Bearer ${authToken}`,
           },
+          cache: 'no-store',
         });
+        if (res.status === 401) {
+          await supabase.auth.signOut().catch(() => {});
+          clearAllClientAuthState();
+          outcome = 'unauthorized';
+          return;
+        }
         if (res.status === 403) {
           const errData = await res.json().catch(() => ({}));
           if (errData?.code === 'ORG_BLOCKED') {
             await supabase.auth.signOut().catch(() => {});
-            setSession(null);
-            setUser(null);
-            setOrganization(null);
+            clearAllClientAuthState();
             if (typeof window !== 'undefined') {
-              localStorage.removeItem('access_token');
-              localStorage.removeItem('user_role');
-              localStorage.removeItem('org_id');
               window.location.href = `/login?error=${encodeURIComponent(
                 errData.error || 'Your organization has been blocked. Please contact support.'
               )}`;
             }
+            outcome = 'blocked';
             return;
           }
         }
@@ -101,19 +166,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               }
             }
           }
+          outcome = 'ok';
         }
       } catch {
-        // Fallback
+        // Network error — keep existing verified state only if already set
+        outcome = 'error';
       } finally {
         meInFlightRef.current = null;
       }
     })();
     meInFlightRef.current = run;
-    return run;
+    await run;
+    return outcome;
   };
 
   useEffect(() => {
-    // 1. Initial Session Load (guard against StrictMode double-fetch)
+    let active = true;
+
+    // 1. Initial Session Load (verify with /api/v1/auth/me before trusting cached tokens)
     const initAuth = async () => {
       if (initStartedRef.current) return;
       initStartedRef.current = true;
@@ -121,23 +191,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data: { session: initialSession }, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) throw sessionError;
 
-        const cachedRole = typeof window !== 'undefined' ? localStorage.getItem('user_role') : null;
-        const initialUser = initialSession?.user
-          ? { ...initialSession.user, role: cachedRole || (initialSession.user as any).role }
-          : null;
-        setSession(initialSession);
-        setUser(initialUser as any);
+        if (!initialSession?.access_token) {
+          clearAllClientAuthState();
+          return;
+        }
 
-        if (initialSession?.access_token) {
+        const status = await fetchUserOrg(initialSession.access_token);
+        if (!active) return;
+
+        if (status === 'unauthorized' || status === 'blocked') {
+          return;
+        }
+
+        if (status === 'ok') {
+          setSession(initialSession);
+          setUser((prev) => (prev ? ({ ...initialSession.user, ...prev } as any) : initialSession.user));
           if (typeof window !== 'undefined') {
             localStorage.setItem('access_token', initialSession.access_token);
           }
-          await fetchUserOrg(initialSession.access_token);
+        } else {
+          // Transient error fetching /auth/me: don't blindly flash logged-in state
+          clearAllClientAuthState();
         }
       } catch (err: any) {
         console.error('Session load error:', err.message);
+        clearAllClientAuthState();
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
 
@@ -146,27 +226,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // 2. Auth State Change Listener
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, currentSession) => {
-        const cachedRole = typeof window !== 'undefined' ? localStorage.getItem('user_role') : null;
-        const currentUser = currentSession?.user
-          ? { ...currentSession.user, role: cachedRole || (currentSession.user as any).role }
-          : null;
+        if (event === 'INITIAL_SESSION') return;
+
+        if (event === 'SIGNED_OUT' || !currentSession?.access_token) {
+          clearAllClientAuthState();
+          if (active) setIsLoading(false);
+          return;
+        }
+
         setSession(currentSession);
-        setUser(currentUser as any);
-        if (currentSession?.access_token) {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('access_token', currentSession.access_token);
-          }
-          // Skip INITIAL_SESSION (handled by initAuth) to avoid duplicate /api/v1/auth/me calls
-          if (event === 'TOKEN_REFRESHED' || (event !== 'INITIAL_SESSION' && !cachedRole)) {
-            await fetchUserOrg(currentSession.access_token);
+        setUser(currentSession.user);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('access_token', currentSession.access_token);
+        }
+        if (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') {
+          const status = await fetchUserOrg(currentSession.access_token);
+          if (status === 'unauthorized' || status === 'blocked') {
+            if (active) setIsLoading(false);
+            return;
           }
         }
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     );
 
+    // 3. Global 401 listener dispatched by API clients
+    const onUnauthorized = () => {
+      supabase.auth.signOut().catch(() => {});
+      clearAllClientAuthState();
+      if (active) setIsLoading(false);
+    };
+    window.addEventListener('auth:unauthorized', onUnauthorized);
+
     return () => {
+      active = false;
       subscription.unsubscribe();
+      window.removeEventListener('auth:unauthorized', onUnauthorized);
     };
   }, []);
 
@@ -399,55 +494,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { success: false, error: msg };
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  const clearAllClientAuthState = () => {
-    setUser(null);
-    setSession(null);
-    setOrganization(null);
-    if (typeof window === 'undefined') return;
-
-    // Every key the app writes to prove/refresh a session must go, otherwise
-    // stale leftovers re-hydrate the "logged in" state on the next page visit.
-    const authKeys = [
-      'access_token',
-      'token',
-      'auth_token',
-      'token_expires_at',
-      'user_role',
-      'org_id',
-      'org_founder_name',
-      'org_name',
-      'org_tier',
-      'org_billing_cycle',
-      'startup_track',
-      'user_email',
-      'last_applicant_email',
-      'last_application_id',
-      'incubator_notification_prefs',
-      'founder_startups_count',
-      'selected_startup_id',
-      'selected_startup_name',
-    ];
-    for (const key of authKeys) {
-      localStorage.removeItem(key);
-    }
-    clearLegacyTokens();
-    clearAllIncubatorCaches();
-
-    // Supabase also persists session blobs under sb-<project-ref>-* keys.
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith('sb-')) {
-        localStorage.removeItem(key);
-      }
-    }
-
-    // Non-httpOnly auth cookies the client is allowed to touch.
-    const cookieAuthKeys = ['access_token', 'token', 'auth_token', 'refresh_token', 'sb-access-token'];
-    for (const key of cookieAuthKeys) {
-      document.cookie = `${key}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
     }
   };
 

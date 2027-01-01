@@ -220,13 +220,16 @@ export async function middleware(req: NextRequest) {
   const isIncubatorPage = pathname === '/incubator' || pathname.startsWith('/incubator/');
   const isMentorPage = pathname === '/mentor' || pathname.startsWith('/mentor/');
   const isInvestorPage = pathname === '/investor' || pathname.startsWith('/investor/');
+  const isExploreProgramsPage =
+    pathname === '/startup/application' || pathname.startsWith('/startup/application/');
   const isStartupPage =
     (pathname === '/startup' || pathname.startsWith('/startup/')) &&
-    !pathname.startsWith('/startup/application');
+    !isExploreProgramsPage;
   const isProtectedUserPage =
     isIncubatorPage ||
     isMentorPage ||
     isStartupPage ||
+    isExploreProgramsPage ||
     isInvestorPage ||
     pathname.includes('/status') ||
     pathname === '/choose-role';

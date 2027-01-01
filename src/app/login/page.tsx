@@ -26,7 +26,7 @@ function LoginForm() {
   // Sanitize redirect URL to prevent loops back to login/auth pages
   const isInvalidRedirect = !rawRedirect || rawRedirect.includes('/login') || rawRedirect.includes('/auth/login');
   const redirectTo = isInvalidRedirect ? null : rawRedirect;
-  const { login, user, isLoading: authLoading } = useAuth();
+  const { login, user, session, isLoading: authLoading } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -50,7 +50,14 @@ function LoginForm() {
       if (session?.access_token) {
         headers['Authorization'] = `Bearer ${session.access_token}`;
       }
-      const res = await fetch('/api/v1/auth/bootstrap', { headers });
+      const res = await fetch('/api/v1/auth/bootstrap', { headers, cache: 'no-store' });
+      if (res.status === 401) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('auth:unauthorized'));
+        }
+        redirectingToRole.current = false;
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
         const role = (data?.user?.role || roleOverride || '').toLowerCase();
@@ -78,13 +85,14 @@ function LoginForm() {
     redirectingToRole.current = false;
   };
 
-  // Redirect if already logged in (skip when bounced back with ?next= to avoid localStorage vs cookie 307 loops)
+  // Redirect if already logged in with a verified active session
+  const isExpired = searchParams?.get('expired') === 'true';
   useEffect(() => {
-    if (redirectTo) return;
-    if (user && !isLoading && !authLoading && !redirectingToRole.current) {
+    if (redirectTo || isExpired) return;
+    if (user && session && !isLoading && !authLoading && !redirectingToRole.current) {
       routeUserAfterAuth(user.email, undefined, (user as any)?.role);
     }
-  }, [user, isLoading, authLoading, router, redirectTo]);
+  }, [user, session, isLoading, authLoading, router, redirectTo, isExpired]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
