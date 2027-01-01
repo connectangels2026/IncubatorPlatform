@@ -28,7 +28,7 @@ export default function SuperAdminSidebar() {
       icon: LayoutDashboard,
     },
     {
-      name: 'Applications Review',
+      name: 'Applications & Startups',
       href: '/super-admin/applications',
       icon: FileText,
       badge: 'Live',

@@ -754,8 +754,8 @@ export default function SuperAdminApplicationsPage() {
       {/* Main Content View */}
       <div className="flex-1 flex flex-col h-full overflow-hidden min-w-0">
         <SuperAdminTopHeader
-          title="Applications Review"
-          subtitle="Review founder submissions, verify details, and route applications to incubators."
+          title="Applications & Startups"
+          subtitle="Review founder submissions, manage admitted startups, and route to incubators."
         />
 
         {/* Main Scrollable Canvas */}
