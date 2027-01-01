@@ -172,7 +172,10 @@ export async function verifyAuth(req: NextRequest): Promise<VerifyAuthResult> {
     }
 
     if (orgRow) {
-      role = role || 'admin';
+      const normCurrent = String(role || '').toLowerCase();
+      if (!['admin', 'incubator_admin', 'incubator', 'super-admin', 'super_admin'].includes(normCurrent)) {
+        role = 'incubator_admin';
+      }
       organizationId = orgRow.id;
     } else if (uRec) {
       organizationId = uRec.organization_id;

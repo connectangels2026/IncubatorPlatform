@@ -151,6 +151,18 @@ async function resolveServerUserRole(
     }
 
     const resolvedPre = normalizeRole(profileRole) || normalizeRole(user.user_metadata?.role);
+    // An active organization owned by this auth user always takes precedence over a stale startup/founder role
+    if (resolvedPre !== 'super-admin' && resolvedPre !== 'incubator') {
+      const { data: ownedOrg } = await dbClient
+        .from('organizations')
+        .select('id')
+        .eq('auth_user_id', user.id)
+        .limit(1)
+        .maybeSingle();
+      if (ownedOrg?.id) {
+        return { role: 'incubator', orgId: ownedOrg.id, investorId: null };
+      }
+    }
     if (resolvedPre === 'investor') {
       const { data: invRow } = await dbClient
         .from('investor_profiles')
@@ -164,6 +176,52 @@ async function resolveServerUserRole(
 
   const resolved = normalizeRole(profileRole) || normalizeRole(user.user_metadata?.role);
   return { role: resolved, orgId, investorId };
+}
+
+async function verifyOrRefreshUser(
+  req: NextRequest,
+  token: string | null,
+  alreadyRefreshed: RefreshedTokens | null
+): Promise<{
+  user: { id: string; email?: string; user_metadata?: any } | null;
+  token: string | null;
+  refreshed: RefreshedTokens | null;
+}> {
+  if (!supabaseUrl || !supabaseKey) {
+    return { user: null, token: null, refreshed: null };
+  }
+  const supabase = createClient(supabaseUrl, supabaseKey);
+
+  if (token) {
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser(token);
+    if (!error && user) {
+      return { user, token, refreshed: alreadyRefreshed };
+    }
+  }
+
+  // Access token missing or expired — try refreshing via the httpOnly refresh_token cookie
+  // before bouncing an active user to /login or returning 401.
+  const refreshTokenCookie = req.cookies.get('refresh_token')?.value;
+  if (refreshTokenCookie && !alreadyRefreshed) {
+    try {
+      const { data: refData } = await supabase.auth.refreshSession({ refresh_token: refreshTokenCookie });
+      if (refData?.session?.access_token && refData?.session?.refresh_token && refData.user) {
+        return {
+          user: refData.user,
+          token: refData.session.access_token,
+          refreshed: {
+            access_token: refData.session.access_token,
+            refresh_token: refData.session.refresh_token,
+          },
+        };
+      }
+    } catch {}
+  }
+
+  return { user: null, token: null, refreshed: null };
 }
 
 export async function middleware(req: NextRequest) {
@@ -191,21 +249,17 @@ export async function middleware(req: NextRequest) {
     pathname === '/super-admin/login';
 
   if (isAuthGuestPage) {
-    const { token, refreshed } = await extractAccessToken(req);
-    if (token && supabaseUrl && supabaseKey) {
-      const supabase = createClient(supabaseUrl, supabaseKey);
-      const {
-        data: { user },
-        error,
-      } = await supabase.auth.getUser(token);
-      if (!error && user) {
-        const { role: normRole, orgId, investorId } = await resolveServerUserRole(user, token);
-        const redirectRes = applyNoStoreHeaders(
-          NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url))
-        );
-        if (refreshed) setAuthCookies(redirectRes, refreshed);
-        return redirectRes;
-      }
+    const { token: initialToken, refreshed: initialRefreshed } = await extractAccessToken(req);
+    const { user, token, refreshed } = await verifyOrRefreshUser(req, initialToken, initialRefreshed);
+    if (user && token) {
+      const { role: normRole, orgId, investorId } = await resolveServerUserRole(user, token);
+      const redirectRes = applyNoStoreHeaders(
+        NextResponse.redirect(new URL(dashboardForRole(normRole, orgId, investorId), req.url))
+      );
+      if (refreshed) setAuthCookies(redirectRes, refreshed);
+      return redirectRes;
+    }
+    if (initialToken) {
       const cleared = NextResponse.next();
       clearAuthCookies(cleared);
       return cleared;
@@ -235,7 +289,7 @@ export async function middleware(req: NextRequest) {
     pathname === '/choose-role';
 
   if (isSuperAdminPage || isProtectedUserPage) {
-    const { token, refreshed } = await extractAccessToken(req);
+    const { token: initialToken, refreshed: initialRefreshed } = await extractAccessToken(req);
     const redirectToLogin = () => {
       const redirectPath = isSuperAdminPage ? '/super-admin/login' : '/login';
       const loginUrl = new URL(redirectPath, req.url);
@@ -245,17 +299,9 @@ export async function middleware(req: NextRequest) {
       return applyNoStoreHeaders(r);
     };
 
-    if (!token || !supabaseUrl || !supabaseKey) {
-      return redirectToLogin();
-    }
+    const { user, token, refreshed } = await verifyOrRefreshUser(req, initialToken, initialRefreshed);
 
-    const supabase = createClient(supabaseUrl, supabaseKey);
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser(token);
-
-    if (error || !user) {
+    if (!user || !token) {
       return redirectToLogin();
     }
 
@@ -386,43 +432,43 @@ export async function middleware(req: NextRequest) {
       return res;
     }
 
-    // Verify token signature with Supabase
-    const supabase = createClient(supabaseUrl, supabaseKey);
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser(token);
+    // Verify token signature with Supabase (falling back to refresh_token cookie if expired)
+    const { user, token: activeToken, refreshed: apiRefreshed } = await verifyOrRefreshUser(
+      req,
+      token,
+      refreshedApiTokens ? refreshedApiTokens : null
+    );
 
-    if (error || !user) {
+    if (!user || !activeToken) {
       return NextResponse.json({ error: 'Session expired or invalid' }, { status: 401 });
     }
+    refreshedApiTokens = apiRefreshed;
+    authHeader = `Bearer ${activeToken}`;
 
     // Role check logic for Super Admin, Incubator, Mentor & Investor API routes
     if (pathname.startsWith('/api/v1/super-admin')) {
-      const { role: normRole } = await resolveServerUserRole(user, token);
+      const { role: normRole } = await resolveServerUserRole(user, activeToken);
       if (normRole !== 'super-admin') {
         return NextResponse.json({ error: 'Forbidden: Super Admin access required' }, { status: 403 });
       }
     } else if (pathname.startsWith('/api/v1/incubator')) {
-      const { role: normRole } = await resolveServerUserRole(user, token);
+      const { role: normRole } = await resolveServerUserRole(user, activeToken);
       if (normRole !== 'incubator' && normRole !== 'super-admin') {
         return NextResponse.json({ error: 'Forbidden: Incubator access required' }, { status: 403 });
       }
     } else if (pathname.startsWith('/api/v1/mentor/') || pathname === '/api/v1/mentor') {
-      const { role: normRole } = await resolveServerUserRole(user, token);
+      const { role: normRole } = await resolveServerUserRole(user, activeToken);
       if (normRole !== 'mentor' && normRole !== 'super-admin') {
         return NextResponse.json({ error: 'Forbidden: Mentor access required' }, { status: 403 });
       }
     } else if (pathname.startsWith('/api/v1/investor/') || pathname === '/api/v1/investor') {
-      const { role: normRole } = await resolveServerUserRole(user, token);
+      const { role: normRole } = await resolveServerUserRole(user, activeToken);
       if (normRole !== 'investor' && normRole !== 'super-admin') {
         return NextResponse.json({ error: 'Forbidden: Investor access required' }, { status: 403 });
       }
     }
     const requestHeaders = new Headers(req.headers);
-    if (authHeader && !requestHeaders.get('authorization')) {
-      requestHeaders.set('authorization', authHeader);
-    }
+    requestHeaders.set('authorization', authHeader);
     const apiNextRes = NextResponse.next({
       request: {
         headers: requestHeaders,

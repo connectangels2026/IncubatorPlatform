@@ -100,8 +100,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const fetchUserOrg = async (token?: string): Promise<'ok' | 'unauthorized' | 'blocked' | 'error'> => {
-    if (meInFlightRef.current) {
+  const trySilentRefresh = async (): Promise<Session | null> => {
+    try {
+      const { data, error: refreshErr } = await supabase.auth.refreshSession();
+      if (!refreshErr && data?.session?.access_token) {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('access_token', data.session.access_token);
+        }
+        return data.session;
+      }
+    } catch {
+      // fall through to server cookie refresh
+    }
+
+    try {
+      const rRes = await fetch('/api/v1/auth/refresh-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (rRes.ok) {
+        const rData = await rRes.json();
+        if (rData?.session?.access_token && rData?.session?.refresh_token) {
+          const { data: synced } = await supabase.auth.setSession({
+            access_token: String(rData.session.access_token),
+            refresh_token: String(rData.session.refresh_token),
+          });
+          if (synced?.session?.access_token) {
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('access_token', synced.session.access_token);
+            }
+            return synced.session;
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  };
+
+  const fetchUserOrg = async (
+    token?: string,
+    retried = false
+  ): Promise<'ok' | 'unauthorized' | 'blocked' | 'error'> => {
+    if (meInFlightRef.current && !retried) {
       await meInFlightRef.current;
       return 'ok';
     }
@@ -121,6 +165,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           cache: 'no-store',
         });
         if (res.status === 401) {
+          if (!retried) {
+            const refreshed = await trySilentRefresh();
+            if (refreshed?.access_token) {
+              setSession(refreshed);
+              meInFlightRef.current = null;
+              outcome = await fetchUserOrg(refreshed.access_token, true);
+              return;
+            }
+          }
           await supabase.auth.signOut().catch(() => {});
           clearAllClientAuthState();
           outcome = 'unauthorized';
@@ -192,7 +245,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (sessionError) throw sessionError;
 
         if (!initialSession?.access_token) {
-          clearAllClientAuthState();
+          const refreshed = await trySilentRefresh();
+          if (!refreshed?.access_token) {
+            clearAllClientAuthState();
+            return;
+          }
+          const status = await fetchUserOrg(refreshed.access_token, true);
+          if (!active || status === 'unauthorized' || status === 'blocked') return;
+          if (status === 'ok') {
+            setSession(refreshed);
+            setUser((prev) => (prev ? ({ ...refreshed.user, ...prev } as any) : refreshed.user));
+          } else {
+            clearAllClientAuthState();
+          }
           return;
         }
 
@@ -258,10 +323,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener('auth:unauthorized', onUnauthorized);
 
+    // 4. Silent refresh when tab becomes visible again (prevents idle logouts)
+    const onVisibilityChange = async () => {
+      if (document.visibilityState !== 'visible' || !active) return;
+      try {
+        const { data: { session: current } } = await supabase.auth.getSession();
+        const expiresAtMs = current?.expires_at ? current.expires_at * 1000 : 0;
+        const needsRefresh = !current?.access_token || (expiresAtMs > 0 && expiresAtMs - Date.now() < 5 * 60 * 1000);
+        if (needsRefresh) {
+          const refreshed = await trySilentRefresh();
+          if (active && refreshed?.access_token) {
+            setSession(refreshed);
+            setUser((prev) => (prev ? ({ ...refreshed.user, ...prev } as any) : refreshed.user));
+          }
+        } else if (active && current.access_token) {
+          localStorage.setItem('access_token', current.access_token);
+          setSession(current);
+        }
+      } catch {
+        // ignore transient visibility refresh errors
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     return () => {
       active = false;
       subscription.unsubscribe();
       window.removeEventListener('auth:unauthorized', onUnauthorized);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
 

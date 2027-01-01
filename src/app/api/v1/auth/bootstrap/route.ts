@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: NextRequest) {
   const t0 = Date.now();
   try {
-    const { user, errorResponse, profile } = await verifyAuth(req);
+    const { user, errorResponse, profile, organization } = await verifyAuth(req);
     if (errorResponse || !user) return errorResponse!;
 
     const emailLower = (user.email || '').trim().toLowerCase();
@@ -46,8 +46,12 @@ export async function GET(req: NextRequest) {
             .maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
-    const role = (profile?.role || user.role || '').toLowerCase();
-    const orgId = profile?.organization_id || user.organization_id || null;
+    const rawProfileRole = (profile?.role || user.role || '').toLowerCase();
+    const role =
+      organization?.id && !['super-admin', 'super_admin', 'admin', 'incubator_admin', 'incubator'].includes(rawProfileRole)
+        ? 'incubator_admin'
+        : rawProfileRole;
+    const orgId = organization?.id || profile?.organization_id || user.organization_id || null;
     const firstLoginDone = profile?.first_login_done !== false;
     const startups = startupsRes.data || [];
     const latestApp: any = latestAppRes.data || null;

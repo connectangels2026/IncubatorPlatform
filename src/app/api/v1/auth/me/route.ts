@@ -50,7 +50,9 @@ export async function GET(req: NextRequest) {
 
     const resolvedRole = isSuperAdmin
       ? 'super-admin'
-      : (dbRole ?? metaRole ?? (orgData && !userProfile ? 'admin' : null));
+      : verifiedOrg
+        ? (dbRole && ['admin', 'incubator_admin', 'incubator'].includes(dbRole.toLowerCase()) ? dbRole : 'incubator_admin')
+        : (dbRole ?? metaRole ?? (orgData && !userProfile ? 'admin' : null));
 
     const cleanOrgData = orgData
       ? {
