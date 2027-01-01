@@ -21,9 +21,15 @@ import {
   UserCheck,
   Building2,
   RefreshCw,
+  Loader2,
+  ShieldAlert,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { supabase } from '@/backend/lib/supabase';
 import { apiClient } from '@/services/apiClient';
+import StartupDashboard from '@/frontend/components/startup-dashboard/StartupDashboard';
+import { useStartup } from '@/frontend/hooks/useStartup';
 
 interface ApplicationRecord {
   id: string;
@@ -88,6 +94,9 @@ export default function SuperAdminApplicationsPage() {
   const [startupIncubatorFilter, setStartupIncubatorFilter] = useState<string>('ALL');
   const [startupProgramFilter, setStartupProgramFilter] = useState<string>('ALL');
   const [activeStartup, setActiveStartup] = useState<StartupRecord | null>(null);
+  const [viewStartup, setViewStartup] = useState<StartupRecord | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [reassignStartup, setReassignStartup] = useState<StartupRecord | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<StartupRecord | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -529,6 +538,39 @@ export default function SuperAdminApplicationsPage() {
     });
   }, [applications, searchQuery, statusFilter, programFilter]);
 
+  // Reset pagination whenever filters, search, tab, or page size change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    activeTab,
+    searchQuery,
+    statusFilter,
+    programFilter,
+    startupSearch,
+    startupStatusFilter,
+    startupIncubatorFilter,
+    startupProgramFilter,
+    pageSize,
+  ]);
+
+  const startupsTotalPages = Math.max(1, Math.ceil(filteredStartups.length / pageSize));
+  const safeStartupsPage = Math.min(currentPage, startupsTotalPages);
+  const startupsStartIdx = filteredStartups.length === 0 ? 0 : (safeStartupsPage - 1) * pageSize + 1;
+  const startupsEndIdx = Math.min(safeStartupsPage * pageSize, filteredStartups.length);
+  const paginatedStartups = useMemo(
+    () => filteredStartups.slice((safeStartupsPage - 1) * pageSize, safeStartupsPage * pageSize),
+    [filteredStartups, safeStartupsPage, pageSize]
+  );
+
+  const appsTotalPages = Math.max(1, Math.ceil(filteredApplications.length / pageSize));
+  const safeAppsPage = Math.min(currentPage, appsTotalPages);
+  const appsStartIdx = filteredApplications.length === 0 ? 0 : (safeAppsPage - 1) * pageSize + 1;
+  const appsEndIdx = Math.min(safeAppsPage * pageSize, filteredApplications.length);
+  const paginatedApplications = useMemo(
+    () => filteredApplications.slice((safeAppsPage - 1) * pageSize, safeAppsPage * pageSize),
+    [filteredApplications, safeAppsPage, pageSize]
+  );
+
   // Modal open handlers
   const openDossierModal = (app: ApplicationRecord) => {
     setActiveApp(app);
@@ -691,12 +733,12 @@ export default function SuperAdminApplicationsPage() {
   };
 
   const exportCSV = () => {
-    if (applications.length === 0) {
+    if (filteredApplications.length === 0) {
       triggerToast('No application records to export', 'rose');
       return;
     }
     const headers = ['Reference ID', 'Startup Name', 'Founder Name', 'Email', 'Program', 'Status', 'Submitted Timestamp'];
-    const rows = applications.map((a) => [
+    const rows = filteredApplications.map((a) => [
       a.refId,
       `"${a.startupName}"`,
       `"${a.founderName}"`,
@@ -1011,7 +1053,7 @@ export default function SuperAdminApplicationsPage() {
                           </td>
                         </tr>
                       ) : (
-                        filteredStartups.map((s) => (
+                        paginatedStartups.map((s) => (
                           <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
                             <td className="py-4 px-5">
                               <div className="flex items-center gap-3">
@@ -1062,7 +1104,7 @@ export default function SuperAdminApplicationsPage() {
                               <div className="inline-flex items-center justify-end gap-1">
                                 <button
                                   type="button"
-                                  onClick={() => router.push(`/super-admin/startups/${s.id}`)}
+                                  onClick={() => setViewStartup(s)}
                                   title="View Read-Only Dashboard"
                                   aria-label="View Read-Only Dashboard"
                                   className="w-8 h-8 rounded-lg bg-white hover:bg-indigo-50 hover:text-[#28227A] hover:border-indigo-200 text-slate-500 transition flex items-center justify-center border border-slate-200 cursor-pointer"
@@ -1100,17 +1142,55 @@ export default function SuperAdminApplicationsPage() {
                     </tbody>
                   </table>
                 </div>
-                <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-500 font-semibold">
-                  <span>
-                    Showing{' '}
-                    {isLoadingStartups && !hasLoadedStartups ? (
-                      <span className="inline-block h-3 w-6 rounded bg-slate-200 animate-pulse align-middle" />
-                    ) : (
-                      <strong className="text-[#1A2151]">{filteredStartups.length}</strong>
-                    )}{' '}
-                    startup record(s)
-                  </span>
-                  <span className="text-[11px] text-slate-400">Live data</span>
+                <div className="px-5 py-3 bg-slate-50 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <label className="inline-flex items-center gap-2 font-medium text-slate-500">
+                      <span>Rows per page</span>
+                      <select
+                        value={pageSize}
+                        onChange={(e) => setPageSize(Number(e.target.value))}
+                        className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#28227A] cursor-pointer"
+                      >
+                        <option value={10}>10</option>
+                        <option value={20}>20</option>
+                        <option value={50}>50</option>
+                      </select>
+                    </label>
+                    <span className="font-medium text-slate-500 tabular-nums">
+                      Showing{' '}
+                      {isLoadingStartups && !hasLoadedStartups ? (
+                        <span className="inline-block h-3 w-12 rounded bg-slate-200 animate-pulse align-middle" />
+                      ) : (
+                        <>
+                          <strong className="text-[#1A2151]">{startupsStartIdx}–{startupsEndIdx}</strong> of{' '}
+                          <strong className="text-[#1A2151]">{filteredStartups.length}</strong>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      disabled={safeStartupsPage <= 1 || (isLoadingStartups && !hasLoadedStartups)}
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>Previous</span>
+                    </button>
+                    <span className="px-2 font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                      Page {safeStartupsPage} of {startupsTotalPages}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentPage((p) => Math.min(startupsTotalPages, p + 1))}
+                      disabled={safeStartupsPage >= startupsTotalPages || (isLoadingStartups && !hasLoadedStartups)}
+                      className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </>
@@ -1329,7 +1409,7 @@ export default function SuperAdminApplicationsPage() {
                       </td>
                     </tr>
                   ) : (
-                    filteredApplications.map((app) => (
+                    paginatedApplications.map((app) => (
                       <tr key={app.id} className="hover:bg-slate-50/70 transition-colors">
                         {/* Column 1: Applicant & Startup */}
                         <td className="py-4 px-5">
@@ -1506,20 +1586,56 @@ export default function SuperAdminApplicationsPage() {
               </table>
             </div>
 
-            {/* Footer Summary */}
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-500 font-semibold">
-              <span>
-                Showing{' '}
-                {isLoading && !hasLoadedApps ? (
-                  <span className="inline-block h-3 w-6 rounded bg-slate-200 animate-pulse align-middle" />
-                ) : (
-                  <strong className="text-[#1A2151]">{filteredApplications.length}</strong>
-                )}{' '}
-                application record(s)
-              </span>
-              <span className="text-[11px] text-slate-400">
-                Live sync active
-              </span>
+            {/* Pagination Footer */}
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600">
+              <div className="flex items-center gap-3 flex-wrap">
+                <label className="inline-flex items-center gap-2 font-medium text-slate-500">
+                  <span>Rows per page</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => setPageSize(Number(e.target.value))}
+                    className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#28227A] cursor-pointer"
+                  >
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
+                </label>
+                <span className="font-medium text-slate-500 tabular-nums">
+                  Showing{' '}
+                  {isLoading && !hasLoadedApps ? (
+                    <span className="inline-block h-3 w-12 rounded bg-slate-200 animate-pulse align-middle" />
+                  ) : (
+                    <>
+                      <strong className="text-[#1A2151]">{appsStartIdx}–{appsEndIdx}</strong> of{' '}
+                      <strong className="text-[#1A2151]">{filteredApplications.length}</strong>
+                    </>
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={safeAppsPage <= 1 || (isLoading && !hasLoadedApps)}
+                  className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Previous</span>
+                </button>
+                <span className="px-2 font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                  Page {safeAppsPage} of {appsTotalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.min(appsTotalPages, p + 1))}
+                  disabled={safeAppsPage >= appsTotalPages || (isLoading && !hasLoadedApps)}
+                  className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
             </>
@@ -2013,6 +2129,98 @@ export default function SuperAdminApplicationsPage() {
           </div>
         </div>
       )}
+
+      {/* STARTUP READ-ONLY DASHBOARD OVERLAY MODAL */}
+      {viewStartup && (
+        <StartupReadOnlyModal
+          startupId={viewStartup.id}
+          fallbackName={viewStartup.startupName}
+          onClose={() => setViewStartup(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function StartupReadOnlyModal({
+  startupId,
+  fallbackName,
+  onClose,
+}: {
+  startupId: string;
+  fallbackName: string;
+  onClose: () => void;
+}) {
+  const { startup, isLoading, error } = useStartup(startupId, {
+    enabled: Boolean(startupId),
+  });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const startupName = startup?.startup_name || startup?.name || fallbackName;
+  const notFound = Boolean(error || (!isLoading && !startup));
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 md:p-8"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-6xl max-h-[90vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 z-10 px-5 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+              {startupName}
+            </h2>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-[#28227A] border border-indigo-200/80 whitespace-nowrap shrink-0">
+              <Eye className="w-3 h-3" />
+              <span>Read-Only View</span>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto flex-1 bg-[#F8FAFC]">
+          {isLoading ? (
+            <div className="min-h-[360px] w-full flex flex-col items-center justify-center gap-3">
+              <Loader2 className="w-7 h-7 animate-spin text-[#28227A]" />
+              <p className="text-xs font-medium text-slate-500">Loading startup dashboard...</p>
+            </div>
+          ) : notFound || !startup ? (
+            <div className="min-h-[360px] w-full flex flex-col items-center justify-center p-8 text-center space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600">
+                <ShieldAlert className="w-6 h-6" />
+              </div>
+              <h3 className="text-base font-semibold text-slate-900">Startup Not Found</h3>
+              <p className="text-xs text-slate-500">
+                This startup could not be loaded or no longer exists.
+              </p>
+            </div>
+          ) : (
+            <StartupDashboard
+              startupId={startupId}
+              initialStartup={startup}
+              readOnly={true}
+              backUrl="/super-admin/applications?tab=startups"
+            />
+          )}
+        </div>
+      </div>
     </div>
   );
 }
