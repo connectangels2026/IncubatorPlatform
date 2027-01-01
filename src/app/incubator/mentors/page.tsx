@@ -1,6 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  useIncubatorCachedFetch,
+  useIncubatorHydrated,
+} from '@/frontend/lib/incubatorCache';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -92,24 +98,42 @@ function MentorAvatar({ src, name }: { src?: string | null; name: string }) {
 
 export default function MentorsHubPage() {
   const router = useRouter();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
 
   // Layout State
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'info' | 'error' } | null>(null);
 
+  const cacheUserId = (user as any)?.id;
+  const cacheOrgId =
+    (user as any)?.organization_id ||
+    (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null) ||
+    '';
+  const hydrated = useIncubatorHydrated();
+  const cachedMentorsPayload = useMemo(
+    () =>
+      hydrated && cacheUserId && cacheOrgId
+        ? readIncubatorCache<{ mentors: MentorItem[]; orgStats: any }>(
+            makeIncubatorCacheKey(cacheUserId, cacheOrgId, 'mentors')
+          )
+        : null,
+    [hydrated, cacheUserId, cacheOrgId]
+  );
+
   // Data State
-  const [mentors, setMentors] = useState<MentorItem[]>([]);
-  const [orgStats, setOrgStats] = useState({
-    completedHours: 0,
-    completedSessionsCount: 0,
-    avgFounderRating: 0,
-    totalReviews: 0,
-    matchedStartupsCount: 0,
-    totalStartupsCount: 0,
-    matchVelocityPct: 0,
-  });
-  const [isLoading, setIsLoading] = useState(true);
+  const [mentors, setMentors] = useState<MentorItem[]>(cachedMentorsPayload?.data?.mentors || []);
+  const [orgStats, setOrgStats] = useState(
+    cachedMentorsPayload?.data?.orgStats || {
+      completedHours: 0,
+      completedSessionsCount: 0,
+      avgFounderRating: 0,
+      totalReviews: 0,
+      matchedStartupsCount: 0,
+      totalStartupsCount: 0,
+      matchVelocityPct: 0,
+    }
+  );
+  const [isLoading, setIsLoading] = useState(!cachedMentorsPayload);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Filters & Search
@@ -160,15 +184,13 @@ export default function MentorsHubPage() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Fetch Mentors from Backend API
-  const fetchMentors = async () => {
-    setIsLoading(true);
+  // Fetch Mentors from Backend API (cached locally, synced silently in background)
+  const loadMentorsPayload = async () => {
     try {
       const res = await apiClient.get('/mentors');
       const apiData = res.data?.data;
-      if (res.data?.org_stats) {
-        setOrgStats(res.data.org_stats);
-      }
+      const loadedOrgStats = res.data?.org_stats || orgStats;
+      let mappedMentors: MentorItem[] = [];
       if (Array.isArray(apiData)) {
         const mapped: MentorItem[] = apiData.map((item: any, idx: number) => {
           const userName = item.user
@@ -231,21 +253,30 @@ export default function MentorsHubPage() {
             active: isActive,
           };
         });
-        setMentors(mapped);
-      } else {
-        setMentors([]);
+        mappedMentors = mapped;
       }
+      return { mentors: mappedMentors, orgStats: loadedOrgStats };
     } catch (err: any) {
-      setMentors([]);
       showToast(err?.response?.data?.error || 'Failed to load mentors.', 'error');
-    } finally {
-      setIsLoading(false);
+      return { mentors: [] as MentorItem[], orgStats: cachedMentorsPayload?.data?.orgStats || orgStats };
     }
   };
 
-  useEffect(() => {
-    fetchMentors();
-  }, []);
+  const mentorsSync = useIncubatorCachedFetch({
+    userId: cacheUserId,
+    orgId: cacheOrgId,
+    resource: 'mentors',
+    fetcher: loadMentorsPayload,
+    onData: (payload) => {
+      setMentors(payload.mentors);
+      setOrgStats(payload.orgStats);
+      setIsLoading(false);
+    },
+  });
+
+  const fetchMentors = useCallback(() => {
+    mentorsSync.refresh();
+  }, [mentorsSync.refresh]);
 
   // Filter & Search Logic
   const filteredMentors = useMemo(() => {

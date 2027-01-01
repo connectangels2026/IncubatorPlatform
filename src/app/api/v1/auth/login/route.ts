@@ -118,7 +118,7 @@ export async function POST(req: Request) {
       if (userData.organization_id) {
         const { data: oData } = await supabaseAdmin
           .from('organizations')
-          .select('id, slug, name, founder_name, founder_email, is_verified, subscription_tier, billing_cycle, subscription_status')
+          .select('id, slug, name, founder_name, founder_email, is_verified, subscription_tier, billing_cycle, subscription_status, status, block_reason')
           .eq('id', userData.organization_id)
           .maybeSingle();
 
@@ -127,7 +127,7 @@ export async function POST(req: Request) {
         // Fallback: lookup incubator by auth_user_id or founder_email in a single query
         const { data: oDataFallback } = await supabaseAdmin
           .from('organizations')
-          .select('id, slug, name, founder_name, founder_email, is_verified, subscription_tier, billing_cycle, subscription_status')
+          .select('id, slug, name, founder_name, founder_email, is_verified, subscription_tier, billing_cycle, subscription_status, status, block_reason')
           .or(`auth_user_id.eq.${data.user.id},founder_email.ilike.${cleanEmail}`)
           .limit(1)
           .maybeSingle();
@@ -187,11 +187,16 @@ export async function POST(req: Request) {
       }
 
       if (checkOrgId) {
-        const { data: blockedOrg } = await supabaseAdmin
-          .from('organizations')
-          .select('status, subscription_status, block_reason')
-          .eq('id', checkOrgId)
-          .maybeSingle();
+        const blockedOrg =
+          orgData && orgData.id === checkOrgId
+            ? orgData
+            : (
+                await supabaseAdmin
+                  .from('organizations')
+                  .select('status, subscription_status, block_reason')
+                  .eq('id', checkOrgId)
+                  .maybeSingle()
+              ).data;
         const isOrgBlocked =
           blockedOrg?.status?.toLowerCase() === 'blocked' ||
           blockedOrg?.subscription_status?.toLowerCase() === 'blocked';
@@ -304,45 +309,45 @@ export async function POST(req: Request) {
 
       const allStartups = allStartupsRes.data || [];
       const assignedAppIds = new Set((assignedAppsRes.data || []).map((a: any) => a.startup_id).filter(Boolean));
-      const hasAssignedApp = (assignedAppsRes.data || []).length > 0;
-
-      const assignedStartups = allStartups.filter(
-        (s: any) => assignedAppIds.has(s.id) || s.status === 'active' || s.is_active === true || allStartups.length >= 2 || (hasAssignedApp && allStartups.length === 1)
+      const orgOrAssignedStartups = allStartups.filter(
+        (s: any) => Boolean(s.organization_id) || assignedAppIds.has(s.id)
       );
 
-      if (allStartups.length >= 2 || assignedStartups.length >= 2) {
+      if (orgOrAssignedStartups.length >= 2) {
         redirectTo = '/choose-startup';
+      } else if (orgOrAssignedStartups.length === 1) {
+        redirectTo = '/startup/dashboard';
+        acceptedOrgId = orgOrAssignedStartups[0].organization_id || null;
       } else {
-        // 0 or 1 assigned startup: keep the current behavior
-        const startupRow = assignedStartups[0] || allStartups[0] || null;
-        const knownType =
-          startupRow?.track ||
-          userData?.startup_type ||
-          data.user?.user_metadata?.startup_type ||
-          null;
+        const { data: latestApp } = await supabaseAdmin
+          .from('applications')
+          .select('id, status, admission_status, application_type, organization_id, form_data')
+          .ilike('applicant_email', cleanEmail)
+          .is('deleted_at', null)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
 
-        if (startupRow) {
-          let hasTrack = Boolean(knownType);
-          if (!hasTrack) {
-            const { data: appRow } = await supabaseAdmin
-              .from('applications')
-              .select('form_data')
-              .ilike('applicant_email', cleanEmail)
-              .order('created_at', { ascending: false })
-              .limit(1)
-              .maybeSingle();
+        if (latestApp) {
+          const appStatus = String(latestApp.status || '').toLowerCase();
+          const appType = String(latestApp.application_type || '').toLowerCase();
+          const isIncubatorApp = appType.includes('incubator') && !appType.includes('pre');
+          const isAdmittedOrAssigned =
+            latestApp.admission_status === 'dashboard_assigned' ||
+            latestApp.form_data?.dashboard_access_granted === true ||
+            appStatus === 'admitted' ||
+            appStatus === 'accepted';
 
-            if (appRow?.form_data?.startup_track) {
-              hasTrack = true;
-            }
+          if (isAdmittedOrAssigned) {
+            redirectTo = '/startup/dashboard';
+            acceptedOrgId = latestApp.organization_id || null;
+          } else if (appStatus === 'draft') {
+            redirectTo = isIncubatorApp ? '/programs/incubator' : '/programs/preincubator';
+          } else {
+            redirectTo = `/programs/${isIncubatorApp ? 'incubator' : 'preincubator'}/status?id=${latestApp.id}`;
           }
-
-          redirectTo = hasTrack ? '/startup/dashboard' : '/auth/choose-role';
-          acceptedOrgId = startupRow.organization_id || null;
-        } else if (knownType) {
-          redirectTo = '/startup/dashboard';
         } else {
-          redirectTo = '/programs/preincubator/status';
+          redirectTo = '/startup/application';
         }
       }
     }
@@ -423,6 +428,7 @@ export async function POST(req: Request) {
       });
       response.headers.set('x-access-token', data.session.access_token);
     }
+    response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
 
     if (redirectTo === '/choose-startup') {
       response.cookies.delete('selected_startup_id');

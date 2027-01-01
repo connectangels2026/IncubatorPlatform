@@ -3,6 +3,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bell, Check, Loader2 } from 'lucide-react';
 import { apiClient } from '@/services/apiClient';
+import { useAuth } from '@/frontend/context/AuthContext';
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  useIncubatorCachedFetch,
+  useIncubatorHydrated,
+} from '@/frontend/lib/incubatorCache';
 
 interface NotificationItem {
   id: string;
@@ -12,30 +19,53 @@ interface NotificationItem {
   created_at?: string;
 }
 
+interface NotificationPayload {
+  items: NotificationItem[];
+  unreadCount: number;
+}
+
 export const NotificationBell: React.FC = () => {
+  const { user, organization } = useAuth();
+  const cacheUserId = user?.id;
+  const cacheOrgId =
+    organization?.id ||
+    (user as any)?.organization_id ||
+    (typeof window !== 'undefined' ? localStorage.getItem('org_id') : null) ||
+    '';
+  const hydrated = useIncubatorHydrated();
+  const cached =
+    hydrated && cacheUserId && cacheOrgId
+      ? readIncubatorCache<NotificationPayload>(
+          makeIncubatorCacheKey(cacheUserId, cacheOrgId, 'notifications', 'bell')
+        )
+      : null;
   const [open, setOpen] = useState(false);
-  const [items, setItems] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [items, setItems] = useState<NotificationItem[]>(cached?.data?.items || []);
+  const [unreadCount, setUnreadCount] = useState(cached?.data?.unreadCount || 0);
+  const [loading, setLoading] = useState(!cached);
   const ref = useRef<HTMLDivElement>(null);
 
-  const fetchUnread = async () => {
-    setLoading(true);
-    try {
+  const notificationsSync = useIncubatorCachedFetch<NotificationPayload>({
+    userId: cacheUserId,
+    orgId: cacheOrgId,
+    resource: 'notifications',
+    variant: 'bell',
+    fetcher: async () => {
       const res = await apiClient.get('/notifications?is_read=false&limit=10');
-      const list = Array.isArray(res.data?.data) ? res.data.data : [];
-      setItems(list);
-      setUnreadCount(typeof res.data?.unread_count === 'number' ? res.data.unread_count : list.length);
-    } catch {
-      // Ignore silent background bell error
-    } finally {
+      const list: NotificationItem[] = Array.isArray(res.data?.data) ? res.data.data : [];
+      return {
+        items: list,
+        unreadCount: typeof res.data?.unread_count === 'number' ? res.data.unread_count : list.length,
+      };
+    },
+    onData: (payload) => {
+      setItems(payload.items);
+      setUnreadCount(payload.unreadCount);
       setLoading(false);
-    }
-  };
+    },
+  });
 
-  useEffect(() => {
-    fetchUnread();
-  }, []);
+  const fetchUnread = () => notificationsSync.refresh();
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -48,8 +78,11 @@ export const NotificationBell: React.FC = () => {
   const markAsRead = async (id: string) => {
     try {
       await apiClient.put(`/notifications/${id}/read`, { is_read: true });
-      setItems((prev) => prev.filter((n) => n.id !== id));
-      setUnreadCount((c) => Math.max(0, c - 1));
+      const nextItems = items.filter((n) => n.id !== id);
+      const nextCount = Math.max(0, unreadCount - 1);
+      setItems(nextItems);
+      setUnreadCount(nextCount);
+      notificationsSync.saveToCache({ items: nextItems, unreadCount: nextCount });
     } catch {
       // Ignore error
     }

@@ -184,9 +184,11 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
           setIsSaving(false);
           return;
         }
-        payload.mrr = Number(formData.mrr) || 0;
-        payload.monthly_revenue = Number(formData.monthly_revenue) || 0;
-        payload.annual_revenue = Number(formData.annual_revenue) || (Number(formData.monthly_revenue) || 0) * 12;
+        if (String(formData.stage ?? startup?.stage ?? '').trim().toLowerCase() !== 'idea') {
+          payload.mrr = Number(formData.mrr) || 0;
+          payload.monthly_revenue = Number(formData.monthly_revenue) || 0;
+          payload.annual_revenue = Number(formData.annual_revenue) || (Number(formData.monthly_revenue) || 0) * 12;
+        }
         payload.funding_raised = Number(formData.funding_raised) || 0;
         payload.customer_count = Number(formData.customer_count) || 0;
       } else if (section === 'documents') {
@@ -200,30 +202,50 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
       }
 
       const endpoint = startup?.id ? `/startups/${startup.id}` : '/startups/me';
-      const res = await apiClient.put(endpoint, payload);
+      const previousStartup = startup;
+      const optimisticStartup = { ...startup, ...payload };
 
-      if (res.data?.success && (res.data?.startup || res.data?.data)) {
-        const updatedStartup = res.data.startup || res.data.data;
-        setStartup(updatedStartup);
-        setFormData(updatedStartup);
-        onStartupUpdate?.(updatedStartup);
+      // Optimistic update: reflect changes immediately while syncing with backend
+      setStartup(optimisticStartup);
+      setFormData(optimisticStartup);
+      onStartupUpdate?.(optimisticStartup);
+      globalMutate('/startups/me', optimisticStartup, false);
+      if (optimisticStartup?.id) {
+        globalMutate(`/startups/${optimisticStartup.id}`, optimisticStartup, false);
+      }
+      setSaveSuccessSection(section);
+      setTimeout(() => setSaveSuccessSection(null), 2000);
+      setActiveEditingSection(null);
+      showToast('Saved! Syncing in background…', 'success');
 
-        // Update global SWR cache across views
-        globalMutate('/startups/me', updatedStartup, false);
-        if (updatedStartup?.id) {
-          globalMutate(`/startups/${updatedStartup.id}`, updatedStartup, false);
-        }
+      try {
+        const res = await apiClient.put(endpoint, payload);
+        if (res.data?.success && (res.data?.startup || res.data?.data)) {
+          const updatedStartup = res.data.startup || res.data.data;
+          setStartup(updatedStartup);
+          setFormData(updatedStartup);
+          onStartupUpdate?.(updatedStartup);
 
-        setSaveSuccessSection(section);
-        setTimeout(() => setSaveSuccessSection(null), 2500);
-        showToast('Section updated and saved successfully!', 'success');
-        if (section !== 'documents') {
-          setActiveEditingSection(null);
+          globalMutate('/startups/me', updatedStartup, false);
+          if (updatedStartup?.id) {
+            globalMutate(`/startups/${updatedStartup.id}`, updatedStartup, false);
+          }
+          showToast('Section updated and saved successfully!', 'success');
         } else {
-          setTimeout(() => setActiveEditingSection(null), 1200);
+          throw new Error(res.data?.error || 'Failed to update startup section');
         }
-      } else {
-        throw new Error(res.data?.error || 'Failed to update startup section');
+      } catch (syncErr: any) {
+        // Roll back optimistic state on server failure
+        setStartup(previousStartup);
+        setFormData(previousStartup);
+        onStartupUpdate?.(previousStartup);
+        globalMutate('/startups/me', previousStartup, false);
+        if (previousStartup?.id) {
+          globalMutate(`/startups/${previousStartup.id}`, previousStartup, false);
+        }
+        setActiveEditingSection(section);
+        const msg = syncErr?.response?.data?.error || syncErr.message || 'Error updating section';
+        showToast(msg, 'error');
       }
     } catch (err: any) {
       const msg = err?.response?.data?.error || err.message || 'Error updating section';
@@ -1218,28 +1240,41 @@ export const StartupProfileManager: React.FC<StartupProfileManagerProps> = ({
             {activeEditingSection === 'financials' ? (
               <div className="space-y-4 pt-2">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Monthly recurring revenue ($)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={formData.mrr !== undefined ? formData.mrr : 0}
-                      onChange={(e) => handleFieldChange('mrr', e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Monthly revenue ($)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={formData.monthly_revenue !== undefined ? formData.monthly_revenue : 0}
-                      onChange={(e) => handleFieldChange('monthly_revenue', e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
+                  {(() => {
+                    const stageLower = String(formData.stage ?? startup?.stage ?? '').trim().toLowerCase();
+                    if (stageLower === 'idea') return null;
+                    const optSuffix = stageLower === 'mvp' ? ' (optional, if any)' : '';
+                    return (
+                      <>
+                        <div>
+                          <label className="block text-xs font-medium text-slate-600 mb-1">
+                            Monthly recurring revenue ($){optSuffix}
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={formData.mrr !== undefined ? formData.mrr : 0}
+                            onChange={(e) => handleFieldChange('mrr', e.target.value)}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-slate-600 mb-1">
+                            Monthly revenue ($){optSuffix}
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={formData.monthly_revenue ?? ""}
+                            onChange={(e) => handleFieldChange('monthly_revenue', e.target.value)}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          />
+                        </div>
+                      </>
+                    );
+                  })()}
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1">
                       Total funding raised (₹ / $)

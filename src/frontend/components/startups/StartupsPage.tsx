@@ -1,6 +1,14 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  writeIncubatorCache,
+  removeIncubatorCachesByResource,
+  useIncubatorChange,
+  useIncubatorHydrated,
+} from "@/frontend/lib/incubatorCache";
 import { getMissingFundingCompliance, normalizeEntityType, FUNDING_COMPLIANCE_THRESHOLD } from "@/shared/compliance";
 import {
   Search,
@@ -297,49 +305,164 @@ interface StartupsMemoryCache {
   dashboardsAssignedCount: number;
   timestamp: number;
 }
-let startupsMemoryCache: StartupsMemoryCache | null = null;
+
+interface StartupsViewState {
+  viewMode: "grid" | "list";
+  sectionFilter: "all" | "queue" | "active" | "inactive" | "exited" | "co-incubated";
+  searchQuery: string;
+  selectedIndustry: string;
+  selectedStage: string;
+  selectedDashboard: string;
+  selectedMerch: string;
+  selectedEntityType: string;
+  selectedCompliance: string;
+  selectedCohort: string;
+  selectedQuarter: string;
+  selectedYear: string;
+  sortBy: string;
+  page: number;
+  limit: number;
+}
+
+const startupsCacheMap = new Map<string, StartupsMemoryCache>();
+const statsCacheMap = new Map<string, any>();
+let surveysMemoryCache: { orgId: string; data: Record<string, any> } | null = null;
+let savedStartupsViewState: StartupsViewState | null = null;
+
+function buildStartupsCacheKey(params: {
+  orgId: string;
+  page: number;
+  limit: number;
+  search: string;
+  industry: string;
+  stage: string;
+  dashboard: string;
+  merch: string;
+  entityType: string;
+  compliance: string;
+  sectionFilter: string;
+  quarter: string;
+  year: string;
+}) {
+  return `${params.orgId}_${params.page}_${params.limit}_${params.search}_${params.industry}_${params.stage}_${params.dashboard}_${params.merch}_${params.entityType}_${params.compliance}_${params.sectionFilter}_${params.quarter}_${params.year}`;
+}
+
+function getClientOrgIdFallback(): string {
+  if (typeof window === "undefined") return "";
+  const sp = new URLSearchParams(window.location.search);
+  return sp.get("org") || sp.get("org_id") || localStorage.getItem("org_id") || "";
+}
 
 export const StartupsPage: React.FC = () => {
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [sectionFilter, setSectionFilter] = useState<"all" | "queue" | "active" | "inactive" | "exited" | "co-incubated">("all");
-  const [coIncubatedStartups, setCoIncubatedStartups] = useState<StartupItem[]>(() => startupsMemoryCache?.coIncubatedStartups || []);
-
   // State
   const { organization, user } = useAuth();
   const userOrgId = (user as any)?.organization_id;
   const userId = user?.id;
 
+  const [initialUrlParams] = useState(() => {
+    if (typeof window === "undefined") {
+      return { hasPage: false, hasLimit: false, page: 1, limit: 5 };
+    }
+    const sp = new URLSearchParams(window.location.search);
+    const hasPage = sp.has("page");
+    const hasLimit = sp.has("limit");
+    const rawPage = parseInt(sp.get("page") || "1", 10);
+    const rawLimit = parseInt(sp.get("limit") || "5", 10);
+    return {
+      hasPage,
+      hasLimit,
+      page: rawPage > 0 ? rawPage : 1,
+      limit: [5, 15, 30].includes(rawLimit) ? rawLimit : 5,
+    };
+  });
+
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"grid" | "list">(() => savedStartupsViewState?.viewMode || "grid");
+  const [sectionFilter, setSectionFilter] = useState<"all" | "queue" | "active" | "inactive" | "exited" | "co-incubated">(
+    () => savedStartupsViewState?.sectionFilter || "all"
+  );
+  const [searchQuery, setSearchQuery] = useState(() => savedStartupsViewState?.searchQuery || "");
+  const [debouncedSearch, setDebouncedSearch] = useState(() => (savedStartupsViewState?.searchQuery || "").trim());
+  const [selectedIndustry, setSelectedIndustry] = useState(() => savedStartupsViewState?.selectedIndustry || "ALL");
+  const [selectedStage, setSelectedStage] = useState(() => savedStartupsViewState?.selectedStage || "ALL");
+  const [selectedDashboard, setSelectedDashboard] = useState<string>(() => savedStartupsViewState?.selectedDashboard || "all");
+  const [selectedMerch, setSelectedMerch] = useState<string>(() => savedStartupsViewState?.selectedMerch || "all");
+  const [selectedEntityType, setSelectedEntityType] = useState<string>(() => savedStartupsViewState?.selectedEntityType || "all");
+  const [selectedCompliance, setSelectedCompliance] = useState<string>(() => savedStartupsViewState?.selectedCompliance || "all");
+  const [selectedCohort, setSelectedCohort] = useState(() => savedStartupsViewState?.selectedCohort || "ALL");
+  const [selectedQuarter, setSelectedQuarter] = useState(() => savedStartupsViewState?.selectedQuarter || "ALL");
+  const [selectedYear, setSelectedYear] = useState(() => savedStartupsViewState?.selectedYear || "ALL");
+  const [sortBy, setSortBy] = useState(() => savedStartupsViewState?.sortBy || "name-asc");
+
+  // Server-side pagination state synced with URL params (or restored from in-memory session view state)
+  const [page, setPage] = useState<number>(() => {
+    if (initialUrlParams.hasPage) return initialUrlParams.page;
+    return savedStartupsViewState?.page || 1;
+  });
+  const [limit, setLimit] = useState<number>(() => {
+    if (initialUrlParams.hasLimit) return initialUrlParams.limit;
+    return savedStartupsViewState?.limit || 5;
+  });
+
+  const initialResolvedOrgId = organization?.id || userOrgId || getClientOrgIdFallback();
+  const initialCacheKey = initialResolvedOrgId
+    ? buildStartupsCacheKey({
+        orgId: initialResolvedOrgId,
+        page,
+        limit,
+        search: debouncedSearch,
+        industry: selectedIndustry,
+        stage: selectedStage,
+        dashboard: selectedDashboard,
+        merch: selectedMerch,
+        entityType: selectedEntityType,
+        compliance: selectedCompliance,
+        sectionFilter,
+        quarter: selectedQuarter,
+        year: selectedYear,
+      })
+    : "";
+  const hydrated = useIncubatorHydrated();
+  const initialCachedEntry = hydrated && initialCacheKey
+    ? startupsCacheMap.get(initialCacheKey) ||
+      (userId
+        ? readIncubatorCache<StartupsMemoryCache>(
+            makeIncubatorCacheKey(userId, initialResolvedOrgId, 'startups', initialCacheKey)
+          )?.data || null
+        : null)
+    : null;
+  const initialStatsKey = initialResolvedOrgId ? `${initialResolvedOrgId}_${selectedQuarter}_${selectedYear}` : "";
+  const initialCachedStats = initialStatsKey ? statsCacheMap.get(initialStatsKey) || null : null;
+
+  const [coIncubatedStartups, setCoIncubatedStartups] = useState<StartupItem[]>(
+    () => initialCachedEntry?.coIncubatedStartups || []
+  );
+
   // Restore from memory cache so page loads instantly without flashing skeletons when returning
-  const [loading, setLoading] = useState<boolean>(() => !startupsMemoryCache || startupsMemoryCache.startups.length === 0);
-  const [startups, setStartups] = useState<StartupItem[]>(() => startupsMemoryCache?.startups || []);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [loading, setLoading] = useState<boolean>(() => !initialCachedEntry);
+  const [startups, setStartups] = useState<StartupItem[]>(() => initialCachedEntry?.startups || []);
 
   // Debounce search query to avoid race conditions with backend requests
   useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed === debouncedSearch) return;
     const timer = setTimeout(() => {
-      setDebouncedSearch(searchQuery.trim());
+      setDebouncedSearch(trimmed);
     }, 250);
     return () => clearTimeout(timer);
-  }, [searchQuery]);
-  const [selectedIndustry, setSelectedIndustry] = useState("ALL");
-  const [selectedStage, setSelectedStage] = useState("ALL");
-  const [selectedDashboard, setSelectedDashboard] = useState<string>("all");
-  const [selectedMerch, setSelectedMerch] = useState<string>("all");
-  const [selectedEntityType, setSelectedEntityType] = useState<string>("all");
-  const [selectedCompliance, setSelectedCompliance] = useState<string>("all");
-  const [dashboardsAssignedCount, setDashboardsAssignedCount] = useState<number>(() => startupsMemoryCache?.dashboardsAssignedCount || 0);
-  const [selectedCohort, setSelectedCohort] = useState("ALL");
-  const [selectedQuarter, setSelectedQuarter] = useState("ALL");
-  const [selectedYear, setSelectedYear] = useState("ALL");
+  }, [searchQuery, debouncedSearch]);
+
+  const [dashboardsAssignedCount, setDashboardsAssignedCount] = useState<number>(
+    () => initialCachedEntry?.dashboardsAssignedCount || 0
+  );
   const [quarterMenuOpen, setQuarterMenuOpen] = useState(false);
   const [yearMenuOpen, setYearMenuOpen] = useState(false);
   const quarterMenuRef = React.useRef<HTMLDivElement>(null);
   const yearMenuRef = React.useRef<HTMLDivElement>(null);
-  const [sortBy, setSortBy] = useState("name-asc");
   const [isExportingReport, setIsExportingReport] = useState(false);
-  const [latestSurveyByStartup, setLatestSurveyByStartup] = useState<Record<string, any>>({});
+  const [latestSurveyByStartup, setLatestSurveyByStartup] = useState<Record<string, any>>(() =>
+    surveysMemoryCache && surveysMemoryCache.orgId === initialResolvedOrgId ? surveysMemoryCache.data : {}
+  );
   const [serverStats, setServerStats] = useState<{
     total_startups: number;
     active_startups: number;
@@ -349,39 +472,71 @@ export const StartupsPage: React.FC = () => {
     mentors_allocated: number;
     investors_allocated: number;
     co_incubation_mous: number;
-  } | null>(null);
+  } | null>(() => initialCachedStats);
 
-  // Track last fetched query parameters and timestamp to prevent unnecessary auto-reloading
+  // Track last fetched query parameters and reloadTick so navigation never triggers redundant refetches
   const lastFetchedRef = React.useRef<{ key: string; time: number }>({
-    key: startupsMemoryCache?.key || "",
-    time: startupsMemoryCache?.timestamp || 0,
+    key: initialCachedEntry ? initialCacheKey : "",
+    time: initialCachedEntry?.timestamp || 0,
   });
+  const [liveTick, setLiveTick] = useState(0);
+  const lastLiveTickRef = React.useRef(0);
+  const lastSurveysLiveTickRef = React.useRef(0);
+  const lastStatsLiveTickRef = React.useRef(0);
+  useIncubatorChange(
+    organization?.id || userOrgId,
+    ['startups', 'stats', 'applications', 'notifications'],
+    () => setLiveTick((t) => t + 1)
+  );
 
-  // Server-side pagination state synced with URL params (?page=1&limit=5)
-  const [page, setPage] = useState<number>(() => {
-    if (typeof window !== "undefined") {
-      const sp = new URLSearchParams(window.location.search);
-      const p = parseInt(sp.get("page") || "1", 10);
-      return p > 0 ? p : 1;
-    }
-    return 1;
-  });
-  const [limit, setLimit] = useState<number>(() => {
-    if (typeof window !== "undefined") {
-      const sp = new URLSearchParams(window.location.search);
-      const l = parseInt(sp.get("limit") || "5", 10);
-      return [5, 15, 30].includes(l) ? l : 5;
-    }
-    return 5;
-  });
-  const [serverTotalCount, setServerTotalCount] = useState<number>(() => startupsMemoryCache?.totalCount || 0);
-  const [overallTotal, setOverallTotal] = useState<number>(() => startupsMemoryCache?.overallTotal || 0);
-  const [statusCounts, setStatusCounts] = useState<Record<string, number>>(() => startupsMemoryCache?.statusCounts || {});
+  const [serverTotalCount, setServerTotalCount] = useState<number>(() => initialCachedEntry?.totalCount || 0);
+  const [overallTotal, setOverallTotal] = useState<number>(() => initialCachedEntry?.overallTotal || 0);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>(
+    () => initialCachedEntry?.statusCounts || {}
+  );
   const [bulkMenuOpen, setBulkMenuOpen] = useState(false);
   const [bulkTargetStatus, setBulkTargetStatus] = useState<string | null>(null);
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
+  const lastReloadTickRef = React.useRef(0);
   const bulkMenuRef = React.useRef<HTMLDivElement>(null);
+
+  // Persist current view & filters in module memory so navigating away and returning preserves exact state
+  useEffect(() => {
+    savedStartupsViewState = {
+      viewMode,
+      sectionFilter,
+      searchQuery,
+      selectedIndustry,
+      selectedStage,
+      selectedDashboard,
+      selectedMerch,
+      selectedEntityType,
+      selectedCompliance,
+      selectedCohort,
+      selectedQuarter,
+      selectedYear,
+      sortBy,
+      page,
+      limit,
+    };
+  }, [
+    viewMode,
+    sectionFilter,
+    searchQuery,
+    selectedIndustry,
+    selectedStage,
+    selectedDashboard,
+    selectedMerch,
+    selectedEntityType,
+    selectedCompliance,
+    selectedCohort,
+    selectedQuarter,
+    selectedYear,
+    sortBy,
+    page,
+    limit,
+  ]);
 
   // Sync page and limit to URL search params
   useEffect(() => {
@@ -449,6 +604,7 @@ export const StartupsPage: React.FC = () => {
     industry: "",
     stage: "Idea",
     startupType: "" as "" | "pre-incubator" | "incubator",
+    productType: "" as "" | "software" | "hardware" | "both",
     status: "Pending" as "Pending" | "Active" | "Inactive" | "Exited",
     funding: "$0",
     cohort: "",
@@ -656,19 +812,65 @@ export const StartupsPage: React.FC = () => {
             : sectionFilter
           : undefined;
 
-      const currentKey = `${orgId}_${page}_${limit}_${debouncedSearch}_${selectedIndustry}_${selectedStage}_${selectedDashboard}_${selectedMerch}_${sectionFilter}_${selectedQuarter}_${selectedYear}`;
+      const currentKey = buildStartupsCacheKey({
+        orgId,
+        page,
+        limit,
+        search: debouncedSearch,
+        industry: selectedIndustry,
+        stage: selectedStage,
+        dashboard: selectedDashboard,
+        merch: selectedMerch,
+        entityType: selectedEntityType,
+        compliance: selectedCompliance,
+        sectionFilter,
+        quarter: selectedQuarter,
+        year: selectedYear,
+      });
 
-      // Prevent unnecessary auto-reloading if data for this exact query was already fetched recently (within 5 mins)
-      if (
-        lastFetchedRef.current.key === currentKey &&
-        Date.now() - lastFetchedRef.current.time < 300000 &&
-        startups.length > 0
-      ) {
+      const isExplicitReload = reloadTick !== lastReloadTickRef.current;
+      if (isExplicitReload) {
+        lastReloadTickRef.current = reloadTick;
+        startupsCacheMap.clear();
+        statsCacheMap.clear();
+        surveysMemoryCache = null;
+        removeIncubatorCachesByResource(userId, orgId, ['startups', 'stats', 'surveys']);
+      }
+
+      const isLiveRefresh = liveTick !== lastLiveTickRef.current;
+      if (isLiveRefresh) {
+        lastLiveTickRef.current = liveTick;
+        startupsCacheMap.delete(currentKey);
+        statsCacheMap.clear();
+        surveysMemoryCache = null;
+      }
+
+      // Only fetch when range/filters change, on explicit mutation, or on background live sync
+      let cached = !isExplicitReload && !isLiveRefresh ? startupsCacheMap.get(currentKey) : undefined;
+      if (!cached && !isExplicitReload && !isLiveRefresh && userId) {
+        const stored = readIncubatorCache<StartupsMemoryCache>(
+          makeIncubatorCacheKey(userId, orgId, 'startups', currentKey)
+        );
+        if (stored?.data) {
+          cached = stored.data;
+          startupsCacheMap.set(currentKey, cached);
+        }
+      }
+      if (cached) {
+        if (lastFetchedRef.current.key !== currentKey) {
+          setStartups(cached.startups);
+          setCoIncubatedStartups(cached.coIncubatedStartups);
+          setServerTotalCount(cached.totalCount);
+          setOverallTotal(cached.overallTotal);
+          setStatusCounts(cached.statusCounts);
+          setDashboardsAssignedCount(cached.dashboardsAssignedCount);
+        }
+        lastFetchedRef.current = { key: currentKey, time: cached.timestamp };
         setLoading(false);
         return;
       }
 
-      setLoading(true);
+      if (!startups.length) setLoading(true);
 
       try {
         const res = await apiClient.get("/startups", {
@@ -754,6 +956,9 @@ export const StartupsPage: React.FC = () => {
                 registration_type: item.registration_type || '',
                 registration_certificate_url: item.registration_certificate_url || '',
                 business_plan_url: item.business_plan_url || '',
+                pitch_deck_url: item.pitch_deck_url || '',
+                logo_url: item.logo_url || '',
+                mou_signed: typeof item.mou_signed === 'boolean' ? item.mou_signed : null,
                 funding_raised: Number(item.funding_raised || 0),
                 entity_type: item.entity_type || null,
                 reg_doc_url: item.reg_doc_url || null,
@@ -813,9 +1018,10 @@ export const StartupsPage: React.FC = () => {
           setCoIncubatedStartups([]);
         }
 
-        // Save into memory cache to allow instant rendering when navigating between pages
-        lastFetchedRef.current = { key: currentKey, time: Date.now() };
-        startupsMemoryCache = {
+        // Save into per-key memory cache to allow instant rendering when navigating between pages
+        const fetchedAt = Date.now();
+        lastFetchedRef.current = { key: currentKey, time: fetchedAt };
+        const cacheEntry: StartupsMemoryCache = {
           key: currentKey,
           startups: mergedList,
           coIncubatedStartups: coMapped,
@@ -823,8 +1029,15 @@ export const StartupsPage: React.FC = () => {
           overallTotal: overallResult,
           statusCounts: countsResult,
           dashboardsAssignedCount: assignedResult,
-          timestamp: Date.now(),
+          timestamp: fetchedAt,
         };
+        startupsCacheMap.set(currentKey, cacheEntry);
+        if (userId) {
+          writeIncubatorCache(
+            makeIncubatorCacheKey(userId, orgId, 'startups', currentKey),
+            cacheEntry
+          );
+        }
       } catch (e) {
         console.warn("Error fetching startups", e);
         if (startups.length === 0) {
@@ -835,25 +1048,60 @@ export const StartupsPage: React.FC = () => {
       }
     };
     loadStartups();
-  }, [organization?.id, userOrgId, userId, page, limit, debouncedSearch, selectedIndustry, selectedStage, selectedDashboard, selectedMerch, selectedEntityType, selectedCompliance, sectionFilter, selectedQuarter, selectedYear, reloadTick]);
+  }, [organization?.id, userOrgId, userId, page, limit, debouncedSearch, selectedIndustry, selectedStage, selectedDashboard, selectedMerch, selectedEntityType, selectedCompliance, sectionFilter, selectedQuarter, selectedYear, reloadTick, liveTick]);
 
   useEffect(() => {
-    const orgId = organization?.id || userOrgId;
+    const orgId = organization?.id || userOrgId || getClientOrgIdFallback();
     if (!orgId) return;
+    const surveysCacheKey = userId
+      ? makeIncubatorCacheKey(userId, orgId, 'surveys')
+      : '';
+    const storedSurveys = surveysCacheKey
+      ? readIncubatorCache<{ orgId: string; data: Record<string, any> }>(surveysCacheKey)
+      : null;
+    if (surveysMemoryCache && surveysMemoryCache.orgId === orgId) {
+      setLatestSurveyByStartup(surveysMemoryCache.data);
+    } else if (storedSurveys && storedSurveys.data?.orgId === orgId) {
+      surveysMemoryCache = storedSurveys.data;
+      setLatestSurveyByStartup(storedSurveys.data.data);
+    }
+    const isFreshSurveys =
+      surveysMemoryCache && surveysMemoryCache.orgId === orgId && Date.now() - (storedSurveys?.ts || 0) < 60000;
+    const isLiveSurveys = liveTick !== lastSurveysLiveTickRef.current;
+    if (isLiveSurveys) lastSurveysLiveTickRef.current = liveTick;
+    if (surveysMemoryCache && surveysMemoryCache.orgId === orgId && isFreshSurveys && !isLiveSurveys) return;
     apiClient
       .get("/incubator/surveys/summary")
       .then((res) => {
         if (res.data?.latestByStartup && typeof res.data.latestByStartup === "object") {
+          surveysMemoryCache = { orgId, data: res.data.latestByStartup };
           setLatestSurveyByStartup(res.data.latestByStartup);
+          if (surveysCacheKey) writeIncubatorCache(surveysCacheKey, surveysMemoryCache);
         }
       })
       .catch(() => {});
-  }, [organization?.id, userOrgId, reloadTick]);
+  }, [organization?.id, userOrgId, reloadTick, liveTick]);
 
   // Fetch aggregate stat cards from server (ignores status/industry/stage/merch/search/pagination; only Q/year applies)
   useEffect(() => {
-    const orgId = organization?.id || userOrgId;
+    const orgId = organization?.id || userOrgId || getClientOrgIdFallback();
     if (!orgId) return;
+    const statsKey = `${orgId}_${selectedQuarter}_${selectedYear}`;
+    const statsCacheStorageKey = userId
+      ? makeIncubatorCacheKey(userId, orgId, 'stats', statsKey)
+      : '';
+    const storedStats = statsCacheStorageKey
+      ? readIncubatorCache<any>(statsCacheStorageKey)
+      : null;
+    if (statsCacheMap.has(statsKey)) {
+      setServerStats(statsCacheMap.get(statsKey));
+    } else if (storedStats?.data) {
+      statsCacheMap.set(statsKey, storedStats.data);
+      setServerStats(storedStats.data);
+    }
+    const isLiveStats = liveTick !== lastStatsLiveTickRef.current;
+    if (isLiveStats) lastStatsLiveTickRef.current = liveTick;
+    if (statsCacheMap.has(statsKey) && Date.now() - (storedStats?.ts || 0) < 60000 && !isLiveStats) return;
     apiClient
       .get("/incubator/startups/stats", {
         params: {
@@ -863,11 +1111,13 @@ export const StartupsPage: React.FC = () => {
       })
       .then((res) => {
         if (res.data?.data) {
+          statsCacheMap.set(statsKey, res.data.data);
           setServerStats(res.data.data);
+          if (statsCacheStorageKey) writeIncubatorCache(statsCacheStorageKey, res.data.data);
         }
       })
       .catch(() => {});
-  }, [organization?.id, userOrgId, selectedQuarter, selectedYear, reloadTick]);
+  }, [organization?.id, userOrgId, selectedQuarter, selectedYear, reloadTick, liveTick]);
 
   // Filtered & Sorted startups
   const filteredStartups = useMemo(() => {
@@ -961,6 +1211,11 @@ export const StartupsPage: React.FC = () => {
     setStartups((prev) =>
       prev.map((s) => (s.id === startup.id ? { ...s, status: newStatus } : s))
     );
+    startupsCacheMap.forEach((entry) => {
+      entry.startups = entry.startups.map((s) =>
+        s.id === startup.id ? { ...s, status: newStatus } : s
+      );
+    });
     showToast(`Updated status of "${startup.name}" to ${newStatus}`);
 
     try {
@@ -970,12 +1225,18 @@ export const StartupsPage: React.FC = () => {
         { status: newStatus.toLowerCase() },
         { headers: orgId ? { 'x-org-id': orgId } : undefined }
       );
+      statsCacheMap.clear();
     } catch (err: any) {
       console.error('Failed to update startup status in database:', err);
       // Rollback on failure
       setStartups((prev) =>
         prev.map((s) => (s.id === startup.id ? { ...s, status: prevStatus } : s))
       );
+      startupsCacheMap.forEach((entry) => {
+        entry.startups = entry.startups.map((s) =>
+          s.id === startup.id ? { ...s, status: prevStatus } : s
+        );
+      });
       showToast(err.response?.data?.error || 'Failed to update status. Please try again.');
     }
   };
@@ -995,7 +1256,10 @@ export const StartupsPage: React.FC = () => {
 
       setBulkTargetStatus(null);
       setBulkMenuOpen(false);
-      startupsMemoryCache = null;
+      startupsCacheMap.clear();
+      statsCacheMap.clear();
+      surveysMemoryCache = null;
+      removeIncubatorCachesByResource(userId, orgId, ['startups', 'stats', 'surveys']);
       lastFetchedRef.current = { key: '', time: 0 };
       setReloadTick((t) => t + 1);
       showToast(`${label} set for ${updated} startups.`);
@@ -1650,15 +1914,18 @@ export const StartupsPage: React.FC = () => {
           const updated = prev.map((s) =>
             s.id === assignModalStartup.id ? { ...s, admission_status: 'dashboard_assigned' } : s
           );
-          if (startupsMemoryCache) {
-            startupsMemoryCache.startups = updated;
-            startupsMemoryCache.dashboardsAssignedCount = Math.max(
-              startupsMemoryCache.dashboardsAssignedCount + 1,
+          startupsCacheMap.forEach((entry) => {
+            entry.startups = entry.startups.map((s) =>
+              s.id === assignModalStartup.id ? { ...s, admission_status: 'dashboard_assigned' } : s
+            );
+            entry.dashboardsAssignedCount = Math.max(
+              entry.dashboardsAssignedCount + 1,
               updated.filter((s) => s.admission_status === 'dashboard_assigned').length
             );
-          }
+          });
           return updated;
         });
+        statsCacheMap.clear();
         setDashboardsAssignedCount((prev) => prev + 1);
         setAssignModalStartup(null);
       } else {
@@ -1703,9 +1970,9 @@ export const StartupsPage: React.FC = () => {
     const cleanPhoneDigits = normalizeIndianPhone(onboardForm.founderPhone);
     const cleanPitch = onboardForm.pitch.trim().slice(0, 300);
 
-    if (!cleanName || !cleanFounder || !cleanEmail || !onboardForm.startupType) {
-      setOnboardError("Please provide Startup Name, Startup Type, Founder Name, and Email.");
-      showToast("Please provide Startup Name, Startup Type, Founder Name, and Email.", 'error');
+    if (!cleanName || !cleanFounder || !cleanEmail || !onboardForm.startupType || !onboardForm.productType) {
+      setOnboardError("Please provide Startup Name, Startup Type, Product Type, Founder Name, and Email.");
+      showToast("Please provide Startup Name, Startup Type, Product Type, Founder Name, and Email.", 'error');
       return;
     }
     if (cleanName.length < 2 || cleanName.length > 60) {
@@ -1780,6 +2047,7 @@ export const StartupsPage: React.FC = () => {
           stage: onboardForm.stage || 'Idea',
           track: onboardForm.startupType,
           startup_type: onboardForm.startupType,
+          product_type: onboardForm.productType,
           status: (onboardForm.status || 'Pending').toLowerCase(),
           description: cleanPitch || null,
           incubation_start_date: registrationDate,
@@ -1843,7 +2111,10 @@ export const StartupsPage: React.FC = () => {
       });
 
       // Reset cache so newly added startup is preserved
-      startupsMemoryCache = null;
+      startupsCacheMap.clear();
+      statsCacheMap.clear();
+      surveysMemoryCache = null;
+      removeIncubatorCachesByResource(userId, orgId, ['startups', 'stats', 'surveys']);
       lastFetchedRef.current = { key: "", time: 0 };
 
       setOnboardForm({
@@ -1854,6 +2125,7 @@ export const StartupsPage: React.FC = () => {
         industry: "",
         stage: "Idea",
         startupType: "",
+        productType: "",
         status: "Pending",
         funding: "$0",
         cohort: "",
@@ -2830,24 +3102,47 @@ export const StartupsPage: React.FC = () => {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">Industry sector</label>
-                <select
-                  value={onboardForm.industry}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, industry: e.target.value })}
-                  className="w-full h-10 text-sm px-3 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="">Select sector (Optional)</option>
-                  <option value="Tech">Technology / AI</option>
-                  <option value="FinTech">FinTech</option>
-                  <option value="HealthTech">HealthTech</option>
-                  <option value="CleanTech">CleanTech</option>
-                  <option value="AgriTech">AgriTech</option>
-                  <option value="SaaS">B2B SaaS</option>
-                  {onboardForm.industry && !["Tech", "FinTech", "HealthTech", "CleanTech", "AgriTech", "SaaS"].includes(onboardForm.industry) && (
-                    <option value={onboardForm.industry}>{onboardForm.industry}</option>
-                  )}
-                </select>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Product type *</label>
+                  <select
+                    required
+                    value={onboardForm.productType}
+                    onChange={(e) =>
+                      setOnboardForm({
+                        ...onboardForm,
+                        productType: e.target.value as "" | "software" | "hardware" | "both",
+                      })
+                    }
+                    className="w-full h-10 text-sm px-3 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="" disabled>
+                      Select product type
+                    </option>
+                    <option value="software">Software</option>
+                    <option value="hardware">Hardware</option>
+                    <option value="both">Both</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">Industry sector</label>
+                  <select
+                    value={onboardForm.industry}
+                    onChange={(e) => setOnboardForm({ ...onboardForm, industry: e.target.value })}
+                    className="w-full h-10 text-sm px-3 rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="">Select sector (Optional)</option>
+                    <option value="Tech">Technology / AI</option>
+                    <option value="FinTech">FinTech</option>
+                    <option value="HealthTech">HealthTech</option>
+                    <option value="CleanTech">CleanTech</option>
+                    <option value="AgriTech">AgriTech</option>
+                    <option value="SaaS">B2B SaaS</option>
+                    {onboardForm.industry && !["Tech", "FinTech", "HealthTech", "CleanTech", "AgriTech", "SaaS"].includes(onboardForm.industry) && (
+                      <option value={onboardForm.industry}>{onboardForm.industry}</option>
+                    )}
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

@@ -157,6 +157,7 @@ export interface StartupItem {
   cin_number?: string;
   pitch_deck_url?: string;
   business_plan_url?: string;
+  mou_signed?: boolean | null;
   incubation_start_date?: string;
   incubation_end_date?: string;
   founded_date?: string;

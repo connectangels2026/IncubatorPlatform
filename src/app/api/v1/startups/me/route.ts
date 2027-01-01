@@ -36,13 +36,17 @@ export async function GET(req: NextRequest) {
     let startup: any = null;
     let stErr: any = null;
 
+    const founderFilter = user?.id
+      ? `founder_email.ilike.${emailLower},founder_id.eq.${user.id}`
+      : `founder_email.ilike.${emailLower}`;
+
     if (selectedStartupId) {
       const selRes = await supabaseAdmin
         .from('startups')
         .select('*')
         .eq('id', selectedStartupId)
-        .ilike('founder_email', emailLower)
-        .eq('is_active', true)
+        .or(founderFilter)
+        .is('deleted_at', null)
         .maybeSingle();
       if (selRes.data) {
         startup = selRes.data;
@@ -53,8 +57,8 @@ export async function GET(req: NextRequest) {
       const defaultRes = await supabaseAdmin
         .from('startups')
         .select('*')
-        .ilike('founder_email', emailLower)
-        .eq('is_active', true)
+        .or(founderFilter)
+        .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -321,11 +325,19 @@ export async function GET(req: NextRequest) {
       orgData = org;
     }
 
+    const appStatus = String(linkedApp?.status || '').toLowerCase();
+    const isAppDashboardGranted =
+      linkedApp?.admission_status === 'dashboard_assigned' ||
+      linkedApp?.form_data?.dashboard_access_granted === true ||
+      appStatus === 'admitted' ||
+      appStatus === 'accepted';
+    const hasAssignedDashboard = Boolean(startup?.organization_id) || isAppDashboardGranted;
+
     return NextResponse.json(
       {
         success: true,
-        has_assigned_dashboard: true,
-        startup,
+        has_assigned_dashboard: hasAssignedDashboard,
+        startup: hasAssignedDashboard ? startup : null,
         application: linkedApp,
         organization: orgData,
       },

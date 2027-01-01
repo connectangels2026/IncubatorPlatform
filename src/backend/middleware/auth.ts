@@ -101,43 +101,46 @@ export async function verifyAuth(req: NextRequest): Promise<{ user: Authenticate
   let role = (user.user_metadata?.role as string) || '';
   let organizationId: string | undefined = undefined;
 
-  // Check if user owns an organization
+  // Run independent auth lookups in parallel to cut serial latency
   try {
-    const { data: org } = await supabaseAdmin
-      .from('organizations')
-      .select('id')
-      .eq('auth_user_id', user.id)
-      .maybeSingle();
+    const [orgRes, uRes, isSA] = await Promise.all([
+      supabaseAdmin
+        .from('organizations')
+        .select('id')
+        .eq('auth_user_id', user.id)
+        .maybeSingle(),
+      user.email
+        ? supabaseAdmin
+            .from('users')
+            .select('id, organization_id, role')
+            .eq('email', user.email)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      isSuperAdminEmail(user.email),
+    ]);
+
+    const org = orgRes.data;
+    const uRec = uRes.data as { id: string; organization_id?: string; role?: string } | null;
 
     if (org) {
       role = role || 'admin';
       organizationId = org.id;
-    } else if (user.email) {
-      const { data: uRec } = await supabaseAdmin
-        .from('users')
-        .select('id, organization_id, role')
-        .eq('email', user.email)
+    } else if (uRec) {
+      organizationId = uRec.organization_id;
+      if (uRec.role) {
+        role = uRec.role;
+      }
+      const { data: rRec } = await supabaseAdmin
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', uRec.id)
+        .eq('is_active', true)
         .maybeSingle();
-
-      if (uRec) {
-        organizationId = uRec.organization_id;
-        if (uRec.role) {
-          role = uRec.role;
-        }
-        const { data: rRec } = await supabaseAdmin
-          .from('user_roles')
-          .select('role')
-          .eq('user_id', uRec.id)
-          .eq('is_active', true)
-          .maybeSingle();
-        if (rRec?.role) {
-          role = rRec.role;
-        }
+      if (rRec?.role) {
+        role = rRec.role;
       }
     }
 
-    // Super Admin recognition from database superadmin / super_admins table
-    const isSA = await isSuperAdminEmail(user.email);
     if (isSA) {
       role = 'super-admin';
     } else {

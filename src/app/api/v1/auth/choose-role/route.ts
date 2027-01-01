@@ -188,56 +188,9 @@ export async function POST(req: Request) {
       );
     }
 
-    // If startup role, immediately create corresponding startup record if it does not exist
-    if (isStartupRole) {
-      const cleanEmail = (userEmail || userData.email || '').trim().toLowerCase();
-      let existingStartup: any = null;
-      if (dbUserId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(dbUserId)) {
-        const { data: sById } = await supabaseAdmin
-          .from('startups')
-          .select('id')
-          .eq('founder_id', dbUserId)
-          .limit(1)
-          .maybeSingle();
-        if (sById) existingStartup = sById;
-      }
-      if (!existingStartup && cleanEmail) {
-        const { data: sByEmail } = await supabaseAdmin
-          .from('startups')
-          .select('id')
-          .ilike('founder_email', cleanEmail)
-          .limit(1)
-          .maybeSingle();
-        if (sByEmail) existingStartup = sByEmail;
-      }
-
-      if (!existingStartup) {
-        const startupName = `${userData.full_name || userData.founder_name || userData.first_name || cleanEmail.split('@')[0] || 'My'}'s Startup`;
-        const startupPayload: Record<string, any> = {
-          founder_id: dbUserId,
-          founder_email: cleanEmail,
-          founder_name: userData.full_name || userData.founder_name || userData.first_name || 'Founder',
-          startup_name: startupName,
-          stage: 'Idea',
-          status: 'active',
-          is_active: true,
-          created_by: dbUserId,
-        };
-
-        let { error: insErr } = await supabaseAdmin.from('startups').insert(startupPayload);
-        if (insErr && (insErr.message?.includes("'startup_name'") || (insErr as any).code === 'PGRST204')) {
-          delete startupPayload.startup_name;
-          startupPayload.name = startupName;
-          const retryRes = await supabaseAdmin.from('startups').insert(startupPayload);
-          insErr = retryRes.error;
-        }
-        if (insErr && ((insErr as any).code === '23503' || insErr.message?.includes('foreign key constraint'))) {
-          startupPayload.created_by = null;
-          startupPayload.founder_id = null;
-          await supabaseAdmin.from('startups').insert(startupPayload);
-        }
-      }
-    }
+    // Do NOT create a stub active startup row here for self-signup users.
+    // Self-signup founders must complete program selection and submit an application first;
+    // the startup record is created/provisioned upon admission & dashboard assignment.
 
     // Also synchronize user_metadata in Supabase Auth
     if (userId) {

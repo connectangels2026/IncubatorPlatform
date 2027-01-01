@@ -37,15 +37,33 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Organization ID not found in session' }, { status: 403 });
     }
 
-    const { data: startups } = await supabaseAdmin
+    const rawIds = (req.nextUrl.searchParams.get('startup_ids') || '').trim();
+    const requestedIds = rawIds
+      ? rawIds
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s))
+          .slice(0, 100)
+      : [];
+
+    let startupQuery = supabaseAdmin
       .from('startups')
       .select('id')
       .eq('organization_id', incubatorId)
-      .is('deleted_at', null);
+      .is('deleted_at', null)
+      .limit(100);
+    if (requestedIds.length > 0) {
+      startupQuery = startupQuery.in('id', requestedIds);
+    }
+
+    const { data: startups } = await startupQuery;
 
     const startupIds = (startups || []).map((s: any) => s.id);
     if (startupIds.length === 0) {
-      return NextResponse.json({ success: true, shares: {}, latestSurveys: {} });
+      return NextResponse.json(
+        { success: true, shares: {}, latestSurveys: {} },
+        { headers: { 'Cache-Control': 'no-store, private' } }
+      );
     }
 
     const [{ data: shares }, { data: surveys }] = await Promise.all([
@@ -54,13 +72,15 @@ export async function GET(req: NextRequest) {
         .select('id, startup_id, token, expires_at, revoked, created_at')
         .in('startup_id', startupIds)
         .eq('revoked', false)
-        .order('created_at', { ascending: false }),
+        .order('created_at', { ascending: false })
+        .limit(500),
       supabaseAdmin
         .from('startup_surveys')
         .select('startup_id, survey_no, revenue, funding_raised, customers, team_size, jobs_created, milestones, submitted_at')
         .in('startup_id', startupIds)
         .eq('status', 'submitted')
-        .order('survey_no', { ascending: false }),
+        .order('survey_no', { ascending: false })
+        .limit(500),
     ]);
 
     const now = Date.now();
@@ -78,11 +98,14 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({
-      success: true,
-      shares: sharesMap,
-      latestSurveys: surveysMap,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        shares: sharesMap,
+        latestSurveys: surveysMap,
+      },
+      { headers: { 'Cache-Control': 'no-store, private' } }
+    );
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Internal server error' }, { status: 500 });
   }

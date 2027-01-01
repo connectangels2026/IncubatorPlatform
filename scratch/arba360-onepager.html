@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Arba360 — One-Pager</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: #1e293b;
+      background: #ffffff;
+      width: 210mm;
+      height: 297mm;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* Header Banner matching Arba360 #1A2151 + #2563EB */
+    .hero-header {
+      background: linear-gradient(125deg, #0f1535 0%, #1a2151 55%, #1d4ed8 100%);
+      color: #ffffff;
+      padding: 18px 28px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .hero-title {
+      font-size: 27px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+    }
+
+    .hero-title .accent {
+      color: #38bdf8;
+    }
+
+    .hero-subtitle {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: #dbeafe;
+      margin-top: 5px;
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .brand-wordmark {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+
+    .brand-wordmark span {
+      color: #38bdf8;
+    }
+
+    /* Accent Ribbon */
+    .accent-bar {
+      background: linear-gradient(90deg, #2563eb 0%, #0284c7 60%, #06b6d4 100%);
+      color: #ffffff;
+      padding: 6px 28px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    /* Main Content */
+    .content {
+      flex: 1;
+      padding: 14px 28px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .section-heading {
+      font-size: 12px;
+      font-weight: 800;
+      color: #1a2151;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      display: inline-block;
+      padding-bottom: 3px;
+      border-bottom: 2px solid #2563eb;
+      margin-bottom: 6px;
+    }
+
+    .about-text {
+      font-size: 10.6px;
+      line-height: 1.48;
+      color: #334155;
+    }
+
+    /* 2-Column Body */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1.06fr 0.94fr;
+      gap: 22px;
+      align-items: start;
+    }
+
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    ul.clean-list {
+      list-style: disc;
+      padding-left: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 3.5px;
+    }
+
+    ul.clean-list li {
+      font-size: 10.3px;
+      line-height: 1.4;
+      color: #1e293b;
+    }
+
+    .plain-text-block {
+      font-size: 10.3px;
+      line-height: 1.48;
+      color: #1e293b;
+    }
+
+    .plain-text-block strong {
+      color: #0f172a;
+      font-weight: 700;
+    }
+
+    /* Traction Box matching Arba360 #EDF2FA surface */
+    .traction-box {
+      background: #edf2fa;
+      border: 1px solid #dbeafe;
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+
+    .traction-box .section-heading {
+      margin-bottom: 6px;
+    }
+
+    /* Why Arba360 Callout */
+    .why-box {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-left: 4px solid #2563eb;
+      border-radius: 6px;
+      padding: 9px 13px;
+    }
+
+    .why-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #2563eb;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 5px;
+    }
+
+    .why-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .why-list li {
+      font-size: 10.3px;
+      line-height: 1.38;
+      color: #1e293b;
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .why-check {
+      color: #0284c7;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    /* Current Status Strip */
+    .status-strip {
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 5px;
+      padding: 7px 12px;
+      font-size: 10px;
+      color: #334155;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-label {
+      font-weight: 800;
+      color: #1a2151;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    /* Bottom Highlight Banner */
+    .bottom-banner {
+      background: linear-gradient(125deg, #0f1535 0%, #1a2151 55%, #1d4ed8 100%);
+      color: #ffffff;
+      border-radius: 6px;
+      padding: 11px 18px;
+      display: grid;
+      grid-template-columns: 0.9fr 1.25fr;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .banner-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      border-right: 1px solid rgba(255, 255, 255, 0.22);
+      padding-right: 12px;
+    }
+
+    .banner-left-big {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+    }
+
+    .banner-left-sub {
+      font-size: 10px;
+      color: #7dd3fc;
+      font-weight: 600;
+    }
+
+    .banner-right-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #38bdf8;
+      margin-bottom: 2px;
+    }
+
+    .banner-right-desc {
+      font-size: 9.9px;
+      line-height: 1.4;
+      color: #e2e8f0;
+    }
+
+    /* Bottom Footer Strip */
+    .footer-bar {
+      background: linear-gradient(90deg, #2563eb 0%, #0284c7 60%, #06b6d4 100%);
+      color: #ffffff;
+      padding: 8px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+
+    .footer-brand {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 800;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <!-- TOP HEADER -->
+  <header class="hero-header">
+    <div>
+      <div class="hero-title">Arba<span class="accent">360</span></div>
+      <div class="hero-subtitle">Enterprise Startup Incubation &amp; Innovation Ecosystem Platform</div>
+    </div>
+    <div class="brand-lockup">
+      <svg width="30" height="30" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path
+          d="M7 23.5L16 6.5L25 23.5"
+          stroke="url(#arbaHeaderGrad)"
+          stroke-width="4.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <defs>
+          <linearGradient id="arbaHeaderGrad" x1="7" y1="23.5" x2="25" y2="6.5" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#38BDF8" />
+            <stop offset="1" stop-color="#60A5FA" />
+          </linearGradient>
+        </defs>
+      </svg>
+      <div class="brand-wordmark">Arba<span>360</span></div>
+    </div>
+  </header>
+
+  <!-- STAGE / CATEGORY BAR -->
+  <div class="accent-bar">
+    <span>Growth Stage SaaS</span>
+    <span>B2B Incubator Tech / Venture &amp; EdTech Ops</span>
+    <span>5-Role Multi-Tenant Platform</span>
+  </div>
+
+  <!-- BODY -->
+  <main class="content">
+    <!-- ABOUT -->
+    <section>
+      <div class="section-heading">About</div>
+      <p class="about-text">
+        Arba360 is an all-in-one enterprise operating system built for startup incubators, university innovation hubs,
+        accelerators, and corporate venture studios. It unifies cohort application intake, multi-reviewer evaluation,
+        smart mentor matching, founder KPI &amp; survey tracking, investor showcase allocation, digital MOU &amp;
+        co-incubation management, and live AI-powered competitive analysis in a single auditable platform.
+      </p>
+    </section>
+
+    <!-- 2-COLUMN GRID -->
+    <section class="two-col">
+      <!-- LEFT COLUMN -->
+      <div class="col-stack">
+        <div>
+          <div class="section-heading">Pain Points</div>
+          <ul class="clean-list">
+            <li>Incubators rely on disconnected spreadsheets, forms, and emails to run cohorts</li>
+            <li>Manual mentor matching and 1-on-1 scheduling waste 80+ hours per batch</li>
+            <li>Grant utilization, legal policies, and co-incubation MOUs lack audit trails</li>
+            <li>Founders lack structured milestone tracking, compliance checks &amp; live market benchmarks</li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="section-heading">Solutions</div>
+          <ul class="clean-list">
+            <li>Automated Pre-Incubator &amp; Incubator intake with multi-reviewer scoring committees</li>
+            <li>Mentorship CRM for General &amp; SME pairing, availability slots &amp; session feedback</li>
+            <li>Startup Command Center: Overview KPIs, Surveys, Policies, MOUs &amp; Tech/Hardware BOM</li>
+            <li>Live Groq-powered Competitive Analysis &amp; one-click board/grant PDF reporting</li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="section-heading">Business Model</div>
+          <div class="plain-text-block">
+            <p><strong>B2B SaaS — Incubator Starter:</strong> ₹2,999 – ₹3,999 / month</p>
+            <p><strong>B2B SaaS — Incubator Pro:</strong> ₹7,999 – ₹9,999 / month</p>
+            <p><strong>Enterprise Cluster:</strong> Custom / ₹23,999 – ₹29,999+ / month (Universities &amp; Hubs)</p>
+          </div>
+        </div>
+
+        <div class="traction-box">
+          <div class="section-heading">Traction &amp; Platform Readiness</div>
+          <ul class="clean-list">
+            <li><strong>Live production web app</strong> supporting 5 dedicated role portals</li>
+            <li>Full cohort lifecycle live: intake, admission, dashboard assignment &amp; alumni tracking</li>
+            <li>Supports <strong>Pre-Incubator &amp; Incubator</strong> programs, co-incubations &amp; MOUs</li>
+            <li>Real-time AI competitive intelligence, automated reminders &amp; compliance monitoring</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN -->
+      <div class="col-stack">
+        <div>
+          <div class="section-heading">Leadership &amp; Team</div>
+          <div class="plain-text-block">
+            <p><strong>Shadman</strong> — Founder &amp; Platform Lead</p>
+            <p style="color: #64748b; font-size: 9.6px; margin-top: 2px;">
+              Built by the Arba360 Core Engineering &amp; Product Team
+            </p>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-heading">Key Differentiators</div>
+          <ul class="clean-list">
+            <li>Unified 5-portal architecture: Super Admin, Incubator, Startup, Mentor &amp; Investor</li>
+            <li>Built-in AI Competitive Analysis grounded in live web research &amp; startup profile data</li>
+            <li>Cross-hub Co-Incubation workflows with scoped resource sharing (lab, mentors, funding)</li>
+            <li>Audit-ready grant reporting, digital MOU workflows &amp; startup compliance gating</li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="section-heading">Target Markets</div>
+          <div class="plain-text-block">
+            University &amp; College Incubators, Regional Innovation Centers, Corporate Accelerators,
+            Government Grant Programs, and Global Venture Hubs (India, GCC &amp; Global)
+          </div>
+        </div>
+
+        <div>
+          <div class="section-heading">Technology &amp; IP Protection</div>
+          <ul class="clean-list">
+            <li>Proprietary multi-tenant architecture built on Next.js, React, TypeScript &amp; Supabase RLS</li>
+            <li>Upstash Redis session security, token revocation &amp; automated auth audit trails</li>
+            <li>Role-isolated data governance, legal policy distribution &amp; custom incubator branding</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- WHY ARBA360 -->
+    <section class="why-box">
+      <div class="why-title">Why Invest &amp; Partner With Arba360?</div>
+      <ul class="why-list">
+        <li>
+          <span class="why-check">✓</span>
+          <span>Replaces 5+ fragmented tools with one unified operating system for modern incubators</span>
+        </li>
+        <li>
+          <span class="why-check">✓</span>
+          <span>Predictable B2B SaaS recurring revenue expanding naturally through co-incubation partner networks</span>
+        </li>
+        <li>
+          <span class="why-check">✓</span>
+          <span>Enterprise-grade tenant isolation, compliance automation &amp; AI-driven founder readiness</span>
+        </li>
+      </ul>
+    </section>
+
+    <!-- CURRENT STATUS -->
+    <section class="status-strip">
+      <span class="status-label">Current Status:</span>
+      <span>Live Production SaaS Platform &nbsp;|&nbsp; Multi-Incubator &amp; Startup Ready &nbsp;|&nbsp; Scaling Hub Onboarding</span>
+    </section>
+
+    <!-- BOTTOM BANNER -->
+    <section class="bottom-banner">
+      <div class="banner-left">
+        <span class="banner-left-big">Arba360 SaaS</span>
+        <span class="banner-left-sub">Starter · Pro · Enterprise Cluster</span>
+      </div>
+      <div>
+        <div class="banner-right-title">Growth &amp; Partnership Focus</div>
+        <p class="banner-right-desc">
+          Onboarding university, corporate, and regional incubators over the next 6–12 months while expanding
+          cross-hub co-incubation networks, AI venture analytics, and investor demo-day pipelines.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER BAR -->
+  <footer class="footer-bar">
+    <div class="footer-brand">
+      <svg width="16" height="16" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path
+          d="M7 23.5L16 6.5L25 23.5"
+          stroke="#ffffff"
+          stroke-width="5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <span>Arba360</span>
+    </div>
+    <div>incubationplatform.netlify.app &nbsp;|&nbsp; hello@arba360.com</div>
+  </footer>
+</body>
+</html>

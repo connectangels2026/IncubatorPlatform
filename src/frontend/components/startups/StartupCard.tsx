@@ -33,6 +33,7 @@ export const StartupCard: React.FC<StartupCardProps> = ({
   onToggleSelect,
 }) => {
   const [isInviting, setIsInviting] = useState(false);
+  const [showAllMissing, setShowAllMissing] = useState(false);
   const [invited, setInvited] = useState(
     Boolean(startup.invited_at || startup.invite_status === "invited")
   );
@@ -255,55 +256,110 @@ export const StartupCard: React.FC<StartupCardProps> = ({
           </div>
         </div>
 
-        {/* Merch Badges */}
-        <div className="flex items-center gap-1.5 flex-wrap mb-3">
-          <span
-            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${startup.has_tshirt
-                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                : "bg-slate-100 text-slate-500 border-slate-200"
-              }`}
-          >
-            {startup.has_tshirt ? "T-shirt ✓" : "No T-shirt"}
-          </span>
-          <span
-            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${startup.has_waistcoat
-                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                : "bg-slate-100 text-slate-500 border-slate-200"
-              }`}
-          >
-            {startup.has_waistcoat ? "Waistcoat ✓" : "No Waistcoat"}
-          </span>
-          {isAllowedEntityType(startup.registration_type) && (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border bg-blue-50 text-blue-700 border-blue-200">
-              {normalizeEntityType(startup.registration_type)}
-            </span>
-          )}
-          {Number(startup.funding_raised || 0) >= FUNDING_COMPLIANCE_THRESHOLD && (
-            <>
-              {!isAllowedEntityType(startup.registration_type) && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border bg-amber-50 text-amber-700 border-amber-200">
-                  Entity missing
+        {/* Merch & Missing Compliance Badges */}
+        {(() => {
+          const funding = Number(startup.funding_raised || 0);
+          const stageLower = String(startup.stage || "").toLowerCase();
+          const isRegisteredContext =
+            Boolean(startup.is_registered || startup.legally_registered) ||
+            funding >= FUNDING_COMPLIANCE_THRESHOLD;
+          const missingChips: string[] = [];
+
+          if (!startup.has_tshirt) missingChips.push("No T-shirt");
+          if (!startup.has_waistcoat) missingChips.push("No Waistcoat");
+          if (!startup.logo_url || !String(startup.logo_url).trim()) missingChips.push("No Logo");
+          if (!startup.pitch_deck_url || !String(startup.pitch_deck_url).trim()) missingChips.push("No Pitch Deck");
+          if (
+            isRegisteredContext &&
+            stageLower !== "idea" &&
+            !String(startup.registration_certificate_url || startup.reg_doc_url || "").trim()
+          ) {
+            missingChips.push("No Reg. Cert");
+          }
+          if (startup.mou_signed === false) {
+            missingChips.push("No MOU");
+          }
+          if (funding >= FUNDING_COMPLIANCE_THRESHOLD) {
+            if (!isAllowedEntityType(startup.registration_type)) missingChips.push("Entity missing");
+            if (!startup.business_plan_url) missingChips.push("Business plan missing");
+            if (!startup.legally_registered) missingChips.push("Registered missing");
+          }
+
+          const visibleMissing = missingChips.slice(0, 4);
+          const hiddenMissingCount = Math.max(0, missingChips.length - 4);
+
+          return (
+            <div className="flex items-center gap-1.5 flex-wrap mb-3 relative">
+              {startup.has_tshirt && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border bg-emerald-50 text-emerald-700 border-emerald-200">
+                  T-shirt ✓
                 </span>
               )}
-              <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${startup.business_plan_url
-                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    : "bg-rose-50 text-rose-700 border-rose-200"
-                  }`}
-              >
-                {startup.business_plan_url ? "Business plan ✓" : "Business plan missing"}
-              </span>
-              <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${startup.legally_registered
-                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    : "bg-amber-50 text-amber-700 border-amber-200"
-                  }`}
-              >
-                {startup.legally_registered ? "Registered ✓" : "Registered missing"}
-              </span>
-            </>
-          )}
-        </div>
+              {startup.has_waistcoat && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border bg-emerald-50 text-emerald-700 border-emerald-200">
+                  Waistcoat ✓
+                </span>
+              )}
+              {isAllowedEntityType(startup.registration_type) && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border bg-blue-50 text-blue-700 border-blue-200">
+                  {normalizeEntityType(startup.registration_type)}
+                </span>
+              )}
+              {funding >= FUNDING_COMPLIANCE_THRESHOLD && startup.business_plan_url && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border bg-emerald-50 text-emerald-700 border-emerald-200">
+                  Business plan ✓
+                </span>
+              )}
+              {funding >= FUNDING_COMPLIANCE_THRESHOLD && startup.legally_registered && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border bg-emerald-50 text-emerald-700 border-emerald-200">
+                  Registered ✓
+                </span>
+              )}
+
+              {visibleMissing.map((label) => (
+                <span
+                  key={label}
+                  className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border bg-rose-50 text-rose-700 border-rose-200"
+                >
+                  {label}
+                </span>
+              ))}
+
+              {hiddenMissingCount > 0 && (
+                <div
+                  className="relative"
+                  onMouseEnter={() => setShowAllMissing(true)}
+                  onMouseLeave={() => setShowAllMissing(false)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowAllMissing((v) => !v);
+                  }}
+                >
+                  <button
+                    type="button"
+                    title={missingChips.join(", ")}
+                    className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-rose-50 text-rose-700 border-rose-200 cursor-pointer"
+                  >
+                    +{hiddenMissingCount}
+                  </button>
+                  {showAllMissing && (
+                    <div className="absolute left-0 bottom-full mb-1.5 z-20 w-52 rounded-lg bg-white border border-slate-200 shadow-lg p-2.5 text-[11px] text-slate-700">
+                      <div className="font-semibold text-rose-700 mb-1">Missing items ({missingChips.length})</div>
+                      <ul className="space-y-0.5">
+                        {missingChips.map((item) => (
+                          <li key={item} className="flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Allocations summary counters */}
         <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
