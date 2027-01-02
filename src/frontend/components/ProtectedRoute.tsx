@@ -1,9 +1,12 @@
 'use client';
 
 import React, { useEffect, ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/frontend/context/AuthContext';
 import { supabase } from '@/backend/lib/supabase';
+import { Sidebar } from '@/frontend/components/layouts/Sidebar';
+import { IncubatorTopBar } from '@/frontend/components/incubator/IncubatorTopBar';
+import { readBasicUserOrgCache, writeBasicUserOrgCache } from '@/frontend/lib/incubatorCache';
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -13,6 +16,24 @@ interface ProtectedRouteProps {
 export default function ProtectedRoute({ children, requiredRole }: ProtectedRouteProps) {
   const { user, session, organization, isLoading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const isIncubatorPath = Boolean(pathname?.startsWith('/incubator'));
+  const [cachedOrgName, setCachedOrgName] = React.useState('My Incubator');
+
+  useEffect(() => {
+    if (organization?.name || user?.email) {
+      if (organization?.name) setCachedOrgName(organization.name);
+      writeBasicUserOrgCache({
+        userId: user?.id,
+        orgId: organization?.id || (user as any)?.organization_id,
+        orgName: organization?.name,
+        userEmail: user?.email,
+      });
+    } else {
+      const cached = readBasicUserOrgCache();
+      if (cached?.orgName) setCachedOrgName(cached.orgName);
+    }
+  }, [organization?.id, organization?.name, user?.id, user?.email]);
   const [isCheckingApplication, setIsCheckingApplication] = React.useState(true);
   const [mustChangePassword, setMustChangePassword] = React.useState(false);
   const [newPassword, setNewPassword] = React.useState('');
@@ -251,6 +272,35 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
   }, [user, session, isLoading, router]);
 
   if (isLoading || (user && session && isCheckingApplication)) {
+    if (isIncubatorPath) {
+      return (
+        <div className="h-screen flex bg-slate-50 text-slate-800 antialiased overflow-hidden font-sans">
+          <Sidebar mobileOpen={false} onCloseMobile={() => {}} onLogout={() => router.push('/login')} />
+          <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+            <IncubatorTopBar
+              breadcrumbs={[]}
+              onOpenMobileSidebar={() => {}}
+              orgNameOverride={organization?.name || cachedOrgName}
+            />
+            <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+              <div className="space-y-2 animate-pulse">
+                <div className="h-7 w-48 bg-slate-200 rounded-lg" />
+                <div className="h-4 w-80 bg-slate-100 rounded-lg" />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 animate-pulse">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-36 bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+                    <div className="h-5 w-24 bg-slate-100 rounded" />
+                    <div className="h-4 w-40 bg-slate-200 rounded" />
+                    <div className="h-3 w-32 bg-slate-100 rounded" />
+                  </div>
+                ))}
+              </div>
+            </main>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#f8fafc]">
         <div className="flex flex-col items-center gap-3">

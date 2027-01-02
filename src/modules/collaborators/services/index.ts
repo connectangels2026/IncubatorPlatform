@@ -87,12 +87,13 @@ export function generateTempPassword(length = 14): string {
   return chars.join('');
 }
 
-export function getLoginUrl(req: NextRequest): string {
-  const origin =
-    req.headers.get('origin') ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    new URL(req.url).origin;
-  return `${origin.replace(/\/$/, '')}/login`;
+export function getLoginUrl(): string {
+  const rawBase =
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://incubationplatform.netlify.app';
+  const base = /localhost|127\.0\.0\.1/i.test(rawBase)
+    ? 'https://incubationplatform.netlify.app'
+    : rawBase;
+  return `${base.replace(/\/$/, '')}/login`;
 }
 
 export async function requireIncubatorOrg(req: NextRequest): Promise<{
@@ -177,7 +178,8 @@ function mapStartupSummary(row: any): LinkedStartupSummary {
 async function signMouUrl(path?: string | null): Promise<string | null> {
   if (!path) return null;
   if (path.startsWith('http://') || path.startsWith('https://')) return path;
-  const { data } = await supabaseAdmin.storage.from(MOU_BUCKET).createSignedUrl(path, 3600);
+  // Short-lived signed URL (5 minutes) from private storage bucket
+  const { data } = await supabaseAdmin.storage.from(MOU_BUCKET).createSignedUrl(path, 300);
   return data?.signedUrl || null;
 }
 
@@ -247,6 +249,7 @@ export class CollaboratorService {
   }
 
   static async getOrgStartups(orgId: string): Promise<LinkedStartupSummary[]> {
+    // Match /incubator/startups (StartupService.getStartups) exact org filter — no deleted_at, stage, status, or limit filter.
     const PAGE_SIZE = 1000;
     const all: any[] = [];
     let from = 0;
@@ -256,7 +259,6 @@ export class CollaboratorService {
         .from('startups')
         .select(SHARED_STARTUP_FIELDS)
         .eq('organization_id', orgId)
-        .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .range(from, from + PAGE_SIZE - 1);
 
@@ -434,7 +436,6 @@ export class CollaboratorService {
       .select('id')
       .eq('id', startupId)
       .eq('organization_id', orgId)
-      .is('deleted_at', null)
       .maybeSingle();
     if (!startup) {
       const err: any = new Error('Startup not found in your incubator organization');

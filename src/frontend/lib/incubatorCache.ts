@@ -26,10 +26,49 @@ export function makeIncubatorCacheKey(
   return `${CACHE_PREFIX}${userId || 'anon'}:${orgId || 'none'}:${resource}:${variant}`;
 }
 
+export interface BasicUserOrgCache {
+  userId?: string;
+  orgId?: string;
+  orgName?: string;
+  userEmail?: string;
+  userName?: string;
+}
+
+const BASIC_META_KEY = `${CACHE_PREFIX}basic_meta`;
+
+export function readBasicUserOrgCache(): BasicUserOrgCache | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(BASIC_META_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as BasicUserOrgCache;
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeBasicUserOrgCache(meta: BasicUserOrgCache): void {
+  if (typeof window === 'undefined') return;
+  try {
+    // Store non-sensitive display metadata only (no tokens, passwords, or document URLs).
+    const safe: BasicUserOrgCache = {
+      userId: meta.userId,
+      orgId: meta.orgId,
+      orgName: meta.orgName,
+      userEmail: meta.userEmail,
+      userName: meta.userName,
+    };
+    window.sessionStorage.setItem(BASIC_META_KEY, JSON.stringify(safe));
+  } catch {
+    // ignore
+  }
+}
+
 export function readIncubatorCache<T>(key: string): CacheEnvelope<T> | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = window.sessionStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CacheEnvelope<T>;
     if (!parsed || typeof parsed.ts !== 'number' || parsed.data === undefined) return null;
@@ -43,19 +82,19 @@ export function writeIncubatorCache<T>(key: string, data: T): void {
   if (typeof window === 'undefined') return;
   try {
     const envelope: CacheEnvelope<T> = { data, ts: Date.now() };
-    window.localStorage.setItem(key, JSON.stringify(envelope));
+    window.sessionStorage.setItem(key, JSON.stringify(envelope));
   } catch {
     try {
       const keys: string[] = [];
-      for (let i = 0; i < window.localStorage.length; i++) {
-        const k = window.localStorage.key(i);
-        if (k && k.startsWith(CACHE_PREFIX)) keys.push(k);
+      for (let i = 0; i < window.sessionStorage.length; i++) {
+        const k = window.sessionStorage.key(i);
+        if (k && k.startsWith(CACHE_PREFIX) && k !== BASIC_META_KEY) keys.push(k);
       }
       keys.sort((a, b) => (readIncubatorCache(a)?.ts || 0) - (readIncubatorCache(b)?.ts || 0));
       for (const k of keys.slice(0, Math.max(1, Math.ceil(keys.length / 2)))) {
-        window.localStorage.removeItem(k);
+        window.sessionStorage.removeItem(k);
       }
-      window.localStorage.setItem(key, JSON.stringify({ data, ts: Date.now() }));
+      window.sessionStorage.setItem(key, JSON.stringify({ data, ts: Date.now() }));
     } catch {
       // Storage unavailable or full; skip caching this payload.
     }
@@ -65,7 +104,7 @@ export function writeIncubatorCache<T>(key: string, data: T): void {
 export function removeIncubatorCache(key: string): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(key);
+    window.sessionStorage.removeItem(key);
   } catch {
     // ignore
   }
@@ -75,11 +114,18 @@ export function clearAllIncubatorCaches(): void {
   if (typeof window === 'undefined') return;
   try {
     const keys: string[] = [];
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const k = window.localStorage.key(i);
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const k = window.sessionStorage.key(i);
       if (k && k.startsWith(CACHE_PREFIX)) keys.push(k);
     }
-    for (const k of keys) window.localStorage.removeItem(k);
+    for (const k of keys) window.sessionStorage.removeItem(k);
+    // Also clean any legacy localStorage cache entries
+    const legacy: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(CACHE_PREFIX)) legacy.push(k);
+    }
+    for (const k of legacy) window.localStorage.removeItem(k);
   } catch {
     // ignore
   }
@@ -94,13 +140,13 @@ export function removeIncubatorCachesByResource(
   const scope = `${CACHE_PREFIX}${userId}:${orgId}:`;
   try {
     const keys: string[] = [];
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const k = window.localStorage.key(i);
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const k = window.sessionStorage.key(i);
       if (k && k.startsWith(scope) && resources.some((r) => k.slice(scope.length).startsWith(`${r}:`))) {
         keys.push(k);
       }
     }
-    for (const k of keys) window.localStorage.removeItem(k);
+    for (const k of keys) window.sessionStorage.removeItem(k);
   } catch {
     // ignore
   }

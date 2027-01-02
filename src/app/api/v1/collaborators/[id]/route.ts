@@ -70,7 +70,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({
         success: true,
         credentials: {
-          login_url: getLoginUrl(req),
+          login_url: getLoginUrl(),
           email: reset.email,
           password: reset.tempPassword,
         },

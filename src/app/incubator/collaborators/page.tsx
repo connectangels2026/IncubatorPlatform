@@ -5,10 +5,17 @@ import { useAuth } from '@/frontend/context/AuthContext';
 import { supabase } from '@/backend/lib/supabase';
 import ProtectedRoute from '@/frontend/components/ProtectedRoute';
 import { DashboardLayout } from '@/frontend/components/layouts/DashboardLayout';
+import { FileViewerModal } from '@/frontend/components/common/FileViewerModal';
+import {
+  makeIncubatorCacheKey,
+  readIncubatorCache,
+  writeIncubatorCache,
+} from '@/frontend/lib/incubatorCache';
 import {
   AlertCircle,
   Briefcase,
   Check,
+  CheckCircle2,
   Copy,
   ExternalLink,
   FileCheck,
@@ -114,6 +121,7 @@ export default function CollaboratorsPage() {
   // One-time credentials modal
   const [credentials, setCredentials] = useState<CredentialsModalState | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
+  const [copiedField, setCopiedField] = useState<'login_url' | 'email' | 'password' | null>(null);
 
   // Sign MoU modal
   const [mouTarget, setMouTarget] = useState<Collaborator | null>(null);
@@ -126,6 +134,43 @@ export default function CollaboratorsPage() {
 
   // Reset password busy
   const [resetBusyId, setResetBusyId] = useState<string | null>(null);
+
+  // In-app PDF Viewer state (reuses FileViewerModal; never opens a new tab)
+  const [mouViewer, setMouViewer] = useState<{
+    isOpen: boolean;
+    url: string | null;
+    title: string;
+    subtitle?: string;
+  }>({ isOpen: false, url: null, title: 'MoU Document' });
+  const [mouViewerLoadingId, setMouViewerLoadingId] = useState<string | null>(null);
+
+  const openMouViewer = async (collab: Collaborator) => {
+    setMouViewerLoadingId(collab.id);
+    try {
+      const headers = await getAuthHeaders(false);
+      // Fetch fresh short-lived signed URL from server (never cached)
+      const res = await fetch(`/api/v1/collaborators/${collab.id}`, {
+        headers,
+        cache: 'no-store',
+      });
+      const json = await res.json().catch(() => null);
+      const signedUrl: string | null = json?.data?.mou_signed_url || collab.mou_signed_url || null;
+      if (!signedUrl) {
+        showToast('MoU document is unavailable.', 'error');
+        return;
+      }
+      setMouViewer({
+        isOpen: true,
+        url: signedUrl,
+        title: json?.data?.mou_file_name || collab.mou_file_name || 'Signed MoU',
+        subtitle: collab.name,
+      });
+    } catch {
+      showToast('Failed to load MoU preview.', 'error');
+    } finally {
+      setMouViewerLoadingId(null);
+    }
+  };
 
   // Profile Drawer state
   const [profileTarget, setProfileTarget] = useState<Collaborator | null>(null);
@@ -271,8 +316,28 @@ export default function CollaboratorsPage() {
     [orgId]
   );
 
+  const cacheKey =
+    user?.id && orgId
+      ? makeIncubatorCacheKey(user.id, orgId, 'collaborators')
+      : '';
+
+  const sanitizeForCache = (list: Collaborator[]) =>
+    list.map(({ mou_signed_url: _u, ...rest }) => rest);
+
+  // Show cached sessionStorage list instantly on reload (no document URLs/tokens/passwords)
+  useEffect(() => {
+    if (!cacheKey) return;
+    const cached = readIncubatorCache<{ collaborators: Collaborator[]; startups: LinkedStartupSummary[] }>(cacheKey);
+    if (cached?.data) {
+      setCollaborators(Array.isArray(cached.data.collaborators) ? cached.data.collaborators : []);
+      setOrgStartups(Array.isArray(cached.data.startups) ? cached.data.startups : []);
+      setLoadingList(false);
+    }
+  }, [cacheKey]);
+
   const fetchCollaborators = useCallback(async () => {
-    setLoadingList(true);
+    const hasCached = Boolean(cacheKey && readIncubatorCache(cacheKey));
+    if (!hasCached) setLoadingList(true);
     setLoadError(null);
     try {
       const headers = await getAuthHeaders(false);
@@ -281,15 +346,23 @@ export default function CollaboratorsPage() {
       if (!res.ok || !json?.success) {
         throw new Error(json?.error || 'Failed to load collaborators');
       }
-      setCollaborators(Array.isArray(json.data) ? json.data : []);
-      setOrgStartups(Array.isArray(json.startups) ? json.startups : []);
+      const nextCollabs = Array.isArray(json.data) ? json.data : [];
+      const nextStartups = Array.isArray(json.startups) ? json.startups : [];
+      setCollaborators(nextCollabs);
+      setOrgStartups(nextStartups);
+      if (cacheKey) {
+        writeIncubatorCache(cacheKey, {
+          collaborators: sanitizeForCache(nextCollabs),
+          startups: nextStartups,
+        });
+      }
     } catch (err: any) {
       setLoadError(err?.message || 'Failed to load collaborators');
-      setCollaborators([]);
+      if (!hasCached) setCollaborators([]);
     } finally {
       setLoadingList(false);
     }
-  }, [getAuthHeaders]);
+  }, [getAuthHeaders, cacheKey]);
 
   useEffect(() => {
     if (user) {
@@ -492,6 +565,12 @@ export default function CollaboratorsPage() {
     }
   };
 
+  const handleCopyField = async (field: 'login_url' | 'email' | 'password', value: string) => {
+    await navigator.clipboard.writeText(value);
+    setCopiedField(field);
+    setTimeout(() => setCopiedField((cur) => (cur === field ? null : cur)), 1800);
+  };
+
   const handleCopyAll = async () => {
     if (!credentials) return;
     const text = `Login URL: ${credentials.login_url}\nEmail: ${credentials.email}\nTemporary Password: ${credentials.password}`;
@@ -679,16 +758,23 @@ export default function CollaboratorsPage() {
                             'Pending'
                           )}
                         </span>
-                        {hasMouFile && c.mou_signed_url ? (
-                          <a
-                            href={c.mou_signed_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[#312e81] hover:underline inline-flex items-center gap-0.5 ml-1"
+                        {hasMouFile ? (
+                          <button
+                            type="button"
+                            disabled={mouViewerLoadingId === c.id}
+                            onClick={() => openMouViewer(c)}
+                            className="text-[#312e81] hover:underline font-medium inline-flex items-center gap-0.5 ml-1 cursor-pointer disabled:opacity-50"
                             title={c.mou_file_name || 'View MoU'}
                           >
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
+                            {mouViewerLoadingId === c.id ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <>
+                                <span>View</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </>
+                            )}
+                          </button>
                         ) : (
                           <button
                             type="button"
@@ -1096,51 +1182,103 @@ export default function CollaboratorsPage() {
           {credentials && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
               <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">{credentials.title}</h2>
-                    <p className="text-xs text-amber-700 mt-1">
-                      Copy and share these credentials now. The password is shown only once and never stored.
-                    </p>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                    </div>
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">{credentials.title}</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Share these credentials with the investor to sign in.
+                      </p>
+                    </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setCredentials(null)}
-                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                    onClick={() => {
+                      setCredentials(null);
+                      setCopiedAll(false);
+                      setCopiedField(null);
+                    }}
+                    aria-label="Close credentials modal"
+                    className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer shrink-0"
                   >
-                    <X className="w-5 h-5" />
+                    <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2 text-xs">
-                  <div>
-                    <span className="text-[11px] font-medium text-slate-500">Login URL</span>
-                    <p className="font-mono text-slate-900 break-all">{credentials.login_url}</p>
-                  </div>
-                  <div>
-                    <span className="text-[11px] font-medium text-slate-500">Email</span>
-                    <p className="font-mono text-slate-900 break-all">{credentials.email}</p>
-                  </div>
-                  <div>
-                    <span className="text-[11px] font-medium text-slate-500">Temporary Password</span>
-                    <p className="font-mono font-bold text-[#312e81] break-all">{credentials.password}</p>
-                  </div>
+                <div className="bg-amber-50 border border-amber-200/80 rounded-xl px-3 py-2 flex items-center gap-2 text-[11px] text-amber-800">
+                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span>Password is shown once and never stored. Investor must change it on first login.</span>
                 </div>
 
-                <div className="flex items-center justify-end gap-2">
+                <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden text-xs">
+                  {(
+                    [
+                      { key: 'login_url', label: 'Login URL', value: credentials.login_url, monoBold: false },
+                      { key: 'email', label: 'Email', value: credentials.email, monoBold: false },
+                      { key: 'password', label: 'Password', value: credentials.password, monoBold: true },
+                    ] as const
+                  ).map((row) => (
+                    <div key={row.key} className="px-3.5 py-2.5 bg-slate-50/60 flex items-center justify-between gap-3">
+                      <span className="text-[11px] font-medium text-slate-500 w-20 shrink-0">{row.label}</span>
+                      <span
+                        className={`flex-1 min-w-0 font-mono truncate ${
+                          row.monoBold ? 'font-bold text-[#312e81]' : 'text-slate-900'
+                        }`}
+                        title={row.value}
+                      >
+                        {row.value}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyField(row.key, row.value)}
+                        className="h-7 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        {copiedField === row.key ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-600" />
+                            <span className="text-emerald-700">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3 text-slate-400" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
                   <Button
                     type="button"
                     variant="outline"
                     onClick={handleCopyAll}
-                    className="text-xs font-semibold px-4 py-2 rounded-xl gap-1.5 cursor-pointer"
+                    className="h-9 text-xs font-semibold px-4 rounded-xl gap-1.5 cursor-pointer"
                   >
-                    {copiedAll ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedAll ? 'Copied!' : 'Copy all'}</span>
+                    {copiedAll ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span className="text-emerald-700">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy all</span>
+                      </>
+                    )}
                   </Button>
                   <Button
                     type="button"
-                    onClick={() => setCredentials(null)}
-                    className="bg-[#312e81] hover:bg-[#1e1b4b] text-white text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer"
+                    onClick={() => {
+                      setCredentials(null);
+                      setCopiedAll(false);
+                      setCopiedField(null);
+                    }}
+                    className="h-9 bg-[#312e81] hover:bg-[#1e1b4b] text-white text-xs font-semibold px-4 rounded-xl cursor-pointer"
                   >
                     Done
                   </Button>
@@ -1450,16 +1588,22 @@ export default function CollaboratorsPage() {
                     <div className="pt-2 border-t border-slate-100 space-y-2">
                       <div className="flex items-center justify-between">
                         <label className="font-semibold text-slate-700">MoU Document (PDF)</label>
-                        {profileTarget.mou_signed_url && (
-                          <a
-                            href={profileTarget.mou_signed_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[#312e81] hover:underline inline-flex items-center gap-1 text-[11px] font-medium"
+                        {(profileTarget.mou_signed_url || profileTarget.mou_file_name) && (
+                          <button
+                            type="button"
+                            disabled={mouViewerLoadingId === profileTarget.id}
+                            onClick={() => openMouViewer(profileTarget)}
+                            className="text-[#312e81] hover:underline inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer disabled:opacity-50"
                           >
-                            <span>{profileTarget.mou_file_name || 'View signed MoU'}</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
+                            {mouViewerLoadingId === profileTarget.id ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <>
+                                <span>{profileTarget.mou_file_name || 'View signed MoU'}</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </>
+                            )}
+                          </button>
                         )}
                       </div>
                       <label className="w-full h-9 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer flex items-center justify-between gap-2 text-slate-600">
@@ -1591,6 +1735,16 @@ export default function CollaboratorsPage() {
               </div>
             </div>
           )}
+
+          {/* Existing PDF Viewer Modal for Signed MoU (view-only, short-lived signed URL) */}
+          <FileViewerModal
+            isOpen={mouViewer.isOpen}
+            onClose={() => setMouViewer((prev) => ({ ...prev, isOpen: false, url: null }))}
+            url={mouViewer.url}
+            title={mouViewer.title}
+            subtitle={mouViewer.subtitle}
+            type="pdf"
+          />
 
           {/* Toast */}
           {toast && (

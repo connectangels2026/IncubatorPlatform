@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
         orgId: orgId!,
       });
 
-      const loginUrl = getLoginUrl(req);
+      const loginUrl = getLoginUrl();
       return NextResponse.json(
         {
           success: true,
