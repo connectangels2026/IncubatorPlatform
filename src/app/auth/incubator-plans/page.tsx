@@ -218,7 +218,7 @@ export default function IncubatorPlansPage() {
   }
 
   return (
-    <div className="relative min-h-screen bg-[#f8fafc] text-slate-800 font-sans overflow-hidden py-5 px-4 sm:px-6 lg:px-8">
+    <div className="relative min-h-screen bg-[#f8fafc] text-slate-800 font-sans overflow-hidden py-3 px-4 sm:px-6 lg:px-8">
       {/* Background radial gradient glow spots matching platform aesthetic */}
       <div
         aria-hidden="true"
@@ -235,7 +235,7 @@ export default function IncubatorPlansPage() {
 
       <div className="relative max-w-6xl mx-auto z-10">
         {/* Navigation Bar */}
-        <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-200/60">
+        <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-200/60">
           <Logo size="lg" href="/" />
           <button
             type="button"
@@ -254,25 +254,25 @@ export default function IncubatorPlansPage() {
         </div>
 
         {/* Header Section */}
-        <div className="text-center max-w-4xl mx-auto mb-6">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/80 text-blue-700 text-xs font-medium mb-2.5 shadow-xs">
-            <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+        <div className="text-center max-w-[880px] mx-auto mb-4">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200/80 text-blue-700 text-[11px] font-medium mb-1.5 shadow-xs">
+            <Sparkles className="w-3 h-3 text-blue-600" />
             <span>Incubator Operating Infrastructure</span>
           </div>
 
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#1A2151] tracking-tight mb-2">
+          <h1 className="text-[26px] sm:text-[32px] leading-tight font-extrabold text-[#1A2151] tracking-tight mb-1">
             Scale Your Cohorts with the Right Tier
           </h1>
 
-          <p className="text-sm sm:text-base text-slate-600 font-normal leading-snug max-w-2xl mx-auto">
+          <p className="text-xs sm:text-[13px] text-slate-600 font-normal leading-snug max-w-3xl mx-auto sm:whitespace-nowrap">
             Choose your deployment capacity to manage applications, allocate mentors, and track cohort startup milestones.
           </p>
 
           {/* Billing Cycle Toggle */}
-          <div className="mt-4 inline-flex items-center p-1 bg-slate-200/70 rounded-full border border-slate-300/60 shadow-inner">
+          <div className="mt-2.5 inline-flex items-center p-0.5 bg-slate-200/70 rounded-full border border-slate-300/60 shadow-inner">
             <button
               onClick={() => setBillingCycle('monthly')}
-              className={`px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
+              className={`px-3.5 py-1 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
                 billingCycle === 'monthly'
                   ? 'bg-white text-[#1A2151] shadow-md'
                   : 'text-slate-600 hover:text-slate-900'
@@ -282,14 +282,14 @@ export default function IncubatorPlansPage() {
             </button>
             <button
               onClick={() => setBillingCycle('annual')}
-              className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer ${
                 billingCycle === 'annual'
                   ? 'bg-[#1A2151] text-white shadow-md'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <span>Annual Billing</span>
-              <span className="bg-cyan-400 text-[#1A2151] text-[10px] font-bold px-2 py-0.5 rounded-full">
+              <span className="bg-cyan-400 text-[#1A2151] text-[10px] font-bold px-1.5 py-0.5 rounded-full">
                 Save 20%
               </span>
             </button>
@@ -297,112 +297,133 @@ export default function IncubatorPlansPage() {
         </div>
 
         {/* Pricing Cards Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch pt-2 pb-6">
+        <div className="max-w-[880px] mx-auto grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch pt-2 pb-5">
           {plansLoading ? (
-            [1, 2, 3].map((i) => (
-              <div key={i} className="rounded-2xl bg-white border border-slate-200 p-5 h-96 animate-pulse space-y-4">
+            [1, 2].map((i) => (
+              <div key={i} className="rounded-2xl bg-white border border-slate-200 p-5 h-80 animate-pulse space-y-4">
                 <div className="h-6 w-32 bg-slate-200 rounded" />
                 <div className="h-9 w-28 bg-slate-200 rounded" />
-                <div className="h-16 bg-slate-100 rounded-xl" />
-                <div className="space-y-2">
-                  <div className="h-4 bg-slate-100 rounded w-3/4" />
-                  <div className="h-4 bg-slate-100 rounded w-2/3" />
+                <div className="h-14 bg-slate-100 rounded-xl" />
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="h-4 bg-slate-100 rounded" />
+                  <div className="h-4 bg-slate-100 rounded" />
                 </div>
               </div>
             ))
           ) : plans.map((plan) => {
             const isPro = plan.popular;
+            const isEnt = plan.id.includes('enterprise');
+            const isFree = plan.id === 'free' || plan.id === 'free_tier';
             const price = billingCycle === 'annual' ? plan.priceAnnual : plan.priceMonthly;
 
             return (
               <div
                 key={plan.id}
-                className={`relative flex flex-col justify-between rounded-2xl bg-white p-5 transition-all duration-300 hover:-translate-y-1 ${
-                  selectedPlan === plan.id || isPro
-                    ? 'ring-2 ring-blue-600 z-10 shadow-xl shadow-blue-500/15'
-                    : 'border border-slate-200/80 shadow-lg shadow-slate-200/50 hover:shadow-xl hover:shadow-slate-300/60'
+                className={`relative flex flex-col justify-between h-full rounded-2xl p-5 transition-all duration-300 hover:-translate-y-1 ${
+                  isEnt
+                    ? 'bg-gradient-to-b from-[#ECFEFF]/75 via-white to-white border-2 border-[#1A2151] shadow-lg shadow-slate-900/10'
+                    : isPro
+                    ? 'bg-white ring-2 ring-blue-600 z-10 shadow-xl shadow-blue-500/15'
+                    : isFree
+                    ? 'bg-white border border-slate-200/90 shadow-xs hover:shadow-md'
+                    : selectedPlan === plan.id
+                    ? 'bg-white ring-2 ring-blue-600 z-10 shadow-xl shadow-blue-500/15'
+                    : 'bg-white border border-slate-200/80 shadow-sm hover:shadow-md'
                 }`}
               >
-                {/* Badge for Featured Plan */}
-                {plan.badge && (
+                {/* Badge for Featured / Enterprise Plan */}
+                {(isEnt || plan.badge) && (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-[#0066ff] to-[#00d4ff] text-white text-[11px] font-semibold shadow-md shadow-blue-500/30">
-                      {plan.badge}
-                    </span>
+                    {isEnt ? (
+                      <span className="inline-flex items-center px-3 py-0.5 rounded-full bg-[#1A2151] text-cyan-300 text-[10px] font-semibold tracking-wide shadow-md shadow-slate-900/20 whitespace-nowrap">
+                        Best for scale
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-3.5 py-0.5 rounded-full bg-gradient-to-r from-[#0066ff] to-[#00d4ff] text-white text-[11px] font-semibold shadow-md shadow-blue-500/30 whitespace-nowrap">
+                        {plan.badge}
+                      </span>
+                    )}
                   </div>
                 )}
 
-                <div>
-                  <div className="flex items-center justify-between mb-2">
+                <div className="flex-1 flex flex-col">
+                  {/* Row 1: Title & Description */}
+                  <div className="flex items-center justify-between mb-1.5">
                     <div className="flex items-center gap-2.5">
-                      <div className={`p-2 rounded-xl ${isPro ? 'bg-blue-50' : 'bg-slate-100'}`}>
+                      <div className={`p-1.5 rounded-xl ${isEnt ? 'bg-cyan-50 border border-cyan-200/60' : isPro ? 'bg-blue-50' : 'bg-slate-100'}`}>
                         {plan.icon}
                       </div>
-                      <h2 className="text-lg sm:text-xl font-bold text-[#1A2151]">{plan.name}</h2>
+                      <h2 className="text-lg font-bold text-[#1A2151]">{plan.name}</h2>
                     </div>
                   </div>
 
-                  <p className="text-xs text-slate-500 leading-snug mb-4">
+                  <p className="text-xs text-slate-500 leading-snug mb-3 min-h-[34px]">
                     {plan.description}
                   </p>
 
-                  <div className="mb-4 pb-4 border-b border-slate-100">
+                  {/* Row 2: Price + reserved billing note line */}
+                  <div className="mb-3 pb-3 border-b border-slate-100">
                     <div className="flex items-baseline gap-1">
-                      <span className="text-3xl font-extrabold text-[#1A2151] tracking-tight">
+                      <span className="text-[30px] leading-none font-extrabold text-[#1A2151] tracking-tight tabular-nums">
                         {formatMoney(price, plan.currency)}
                       </span>
                       <span className="text-slate-500 font-medium text-xs">/ month</span>
                     </div>
-                    {billingCycle === 'annual' && price > 0 && (
-                      <p className="text-[11px] text-blue-600 font-semibold mt-0.5">
-                        Billed annually ({formatMoney(price * 12, plan.currency)}/yr)
-                      </p>
-                    )}
+                    <p className="text-[11px] font-semibold mt-1 min-h-[16px] text-blue-600">
+                      {billingCycle === 'annual' && price > 0
+                        ? `Billed annually (${formatMoney(price * 12, plan.currency)}/yr)`
+                        : '\u00A0'}
+                    </p>
                   </div>
 
-                  {/* Schema Limits */}
-                  <div className="bg-slate-50 rounded-xl p-3 mb-4 border border-slate-100 space-y-1.5">
+                  {/* Row 3: Limits in one row (2 chips) */}
+                  <div className="grid grid-cols-2 gap-2 mb-3">
                     {plan.limits.map((limit, idx) => (
-                      <div key={idx} className="flex items-center justify-between text-xs font-medium">
-                        <span className="flex items-center gap-2 text-slate-600">
+                      <div
+                        key={idx}
+                        className="bg-slate-50/90 rounded-lg px-2.5 py-1.5 border border-slate-200/70 flex items-center justify-between gap-1.5 min-w-0 text-[11px]"
+                      >
+                        <span className="flex items-center gap-1 text-slate-600 truncate">
                           {limit.icon}
-                          {limit.label}
+                          <span className="truncate">{limit.label.replace(' Allowed', '')}</span>
                         </span>
-                        <span className="font-bold text-[#1A2151] bg-white px-2 py-0.5 rounded-md border border-slate-200/60 shadow-2xs">
-                          {limit.value}
+                        <span className="font-bold text-[#1A2151] shrink-0">
+                          {limit.value.replace('Up to ', '≤')}
                         </span>
                       </div>
                     ))}
                   </div>
 
-                  {/* Features */}
-                  <div className="space-y-1.5 mb-5">
-                    <p className="text-xs font-medium text-slate-500">
+                  {/* Row 4: Features (2 columns) */}
+                  <div className="mb-4 flex-1">
+                    <p className="text-[11px] font-medium text-slate-500 mb-1.5">
                       Included capabilities
                     </p>
-                    {plan.features.map((feature, idx) => (
-                      <div key={idx} className="flex items-start gap-2">
-                        <div
-                          className={`mt-0.5 rounded-full p-0.5 shrink-0 ${
-                            isPro ? 'bg-blue-100 text-blue-600' : 'bg-emerald-100 text-emerald-600'
-                          }`}
-                        >
-                          <Check className="w-3 h-3 stroke-[3]" />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5">
+                      {plan.features.map((feature, idx) => (
+                        <div key={idx} className="flex items-start gap-1.5 min-w-0">
+                          <div
+                            className={`mt-0.5 rounded-full p-0.5 shrink-0 ${
+                              isEnt ? 'bg-cyan-100 text-cyan-700' : isPro ? 'bg-blue-100 text-blue-600' : 'bg-emerald-100 text-emerald-600'
+                            }`}
+                          >
+                            <Check className="w-2.5 h-2.5 stroke-[3]" />
+                          </div>
+                          <span className="text-xs text-slate-700 font-medium leading-snug">
+                            {feature}
+                          </span>
                         </div>
-                        <span className="text-sm text-slate-700 font-medium leading-snug">
-                          {feature}
-                        </span>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                {/* CTA Buttons */}
+                {/* Row 5: CTA Buttons (42px height) */}
                 <div className="pt-1">
                   {plan.ctaStyle === 'gradient' && (
                     <button
                       onClick={() => { setSelectedPlan(plan.id); handleSelectPlan(plan.id); }}
-                      className="w-full group inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl text-white font-bold text-sm bg-gradient-to-r from-[#0066ff] to-[#00d4ff] hover:opacity-95 active:scale-[0.98] transition-all shadow-lg shadow-blue-500/25 cursor-pointer"
+                      className="w-full h-[42px] group inline-flex items-center justify-center gap-2 px-5 rounded-xl text-white font-bold text-sm bg-gradient-to-r from-[#0066ff] to-[#00d4ff] hover:opacity-95 active:scale-[0.98] transition-all shadow-lg shadow-blue-500/25 cursor-pointer"
                     >
                       <span>{plan.ctaText}</span>
                       <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -412,7 +433,7 @@ export default function IncubatorPlansPage() {
                   {plan.ctaStyle === 'outline' && (
                     <button
                       onClick={() => { setSelectedPlan(plan.id); handleSelectPlan(plan.id); }}
-                      className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl text-[#1A2151] font-bold text-sm border-2 border-slate-300 hover:border-[#1A2151] hover:bg-slate-50 active:scale-[0.98] transition-all cursor-pointer"
+                      className="w-full h-[42px] inline-flex items-center justify-center gap-2 px-5 rounded-xl text-[#1A2151] font-bold text-sm border-2 border-slate-300 hover:border-[#1A2151] hover:bg-slate-50 active:scale-[0.98] transition-all cursor-pointer"
                     >
                       <span>{plan.ctaText}</span>
                     </button>
@@ -421,7 +442,7 @@ export default function IncubatorPlansPage() {
                   {plan.ctaStyle === 'navy' && (
                     <button
                       onClick={() => { setSelectedPlan(plan.id); handleSelectPlan(plan.id); }}
-                      className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl text-white font-bold text-sm bg-[#1A2151] hover:bg-[#252e6d] active:scale-[0.98] transition-all shadow-lg shadow-slate-900/10 cursor-pointer"
+                      className="w-full h-[42px] inline-flex items-center justify-center gap-2 px-5 rounded-xl text-white font-bold text-sm bg-[#1A2151] hover:bg-[#252e6d] active:scale-[0.98] transition-all shadow-lg shadow-slate-900/10 cursor-pointer"
                     >
                       <span>{plan.ctaText}</span>
                       <ChevronRight className="w-4 h-4 text-slate-300" />
@@ -434,13 +455,13 @@ export default function IncubatorPlansPage() {
         </div>
 
         {/* Enterprise Trust Banner */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xl shadow-slate-200/50 flex flex-col md:flex-row items-center justify-between gap-6 mb-16">
+        <div className="max-w-[880px] mx-auto bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-md shadow-slate-200/40 flex flex-col md:flex-row items-center justify-between gap-4 mb-10">
           <div className="flex items-center gap-4">
             <div className="p-3 bg-blue-50 rounded-2xl text-blue-600 hidden sm:block shrink-0">
-              <ShieldCheck className="w-8 h-8" />
+              <ShieldCheck className="w-7 h-7" />
             </div>
             <div>
-              <h3 className="text-base sm:text-lg font-bold text-[#1A2151]">
+              <h3 className="text-base font-bold text-[#1A2151]">
                 Need custom university or state-level incubator cluster deployments?
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
@@ -450,23 +471,23 @@ export default function IncubatorPlansPage() {
           </div>
           <button
             onClick={() => handleSelectPlan('enterprise')}
-            className="whitespace-nowrap px-6 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#1A2151] font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+            className="whitespace-nowrap px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#1A2151] font-bold text-xs sm:text-sm transition-colors cursor-pointer"
           >
             Talk to Enterprise Team
           </button>
         </div>
 
         {/* Frequently Asked Questions */}
-        <div className="max-w-4xl mx-auto">
-          <div className="text-center mb-8">
+        <div className="max-w-[880px] mx-auto pb-8">
+          <div className="text-center mb-6">
             <h2 className="text-xl sm:text-2xl font-bold text-[#1A2151]">Frequently Asked Questions</h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">Common questions about incubator subscriptions and limits.</p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
             {faqs.map((faq, index) => (
-              <div key={index} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
-                <div className="flex items-center gap-2 mb-2 text-[#1A2151] font-bold text-xs sm:text-sm">
-                  <HelpCircle className="w-4 h-4 text-blue-600 shrink-0" />
+              <div key={index} className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col h-full">
+                <div className="flex items-start gap-2 mb-2 text-[#1A2151] font-bold text-xs sm:text-sm">
+                  <HelpCircle className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                   <h4>{faq.question}</h4>
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed pl-6">{faq.answer}</p>
