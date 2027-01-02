@@ -75,6 +75,7 @@ export async function POST(req: NextRequest) {
       }
 
       const { data: tokenUser } = await client.auth.getUser();
+      let redirectTo: string | null = null;
       if (tokenUser?.user?.id) {
         await supabaseAdmin.auth.admin
           .updateUserById(tokenUser.user.id, {
@@ -85,9 +86,17 @@ export async function POST(req: NextRequest) {
           .from('users')
           .update({ last_login_at: nowIso, email_verified: true, first_login_done: true, must_change_password: false })
           .eq('id', tokenUser.user.id);
+        const { data: invProfile } = await supabaseAdmin
+          .from('investor_profiles')
+          .select('id, status')
+          .eq('user_id', tokenUser.user.id)
+          .maybeSingle();
+        if (invProfile?.id && invProfile.status === 'approved') {
+          redirectTo = `/investor/${invProfile.id}/dashboard`;
+        }
       }
 
-      return NextResponse.json({ success: true, message: 'Password updated successfully' }, { status: 200 });
+      return NextResponse.json({ success: true, message: 'Password updated successfully', redirect_to: redirectTo }, { status: 200 });
     }
 
     // 3. Fallback for mock dev test

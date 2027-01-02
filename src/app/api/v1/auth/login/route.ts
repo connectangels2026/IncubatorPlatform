@@ -282,7 +282,15 @@ export async function POST(req: Request) {
     } else if (userRole === 'pending_incubator') {
       redirectTo = orgData?.id ? `/incubator?org=${orgData.id}` : '/auth/incubator-plans';
     } else if (userRole === 'investor') {
-      redirectTo = '/investor/onboarding';
+      const { data: invProfile } = await supabaseAdmin
+        .from('investor_profiles')
+        .select('id, status')
+        .eq('user_id', data.user.id)
+        .maybeSingle();
+      redirectTo =
+        invProfile?.id && invProfile.status === 'approved'
+          ? `/investor/${invProfile.id}/dashboard`
+          : '/investor/onboarding';
     } else if (userRole === 'mentor') {
       const { data: existingMentor } = await supabaseAdmin
         .from('mentors')

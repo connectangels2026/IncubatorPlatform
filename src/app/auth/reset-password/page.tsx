@@ -139,6 +139,11 @@ export default function ResetPasswordPage() {
         const data = await res.json().catch(() => null);
         if (res.ok && data?.success) {
           updated = true;
+          if (data?.redirect_to) {
+            setSuccess(true);
+            setTimeout(() => router.push(data.redirect_to), 1200);
+            return;
+          }
         } else {
           throw new Error(data?.error || lastErrMsg || 'Failed to update password');
         }
@@ -148,8 +153,22 @@ export default function ResetPasswordPage() {
       const isForced =
         typeof window !== 'undefined' &&
         new URLSearchParams(window.location.search).get('forced') === '1';
+      let targetPath = isForced ? '/startup/dashboard' : '/login';
+      if (isForced) {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.user?.id) {
+          const { data: invProfile } = await supabase
+            .from('investor_profiles')
+            .select('id, status')
+            .eq('user_id', session.user.id)
+            .maybeSingle();
+          if (invProfile?.id && invProfile.status === 'approved') {
+            targetPath = `/investor/${invProfile.id}/dashboard`;
+          }
+        }
+      }
       setTimeout(() => {
-        router.push(isForced ? '/startup/dashboard' : '/login');
+        router.push(targetPath);
       }, 1500);
     } catch (err: any) {
       const msg = (err?.message || '').toLowerCase();
