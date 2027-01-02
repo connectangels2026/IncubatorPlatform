@@ -98,7 +98,7 @@ export default function ChooseRolePage() {
             router.replace('/startup/application');
             return;
           }
-          if (existingRole === 'incubator_admin' || existingRole === 'admin' || existingRole === 'incubator') {
+          if (existingRole === 'incubator_admin' || existingRole === 'admin' || existingRole === 'incubator' || existingRole === 'pending_incubator') {
             router.replace('/auth/incubator-plans');
             return;
           }

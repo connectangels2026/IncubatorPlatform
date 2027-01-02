@@ -135,6 +135,8 @@ export default function MentorPortal({ initialRoute }: MentorPortalProps) {
     tasksAwaitingReview: 0,
     sessionsThisMonth: 0,
     hoursUsedThisMonth: 0,
+    sessionsThisWeek: 0,
+    hoursUsedThisWeek: 0,
     upcoming7Days: 0,
     avgRating: 0,
     ratingCount: 0,

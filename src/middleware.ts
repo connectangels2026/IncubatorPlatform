@@ -12,7 +12,7 @@ function normalizeRole(raw?: string | null): NormalizedRole {
   const r = String(raw || '').toLowerCase().trim();
   if (!r) return null;
   if (r === 'super-admin' || r === 'super_admin') return 'super-admin';
-  if (['admin', 'incubator_admin', 'incubator', 'organization', 'staff'].includes(r)) return 'incubator';
+  if (['admin', 'incubator_admin', 'incubator', 'pending_incubator', 'organization', 'staff'].includes(r)) return 'incubator';
   if (r === 'mentor') return 'mentor';
   if (r === 'startup' || r === 'founder') return 'startup';
   if (r === 'investor') return 'investor';
