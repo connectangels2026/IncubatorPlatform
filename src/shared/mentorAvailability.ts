@@ -313,6 +313,127 @@ function computeTargetHoursForDates(
   return Number((totalMinutes / 60).toFixed(1));
 }
 
+export interface HoursSummary {
+  startDate: string;
+  endDate: string;
+  target: number;
+  booked: number;
+  sessions: number;
+  remaining: number;
+  pct: number;
+}
+
+export function getCurrentMonthDates(
+  timezone: string = DEFAULT_TIMEZONE,
+  referenceDateIso?: string
+): { monthDates: string[]; monthStart: string; monthEnd: string; year: number; month: number } {
+  const tz = timezone || DEFAULT_TIMEZONE;
+  const anchorIso = referenceDateIso || getNowPartsInTimezone(tz).todayIso;
+  const [yStr, mStr] = anchorIso.split('-');
+  const year = parseInt(yStr, 10);
+  const month = parseInt(mStr, 10);
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthDates: string[] = [];
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    monthDates.push(`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
+  }
+
+  return {
+    monthDates,
+    monthStart: monthDates[0],
+    monthEnd: monthDates[monthDates.length - 1],
+    year,
+    month,
+  };
+}
+
+function getDatesInRange(startDate: string, endDate: string): string[] {
+  if (!startDate || !endDate || endDate < startDate) return [];
+  const [sy, sm, sd] = startDate.split('-').map(Number);
+  const [ey, em, ed] = endDate.split('-').map(Number);
+  const cursor = new Date(Date.UTC(sy, (sm || 1) - 1, sd || 1, 12, 0, 0));
+  const end = new Date(Date.UTC(ey, (em || 1) - 1, ed || 1, 12, 0, 0));
+  const dates: string[] = [];
+  while (cursor <= end) {
+    dates.push(
+      `${cursor.getUTCFullYear()}-${String(cursor.getUTCMonth() + 1).padStart(2, '0')}-${String(cursor.getUTCDate()).padStart(2, '0')}`
+    );
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+function getSessionDurationMinutes(s: {
+  duration_minutes?: number | null;
+  durationMinutes?: number | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
+}): number {
+  const explicit = Number(s?.duration_minutes ?? s?.durationMinutes);
+  if (Number.isFinite(explicit) && explicit > 0) return explicit;
+  const st = s?.start_time ?? s?.startTime;
+  const et = s?.end_time ?? s?.endTime;
+  if (st && et) {
+    const diff = timeToMinutes(String(et).slice(0, 5)) - timeToMinutes(String(st).slice(0, 5));
+    if (diff > 0) return diff;
+  }
+  return 60;
+}
+
+export function computeHoursSummary(params: {
+  startDate: string;
+  endDate: string;
+  timezone?: string;
+  weeklyRanges: Partial<Record<string, DayAvailability>>;
+  overrides: AvailabilityOverride[];
+  sessions?: Array<{
+    scheduled_date?: string | null;
+    date?: string | null;
+    start_time?: string | null;
+    end_time?: string | null;
+    startTime?: string | null;
+    endTime?: string | null;
+    duration_minutes?: number | null;
+    durationMinutes?: number | null;
+    status?: string | null;
+  }>;
+}): HoursSummary {
+  const {
+    startDate,
+    endDate,
+    timezone = DEFAULT_TIMEZONE,
+    weeklyRanges,
+    overrides = [],
+    sessions = [],
+  } = params;
+  const dates = getDatesInRange(startDate, endDate);
+  const target = computeTargetHoursForDates(dates, timezone, weeklyRanges, overrides);
+
+  const matching = sessions.filter((s) => {
+    const d = String(s?.scheduled_date ?? s?.date ?? '').slice(0, 10);
+    const status = String(s?.status || '').toLowerCase();
+    return d >= startDate && d <= endDate && status !== 'cancelled' && status !== 'declined';
+  });
+
+  const bookedMinutes = matching.reduce((acc, s) => acc + getSessionDurationMinutes(s), 0);
+  const booked = Number((bookedMinutes / 60).toFixed(1));
+  const remaining = Math.max(0, Number((target - booked).toFixed(1)));
+  const pct = target > 0 ? Math.min(100, Math.round((booked / target) * 100)) : 0;
+
+  return {
+    startDate,
+    endDate,
+    target,
+    booked,
+    sessions: matching.length,
+    remaining,
+    pct,
+  };
+}
+
 export function computeWeeklyTargetHours(params: {
   timezone?: string;
   weekDates?: string[];

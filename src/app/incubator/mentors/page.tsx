@@ -37,7 +37,7 @@ import { Sidebar } from '@/frontend/components/layouts/Sidebar';
 import { IncubatorTopBar } from '@/frontend/components/incubator/IncubatorTopBar';
 import { MentorProfileDrawer } from '@/frontend/components/incubator/MentorProfileDrawer';
 import { apiClient } from '@/services/apiClient';
-import { DayAvailability, DayKey } from '@/shared/mentorAvailability';
+import { DayAvailability, DayKey, HoursSummary } from '@/shared/mentorAvailability';
 
 export interface MentorExpertise {
   name: string;
@@ -67,6 +67,8 @@ export interface MentorItem {
   maxHoursPerMonth?: number;
   monthlyTargetHours?: number;
   weeklyTargetHours?: number;
+  weeklySummary?: HoursSummary;
+  monthlySummary?: HoursSummary;
   bio?: string;
   timezone?: string;
   sessionDuration?: number;
@@ -263,6 +265,8 @@ export default function MentorsHubPage() {
             maxHoursPerMonth: item.monthly_target_hours ?? item.max_hours_per_month ?? item.availability_hours_per_month ?? 0,
             monthlyTargetHours: typeof item.monthly_target_hours === 'number' ? item.monthly_target_hours : undefined,
             weeklyTargetHours: typeof item.weekly_target_hours === 'number' ? item.weekly_target_hours : undefined,
+            weeklySummary: item.weekly_summary,
+            monthlySummary: item.monthly_summary,
             bio: item.bio || '',
             timezone: item.timezone || 'Asia/Kolkata',
             sessionDuration: item.session_duration,

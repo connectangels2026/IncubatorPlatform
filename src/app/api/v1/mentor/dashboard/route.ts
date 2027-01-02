@@ -6,7 +6,8 @@ import { NotificationService } from '@/backend/services/notificationService';
 import { logActivity } from '@/backend/services/activityLogger';
 import {
   DEFAULT_TIMEZONE,
-  computeWeeklyTargetHours,
+  computeHoursSummary,
+  getCurrentMonthDates,
   getCurrentWeekDates,
   getNowPartsInTimezone,
   normalizeWeeklyRanges,
@@ -505,41 +506,37 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const monthlyNonDeclined = sessions.filter(
-      (s: any) =>
-        String(s.date || '').startsWith(monthPrefix) &&
-        !['Cancelled', 'Declined'].includes(s.status)
-    );
-    const sessionsThisMonth = monthlyNonDeclined.length;
-    const hoursUsedThisMonth = Number(
-      (
-        monthlyNonDeclined.reduce((acc: number, s: any) => acc + (Number(s.durationMinutes) || 60), 0) / 60
-      ).toFixed(1)
-    );
-    const mentorTz = mentor.timezone || DEFAULT_TIMEZONE;
-    const { weekDates, weekStart, weekEnd } = getCurrentWeekDates(mentorTz);
-    const weeklyNonDeclined = sessions.filter((s: any) => {
-      const d = String(s.date || '').slice(0, 10);
-      return d >= weekStart && d <= weekEnd && !['cancelled', 'declined'].includes(String(s.status || '').toLowerCase());
-    });
-    const sessionsThisWeek = weeklyNonDeclined.length;
-    const hoursUsedThisWeek = Number(
-      (
-        weeklyNonDeclined.reduce((acc: number, s: any) => acc + (Number(s.durationMinutes) || 60), 0) / 60
-      ).toFixed(1)
-    );
     const availJson = mentor.availability_json || {};
-    const weeklyOverrides = Array.isArray(mentor.availability_overrides)
+    const availabilityOverrides = Array.isArray(mentor.availability_overrides)
       ? mentor.availability_overrides
       : Array.isArray(availJson.availability_overrides)
       ? availJson.availability_overrides
       : [];
-    const weeklyTargetHours = computeWeeklyTargetHours({
-      timezone: mentorTz,
-      weekDates,
-      weeklyRanges: normalizeWeeklyRanges(mentor),
-      overrides: weeklyOverrides,
+    const normalizedRanges = normalizeWeeklyRanges(mentor);
+    const { weekStart, weekEnd } = getCurrentWeekDates(DEFAULT_TIMEZONE);
+    const { monthStart, monthEnd } = getCurrentMonthDates(DEFAULT_TIMEZONE);
+    const weeklySummary = computeHoursSummary({
+      startDate: weekStart,
+      endDate: weekEnd,
+      timezone: DEFAULT_TIMEZONE,
+      weeklyRanges: normalizedRanges,
+      overrides: availabilityOverrides,
+      sessions: rawSessions,
     });
+    const monthlySummary = computeHoursSummary({
+      startDate: monthStart,
+      endDate: monthEnd,
+      timezone: DEFAULT_TIMEZONE,
+      weeklyRanges: normalizedRanges,
+      overrides: availabilityOverrides,
+      sessions: rawSessions,
+    });
+    const sessionsThisMonth = monthlySummary.sessions;
+    const hoursUsedThisMonth = monthlySummary.booked;
+    const sessionsThisWeek = weeklySummary.sessions;
+    const hoursUsedThisWeek = weeklySummary.booked;
+    const weeklyTargetHours = weeklySummary.target;
+    const monthlyTargetHours = monthlySummary.target;
     const upcoming7Days = sessions.filter(
       (s: any) => s.status === 'Confirmed' && s.timestamp >= now && s.timestamp <= sevenDaysAhead
     ).length;
@@ -692,8 +689,13 @@ export async function GET(req: NextRequest) {
         sessionsThisWeek,
         hoursUsedThisWeek,
         weeklyTargetHours,
+        monthlyTargetHours,
+        weeklySummary,
+        monthlySummary,
         weekStart,
         weekEnd,
+        monthStart,
+        monthEnd,
         upcoming7Days,
         avgRating,
         ratingCount: ratings.length,
@@ -836,12 +838,43 @@ export async function PATCH(req: NextRequest) {
         description: 'Mentor updated weekly availability schedule',
         details: { timezone: data.timezone, hours_per_month: data.availability_hours_per_month },
       });
-      const weeklyTargetHours = computeWeeklyTargetHours({
-        timezone: data.timezone || DEFAULT_TIMEZONE,
-        weeklyRanges: normalizeWeeklyRanges(data),
+      const { weekStart, weekEnd } = getCurrentWeekDates(DEFAULT_TIMEZONE);
+      const { monthStart, monthEnd } = getCurrentMonthDates(DEFAULT_TIMEZONE);
+      const rangeStart = weekStart < monthStart ? weekStart : monthStart;
+      const rangeEnd = weekEnd > monthEnd ? weekEnd : monthEnd;
+      const { data: rangeSessions } = await supabaseAdmin
+        .from('mentorship_sessions')
+        .select('scheduled_date, start_time, end_time, duration_minutes, status')
+        .eq('mentor_id', mentor.id)
+        .gte('scheduled_date', rangeStart)
+        .lte('scheduled_date', rangeEnd);
+      const savedRanges = normalizeWeeklyRanges(data);
+      const weeklySummary = computeHoursSummary({
+        startDate: weekStart,
+        endDate: weekEnd,
+        timezone: DEFAULT_TIMEZONE,
+        weeklyRanges: savedRanges,
         overrides: overridesArr,
+        sessions: rangeSessions || [],
       });
-      return NextResponse.json({ success: true, data: { ...data, weekly_target_hours: weeklyTargetHours } });
+      const monthlySummary = computeHoursSummary({
+        startDate: monthStart,
+        endDate: monthEnd,
+        timezone: DEFAULT_TIMEZONE,
+        weeklyRanges: savedRanges,
+        overrides: overridesArr,
+        sessions: rangeSessions || [],
+      });
+      return NextResponse.json({
+        success: true,
+        data: {
+          ...data,
+          weekly_target_hours: weeklySummary.target,
+          monthly_target_hours: monthlySummary.target,
+          weekly_summary: weeklySummary,
+          monthly_summary: monthlySummary,
+        },
+      });
     }
 
     if (action === 'save_profile') {
