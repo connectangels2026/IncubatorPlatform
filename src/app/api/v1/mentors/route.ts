@@ -6,8 +6,9 @@ import { supabaseAdmin } from '@/backend/lib/supabaseAdmin';
 import { checkOrgQuota } from '@/backend/lib/pricingApi';
 import {
   DEFAULT_TIMEZONE,
-  computeMonthlyTargetHours,
-  computeWeeklyTargetHours,
+  computeHoursSummary,
+  getCurrentMonthDates,
+  getCurrentWeekDates,
   getNowPartsInTimezone,
   getOpenSlotsThisWeek,
   normalizeWeeklyRanges,
@@ -128,7 +129,9 @@ export async function GET(req: NextRequest) {
     }
 
     // Compute per-mentor and org-wide real aggregates from DB rows in Asia/Kolkata
-    const { todayIso, year: curYear, month: curMonth, monthPrefix } = getNowPartsInTimezone(DEFAULT_TIMEZONE);
+    const { todayIso, monthPrefix } = getNowPartsInTimezone(DEFAULT_TIMEZONE);
+    const { weekStart, weekEnd } = getCurrentWeekDates(DEFAULT_TIMEZONE);
+    const { monthStart, monthEnd } = getCurrentMonthDates(DEFAULT_TIMEZONE);
     const allSessions = sessionsRes.data || [];
     const allAllocs = allocationsRes.data || [];
 
@@ -195,18 +198,24 @@ export async function GET(req: NextRequest) {
       const bufferMin = Number(m.buffer_minutes ?? m.availability_json?.buffer_minutes ?? 15);
       const maxPerDay = Number(m.max_sessions_per_day || m.availability_json?.max_sessions_per_day || 4);
 
-      const monthlyTargetHours = computeMonthlyTargetHours({
-        year: curYear,
-        month: curMonth,
-        timezone: tz,
+      const weeklySummary = computeHoursSummary({
+        startDate: weekStart,
+        endDate: weekEnd,
+        timezone: DEFAULT_TIMEZONE,
         weeklyRanges,
         overrides,
+        sessions: mSessions,
       });
-      const weeklyTargetHours = computeWeeklyTargetHours({
-        timezone: tz,
+      const monthlySummary = computeHoursSummary({
+        startDate: monthStart,
+        endDate: monthEnd,
+        timezone: DEFAULT_TIMEZONE,
         weeklyRanges,
         overrides,
+        sessions: mSessions,
       });
+      const monthlyTargetHours = monthlySummary.target;
+      const weeklyTargetHours = weeklySummary.target;
 
       const openSlotsCount =
         m.is_available && m.is_active
@@ -267,6 +276,8 @@ export async function GET(req: NextRequest) {
         open_slots_count: openSlotsCount,
         monthly_target_hours: monthlyTargetHours,
         weekly_target_hours: weeklyTargetHours,
+        weekly_summary: weeklySummary,
+        monthly_summary: monthlySummary,
         weekly_ranges: weeklyRanges,
         session_duration: durationMin,
         buffer_minutes: bufferMin,

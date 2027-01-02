@@ -2,7 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { X, Star, Calendar, Clock, Link2, ExternalLink, Mail, CheckCircle2 } from 'lucide-react';
-import { ALL_DAYS, DayAvailability, DayKey } from '@/shared/mentorAvailability';
+import { ALL_DAYS, DayAvailability, DayKey, HoursSummary } from '@/shared/mentorAvailability';
 
 export interface MentorDrawerData {
   id: string;
@@ -25,6 +25,8 @@ export interface MentorDrawerData {
   bufferMinutes?: number;
   monthlyTargetHours?: number;
   weeklyTargetHours?: number;
+  weeklySummary?: HoursSummary;
+  monthlySummary?: HoursSummary;
   weeklyRanges?: Partial<Record<DayKey, DayAvailability>>;
   upcomingSessions?: Array<{ id: string; date: string; startTime: string; endTime?: string; title?: string; status: string }>;
   matchedStartups: string[];
@@ -201,6 +203,32 @@ export const MentorProfileDrawer: React.FC<MentorProfileDrawerProps> = ({ mentor
                   {mentor.timezone || 'Asia/Kolkata'}
                 </span>
               </div>
+              {(mentor.weeklySummary || mentor.monthlySummary) && (
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { label: 'Weekly (Mon–Sun)', s: mentor.weeklySummary },
+                    { label: 'Monthly', s: mentor.monthlySummary },
+                  ].map(({ label, s }) =>
+                    s ? (
+                      <div key={label} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[10px] font-medium text-slate-500 truncate">{label}</span>
+                          <span className="text-[10px] font-semibold text-[#312e81]">{s.pct}%</span>
+                        </div>
+                        <p className="text-xs font-semibold text-slate-900 tabular-nums">
+                          {s.booked} / {s.target} hrs
+                        </p>
+                        <div className="w-full bg-slate-200/70 h-1.5 rounded-full overflow-hidden">
+                          <div className="bg-[#312e81] h-full rounded-full" style={{ width: `${s.pct}%` }} />
+                        </div>
+                        <p className="text-[10px] text-slate-500">
+                          {s.sessions} {s.sessions === 1 ? 'session' : 'sessions'} · {s.remaining}h left
+                        </p>
+                      </div>
+                    ) : null
+                  )}
+                </div>
+              )}
               {(mentor.weeklyTargetHours !== undefined || mentor.sessionDuration) && (
                 <p className="text-[11px] text-slate-500">
                   {mentor.weeklyTargetHours ?? 0} hrs target/week
